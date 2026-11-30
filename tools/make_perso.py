@@ -384,8 +384,8 @@ LOW = [0.59, 0.60, 0.66, 0.54, 0.16, -0.22, -0.32, -0.10, -0.15, -0.62, -0.95, -
 FULL = [0.76, 0.78, 0.86, 0.82, 0.60, 0.22, 0.12, 0.10, 0.06, -0.36, -0.66, -0.86, -0.88]
 WAVE = 0.42
 if PERSO == "giulia":  # cheveux tires en arriere
-    LOW = [0.70, 0.69, 0.64, 0.50, 0.26, -0.02, -0.06, 0.00, -0.05, -0.45, -0.76, -0.90, -0.92]
-    FULL = [0.84, 0.83, 0.78, 0.66, 0.42, 0.14, 0.10, 0.16, 0.10, -0.28, -0.58, -0.72, -0.74]
+    LOW = [0.70, 0.69, 0.64, 0.50, 0.26, -0.06, -0.12, -0.10, -0.36, -0.66, -0.84, -0.93, -0.95]
+    FULL = [0.84, 0.83, 0.78, 0.66, 0.42, 0.10, 0.02, 0.02, -0.22, -0.50, -0.68, -0.77, -0.79]
 if PERSO == "dante":  # crane rase : la repousse suit l'implantation
     LOW = [0.66, 0.74, 0.86, 0.66, 0.16, -0.22, -0.32, -0.02, -0.06, -0.46, -0.74, -0.88, -0.90]
     FULL = [1.00, 1.04, 1.12, 0.96, 0.50, 0.20, 0.14, 0.28, 0.24, -0.02, -0.28, -0.44, -0.48]
@@ -431,9 +431,9 @@ roots, areas = [], []
 for f in skull_faces:
     quad = body_t[f]
     m = quad.mean(0)
-    if PERSO in REAL and abs(m[0] - CENTRE[0]) > 0.66 and m[1] - EYE[1] < 0.26 and azimuth(m) < 2.0:
+    if PERSO in REAL and abs(m[0] - CENTRE[0]) > (0.80 if PERSO == "giulia" else 0.66) and m[1] - EYE[1] < 0.26 and azimuth(m) < 2.0:
         continue  # rien sur l'oreille
-    if density(m) > 0.02 and (abs(m[0] - CENTRE[0]) < 0.76 or m[1] - EYE[1] > 0.30):
+    if density(m) > 0.02 and (abs(m[0] - CENTRE[0]) < (0.80 if PERSO == "giulia" else 0.76) or m[1] - EYE[1] > 0.30):
         roots.append(quad)
         areas.append(np.linalg.norm(np.cross(quad[2] - quad[0], quad[3] - quad[1])))
 areas = np.array(areas) / sum(areas)
@@ -654,9 +654,29 @@ if PERSO in ("luca", "don"):
             path = path[np.linspace(0, len(path) - 1, 11).round().astype(int)]
             front_n = np.array([surface(p_)[1] for p_ in path])
             strand(path[0], front_n[0], 1, width * dice.uniform(0.7, 1.2), lock, 0, int(dice.integers(4)), 6, 0, (path, front_n))
+EAR_POINTS = np.zeros(len(body), bool)  # les vrais points des oreilles
+for side_ in "lr":
+    for which in ("trans-up",):  # deplace toute l'oreille d'un bloc
+        key_ = f"targets/ears/{side_}-ear-{which}"
+        if key_ + ".index" in targets.files:
+            move_ = np.linalg.norm(targets[key_ + ".vector"].astype(float), axis=1)
+            EAR_POINTS[targets[key_ + ".index"][move_ > 0.9 * move_.max()]] = True
+for _ in range(3):  # on retire l'anneau de crane autour du pavillon
+    edge_ = np.zeros(len(body), bool)
+    for f_ in base["fvert"]:
+        if EAR_POINTS[f_].any() and not EAR_POINTS[f_].all():
+            edge_[f_] = True
+    EAR_POINTS &= ~edge_
+print("OREILLES points :", int(EAR_POINTS.sum()))
+ear_file = pathlib.Path(__file__).parent / "oreilles.py"
+exec(compile(ear_file.read_text(encoding="utf-8"), ear_file.name, "exec"))
+if PERSO in ("luca", "don"):
+    fill_ears()
 if PERSO != "luca":
     style_ = pathlib.Path(__file__).parent / f"cheveux_{PERSO}.py"
     exec(compile(style_.read_text(encoding="utf-8"), style_.name, "exec"))
+if PERSO in ("marco", "dante", "enzo"):
+    fill_ears()
 
 
 def ramp(x, lo, hi):
@@ -731,7 +751,7 @@ for f_ in skull_faces:
     high_ = m[1] - EYE[1]
     if high_ < np.interp(a_, ANGLES, LOW) - 0.10:
         continue
-    if abs(m[0] - CENTRE[0]) > 0.83 and high_ < 0.16:  # pas sur l'oreille
+    if (abs(m[0] - CENTRE[0]) > 0.83 and high_ < 0.16) if PERSO == "sofia" else EAR_POINTS[f_].any():  # pas sur l'oreille
         continue
     fade_faces.append([int(v) for v in f_])
 fade_ids = sorted({v for f_ in fade_faces for v in f_})
@@ -1498,6 +1518,9 @@ if PICTURES:
         shot(f"tete_{who}_profil", (-1.25, -0.10, face_[2] + 0.02), (0, -0.07, face_[2] - 0.005), 700, 820, None, 100 / zoom)
         shot(f"tete_{who}_dos", (-0.55, 1.05, face_[2] + 0.04), (0, 0.05, face_[2] - 0.005), 700, 820, None, 100 / zoom)
         print("LUCA tete", who)
+        if "oreille" in args:
+            for tag, y_, aim_y in (("profil", 0.0, 0.0), ("arriere", 0.75, 0.0)):
+                shot(f"oreille_{tag}", (-1.15 if tag == "profil" else -0.85, y_, place(EYE)[2] + 0.02), (0, aim_y, place(EYE)[2] - 0.03), 620, 620, None, 150)
         if "yeux" in args:
             for mood in ("neutre", "clignement"):
                 feel(mood)

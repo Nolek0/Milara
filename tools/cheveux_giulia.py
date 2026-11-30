@@ -29,7 +29,7 @@ def pull(q, n, lift, spread):
         if gap < 0.012:
             path[k] = path[k] + m_ * (0.012 - gap)
     back_ = path[0] - path[1]  # la racine part un peu devant, sous la peau : aucun vide sur la ligne du front
-    path[0] = path[0] + back_ / np.linalg.norm(back_) * (0.02 + 0.10 * density(q)) - n * 0.012
+    path[0] = path[0] + back_ / np.linalg.norm(back_) * (0.035 if 1.2 < azimuth(q) < 2.4 and q[1] < EYE[1] + 0.35 else 0.02 + 0.10 * density(q)) - n * 0.012
     return path
 
 
@@ -53,6 +53,17 @@ for _ in range(900):
         continue
     path = pull(q, n, dice.uniform(0.02, 0.07), dice.normal(0, 0.4))
     strand(q, n, 1, (0.030 + 0.030 * density(q)) * dice.uniform(0.6, 1.2), moust, 0, int(dice.integers(4)), 6, 0, (path, normals_of(path)))
+# au-dessus et derriere l'oreille : bien garni, jusqu'au bord
+around = [q_ for q_ in roots if 1.15 < azimuth(q_.mean(0)) < 2.75 and q_.mean(0)[1] < EYE[1] + 0.55]
+print("GIULIA autour de l'oreille :", len(around), "faces")
+for k_ in range(1100):
+    quad_ = around[int(dice.integers(len(around)))]
+    u_, v_ = dice.random(2)
+    q, n = surface((quad_[0] * (1 - u_) + quad_[1] * u_) * (1 - v_) + (quad_[3] * (1 - u_) + quad_[2] * u_) * v_)
+    if density(q) < 0.10:
+        continue
+    path = pull(q, n, dice.uniform(0.015, 0.060), dice.normal(0, 0.5))
+    strand(q, n, 1, (0.100 if k_ < 350 else 0.060) * dice.uniform(0.6, 1.25) * (0.6 + 0.4 * density(q)), moust, 0, int(dice.integers(4)), 6, 0, (path, normals_of(path)))
 # le chignon : des meches enroulees en pelote
 for k in range(340):
     tilt, start_, size = dice.normal(0, 0.55), dice.uniform(0, 6.28), dice.uniform(0.08, 0.275)
