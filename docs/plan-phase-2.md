@@ -18,6 +18,15 @@ Hors phase 2 : voitures, trafic, passants, missions, météo, cycle jour/nuit, i
 - Les secteurs de 100 m ne servent qu'au chargement : le joueur ne les voit pas. Le premier Centro suit des rues, pas un carré net.
 - L'autoroute et les autres zones viennent après Centro, mais les routes de Centro sont prévues pour s'y raccorder.
 
+## Taille de la ville (demande de Yrn, 30/11/2026)
+
+Le premier Centro de 600 m était beaucoup trop petit. Milara fait maintenant 15 km2, environ 4,5 km de large : `tools/make_city.py` écrit `data/ville.json`.
+
+- Plan actuel : 9 656 bâtiments, 355 km de rues dont 90 km de ruelles, 38 km d'autoroutes (7 tracés), 10 échangeurs, 14 sorties, 316 passages de rue sous une autoroute, 87 ponts sur les canaux.
+- Zones : Centro au milieu, I Canali au sud-est, Porto Varrone et son île à l'est, Le Colline au nord-ouest.
+- On construit la 3D par quartiers : le streaming par secteurs devient obligatoire. Tous les bâtiments ne seront pas détaillés : façades modulaires et LOD.
+- À régler en 3D : rues presque parallèles aux canaux, bretelles qui touchent des rues, fin de la carte.
+
 ## Chemin des données
 
 ```
@@ -33,7 +42,7 @@ OpenStreetMap -> Blender + Blosm -> script Python Blender -> secteurs glTF -> co
 
 | Sujet | Choix |
 | --- | --- |
-| Taille de Centro | environ 600 m de large, contour irrégulier, extensible |
+| Taille de la ville | 15 km2, contour irrégulier |
 | Secteurs | 100 m x 100 m, chargés et déchargés autour de Luca dans un fil séparé |
 | LOD | 3 niveaux : détaillé, simple, boîte avec couleur de façade au loin |
 | Modèles | glTF lu par `tools/convert_model.py`, format binaire compact `.mdl` côté jeu |
@@ -58,7 +67,7 @@ Les trois dernières limites sont des estimations de départ.
 Chaque étape se termine par un test, PC puis Switch Lite.
 
 1. **Lire un modèle** : charger un bâtiment glTF avec texture dans la rue de test.
-2. **Carte** (plan 2D fait par `tools/make_map.py` dans `data/centro.json` : OpenStreetMap lu directement, sans Blosm, car c'est refaisable par script ; reste à passer en 3D) : télécharger Centro, l'importer dans Blender par script, sortir routes, trottoirs et volumes.
+2. **Carte** (plan 2D fait par `tools/make_city.py` dans `data/ville.json` : OpenStreetMap lu directement, sans Blosm, car c'est refaisable par script ; reste à passer en 3D) : télécharger Centro, l'importer dans Blender par script, sortir routes, trottoirs et volumes.
 3. **Secteurs** : découpage, collisions, marche dans tout le quartier (tout chargé).
 4. **Streaming et LOD** : chargement autour de Luca, sans saccade visible.
 5. **Façades et rues** : pièces modulaires, textures, lampadaires, bancs, vitrines, enseignes inventées.
