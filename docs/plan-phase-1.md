@@ -1,6 +1,6 @@
 # Milara — Plan de la phase 1 (prototype)
 
-Statut : **validé par Yrn**. Étape 1 écrite, pas encore compilée ni testée.
+Statut : **validé par Yrn**. Étape 1 terminée : écran de calibration essayé par Yrn sur sa Switch le 30/11/2026 (.nro), console et manette reconnues, aucun souci signalé. Les FPS exacts, le dock et le NSP restent à confirmer.
 
 ## But
 
