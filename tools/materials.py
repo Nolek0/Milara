@@ -2,7 +2,7 @@
 
 scale : taille en metres d'une repetition (0 = la photo remplit la face).
 neutral : sans teinte, la couleur est donnee par le modele.
-L'ordre est repris dans assets/shaders/box.frag (plaster 0, asphalt 3, pavement 4).
+L'ordre est repris dans assets/shaders/box.frag (plaster 0, asphalt 3, pavement 4, road 11).
 """
 LAYERS = {
     "plaster": {"photo": "painted_plaster_wall", "scale": 2.0, "neutral": True},
@@ -16,4 +16,5 @@ LAYERS = {
     "glass": {"scale": 0.0},
     "awning": {"scale": 0.0},
     "metal": {"scale": 1.0},
+    "road": {"photo": "asphalt_04", "scale": 4.0},  # asphalte propre ; les fissures viennent de "asphalt"
 }

@@ -64,12 +64,22 @@ vec3 relief(vec3 at)
     return vec3(m, sqrt(max(1.0 - dot(m, m), 0.0)));
 }
 
+// Bruit doux, de 0 a 1.
+float patches(vec2 p)
+{
+    vec2 i = floor(p);
+    vec2 f = p - i;
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
 // Sol a plat : la photo est posee en metres.
 void ground(float metres, float layer, float light, inout vec3 albedo, inout vec3 n, inout float polish)
 {
     vec3 at = vec3(vWorld.xz / metres, layer);
     vec4 texel = texture(uAlbedo, at);
-    albedo = texel.rgb * light * (0.94 + 0.12 * hash(floor(vWorld.xz / 7.0)));
+    albedo = texel.rgb * light;
     polish = texel.a;
     vec3 m = relief(at);
     n = normalize(vec3(m.x, m.z, -m.y));
@@ -182,7 +192,20 @@ void main()
         }
     } else if (material == 1 && n.y > 0.5) { // route : grain et plaques d'asphalte
         if (photos)
-            ground(3.0, 3.0, 1.0, albedo, n, polish);
+        {
+            ground(3.7, 11.0, 0.43, albedo, n, polish);
+            // Grandes taches douces : casse la repetition de la photo.
+            float wear = patches(vWorld.xz * 0.11 + 17.0) * 0.6 + patches(vWorld.xz * 0.31) * 0.4;
+            albedo *= 0.80 + 0.40 * wear;
+            // Petites fissures, seulement par endroits et tournees d'une zone a l'autre.
+            float zone = smoothstep(0.56, 0.72, patches(vWorld.xz * 0.17 + 5.0));
+            if (zone > 0.01) {
+                vec2 q = mat2(0.80, 0.60, -0.60, 0.80) * vWorld.xz / 1.5;
+                q += 0.06 * vec2(patches(vWorld.xz * 1.7), patches(vWorld.zx * 1.7 + 9.0)); // ondule
+                float crack = texture(uAlbedo, vec3(q, 3.0)).g / 0.105;
+                albedo *= mix(1.0, smoothstep(0.10, 0.75, crack), zone * 0.8);
+            }
+        }
         else
             albedo *= 0.94 + 0.12 * hash(floor(vWorld.xz / 7.0));
     } else if (material == 3 && n.y > 0.5) { // dalles du trottoir
