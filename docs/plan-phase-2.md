@@ -1,0 +1,76 @@
+# Milara — Plan de la phase 2 (ville)
+
+Statut : **proposé, en attente de l'accord de Yrn**.
+
+## But
+
+Un premier quartier, Centro, inspiré du tracé de Milan. Luca le traverse à pied, sans écran de chargement, à 30 FPS stables sur Switch Lite (720p).
+
+Hors phase 2 : voitures, trafic, passants, missions, météo, cycle jour/nuit, intérieurs, vrai personnage pour Luca.
+
+## Chemin des données
+
+```
+OpenStreetMap -> Blender + Blosm -> script Python Blender -> secteurs glTF -> convertisseur -> fichiers du jeu
+```
+
+- La carte téléchargée est gardée en local, pour refaire la ville sans réseau.
+- Tout est refait par script (Blender sans fenêtre), jamais à la main : changer un réglage et relancer suffit.
+- Les noms réels (rues, magasins, monuments) ne sont pas repris : Milara a ses propres noms.
+- Les formes sont reprises du tracé, pas les façades exactes : les façades viennent de pièces modulaires à nous.
+
+## Choix techniques
+
+| Sujet | Choix |
+| --- | --- |
+| Taille de Centro | 600 m x 600 m pour commencer, extensible |
+| Secteurs | 100 m x 100 m, chargés et déchargés autour de Luca dans un fil séparé |
+| LOD | 3 niveaux : détaillé, simple, boîte avec couleur de façade au loin |
+| Modèles | glTF lu par cgltf côté outil, format binaire compact côté jeu |
+| Textures | Atlas par type de façade, ASTC sur Switch, BC sur PC, mipmaps |
+| Collisions | Formes simples par secteur, préparées à l'avance pour Jolt |
+| Lumière | Soleil + ombres existantes ; occlusion pré-calculée par sommet dans Blender, lightmaps plus tard |
+
+## Budget par image sur Switch Lite (à vérifier par la mesure)
+
+| | Phase 1 mesurée | Limite phase 2 |
+| --- | --- | --- |
+| Carte graphique | 7,62 ms | 20 ms |
+| Processeur | 1,05 ms | 12 ms |
+| Triangles visibles | non mesuré | 250 000 |
+| Appels de dessin | non mesuré | 300 |
+| Mémoire de la ville | non mesurée | 600 Mo |
+
+Les trois dernières limites sont des estimations de départ.
+
+## Étapes
+
+Chaque étape se termine par un test, PC puis Switch Lite.
+
+1. **Lire un modèle** : charger un bâtiment glTF avec texture dans la rue de test.
+2. **Carte** : télécharger Centro, l'importer dans Blender par script, sortir routes, trottoirs et volumes.
+3. **Secteurs** : découpage, collisions, marche dans tout le quartier (tout chargé).
+4. **Streaming et LOD** : chargement autour de Luca, sans saccade visible.
+5. **Façades et rues** : pièces modulaires, textures, lampadaires, bancs, vitrines, enseignes inventées.
+6. **Lieux de l'histoire** : la cathédrale, une galerie, la villa Ferrante (extérieurs, formes originales).
+7. **Mesure** : 10 minutes en traversant Centro, plus triangles, appels de dessin et mémoire dans le bilan.
+
+## Réussite
+
+- 30 FPS stables 10 minutes en portable, moins de 0,5 % d'images lentes, aucun trou visible dans la ville.
+- Aucun plantage, mémoire stable du début à la fin.
+
+## Risques
+
+| Risque | Réponse |
+| --- | --- |
+| Trop de bâtiments pour la Switch | LOD, regroupement par secteur, distance d'affichage réglable |
+| Saccades au chargement | Fil séparé, envoi à la carte graphique limité par image |
+| Hauteurs de bâtiments absentes d'OpenStreetMap | Hauteur tirée au hasard dans une fourchette, toujours la même pour un bâtiment |
+| Licence OpenStreetMap (ODbL) | Crédit « © OpenStreetMap contributors » dans `docs/credits.md` et dans le jeu ; conditions à relire avant toute diffusion |
+| Monuments modernes protégés par le droit d'auteur | Formes originales, sans copier de bâtiment récent |
+
+## Répartition PC / MacBook
+
+- **PC (RTX 5070)** : toutes les étapes ci-dessus.
+- **MacBook** : branches séparées, sans toucher à `src/render`, `src/game`, `tools` ni `assets/levels` : données JSON (contacts, dialogues, missions), points du scénario à trancher, documentation.

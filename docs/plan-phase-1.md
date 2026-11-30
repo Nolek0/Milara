@@ -1,5 +1,7 @@
 # Milara — Plan de la phase 1 (prototype)
 
+**Phase 1 terminée le 30/11/2026** : mesure RÉUSSI sur Switch Lite en portable (30,00 FPS, 0 image lente, processeur 1,05 ms, carte graphique 7,62 ms). Dock non testé.
+
 Statut : **validé par Yrn**. Étape 1 terminée : écran de calibration essayé par Yrn sur sa Switch le 30/11/2026 (.nro), console et manette reconnues, aucun souci signalé. Les FPS exacts, le dock et le NSP restent à confirmer. Étape 2 écrite : Jolt compile pour PC et Switch, 12 vérifications réussies sur PC, essayée par Yrn sur Switch le 30/11/2026 : elle marche bien (chiffres FPS et ms non relevés). Étapes 3 et 4 écrites ensemble (rue, Luca, caméra), 33 vérifications réussies sur PC (`milara.exe --self-test`), essayées par Yrn sur Switch le 30/11/2026 avec les trois allures : tout marche très bien (FPS non relevés). Étape 5 écrite (ombres, bloom, couleurs, résolution automatique, menu de debug) avec la mesure de 10 minutes de l’étape 6 : 44 vérifications réussies sur PC, pas encore essayée sur Switch.
 
 ## But
