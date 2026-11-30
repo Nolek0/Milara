@@ -521,21 +521,27 @@ void AiWorld::updatePeds(float dt) {
     for (int i = 0; i < int(peds_.size()); ++i) {
         PedAgent& p = peds_[size_t(i)];
         if (!p.active || p.carSeat >= 0) continue;
-        int key = gridKey(p.pos);
-        for (int j = gridHead_[size_t(key)]; j >= 0; j = gridNext_[size_t(j)]) {
-            if (j <= i) continue;
-            PedAgent& o = peds_[size_t(j)];
-            Vec2 rel = o.pos - p.pos;
-            float d = length(rel);
-            float R = p.radius + o.radius;
-            if (d < R && d > 1e-4f) {
-                Vec2 push = rel / d * ((R - d) * 0.5f);
-                p.pos -= push;
-                o.pos += push;
+        int gx = int(std::floor(p.pos.x / kGridCell)), gz = int(std::floor(p.pos.z / kGridCell));
+        for (int dz = -1; dz <= 1; ++dz)
+            for (int dx = -1; dx <= 1; ++dx) {
+                int key = int((uint32_t(gx + dx) * 73856093u ^ uint32_t(gz + dz) * 19349663u) & uint32_t(kGridBuckets - 1));
+                for (int j = gridHead_[size_t(key)]; j >= 0; j = gridNext_[size_t(j)]) {
+                    if (j <= i) continue;
+                    PedAgent& o = peds_[size_t(j)];
+                    Vec2 rel = o.pos - p.pos;
+                    float d = length(rel);
+                    float R = p.radius + o.radius;
+                    if (d < R && d > 1e-4f) {
+                        Vec2 push = rel / d * ((R - d) * 0.5f);
+                        p.pos -= push;
+                        o.pos += push;
+                    }
+                }
             }
-        }
     }
     // Personne n'est jamais à l'intérieur d'une voiture (le moteur physique ferait pareil).
+    // Deux passes : un piéton coincé entre deux voitures d'une file sort par le côté.
+    for (int pass = 0; pass < 2; ++pass)
     for (int i = 0; i < int(peds_.size()); ++i) {
         PedAgent& p = peds_[size_t(i)];
         if (!p.active || p.carSeat >= 0) continue;
@@ -550,7 +556,7 @@ void AiWorld::updatePeds(float dt) {
                     float hx = c.length * 0.5f + p.radius, hz = c.width * 0.5f + p.radius;
                     if (std::fabs(lx) >= hx || std::fabs(lz) >= hz) continue;
                     // Sortie par le côté le plus proche.
-                    if (hx - std::fabs(lx) < hz - std::fabs(lz)) p.pos += f * ((lx >= 0 ? 1.f : -1.f) * (hx - std::fabs(lx)));
+                    if (pass == 0 && hx - std::fabs(lx) < hz - std::fabs(lz)) p.pos += f * ((lx >= 0 ? 1.f : -1.f) * (hx - std::fabs(lx)));
                     else p.pos += rr * ((lz >= 0 ? 1.f : -1.f) * (hz - std::fabs(lz)));
                 }
     }
