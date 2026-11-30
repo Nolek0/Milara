@@ -33,7 +33,7 @@ Milara/
 └─ tools/                   scripts Python
 ```
 
-Sur Switch, `assets/` est embarqué dans le `.nro` (romfs). Sur PC, il est lu depuis le dossier.
+Sur Switch, `assets/` est copié dans `switch/Milara/data` sur la carte SD par `tools/installer.py` (embarqué dans le NSP plus tard). Sur PC, il est lu depuis le dossier.
 
 ## Dépendances
 

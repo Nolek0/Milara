@@ -22,12 +22,11 @@ jobs:
           cmake --build --preset switch
       - name: Preparer les fichiers du NSP
         run: |
-          mkdir -p pack/exefs pack/control pack/romfs
+          mkdir -p pack/exefs pack/control
           exefs=$(dirname $(find build/switch -name main.npdm | head -1))
           cp $exefs/main $exefs/main.npdm pack/exefs/
           cp build/switch/milara.nacp pack/control/control.nacp
           cp platform/switch/icon.jpg pack/control/icon_AmericanEnglish.dat
-          cp -r assets/. pack/romfs/
           cp build/switch/milara.nro pack/
       - uses: actions/upload-artifact@v4
         with:

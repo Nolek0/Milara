@@ -79,7 +79,8 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
     Gameplay gameplay;
     gameplay.load(paths::asset("config/gameplay.json"));
     auto scene = std::make_unique<StreetScene>();
-    if (!scene->init(gameplay))
+    const bool sceneReady = scene->init(gameplay);
+    if (!sceneReady)
         log::error("Scene 3D indisponible");
 
     FrameStats stats;
@@ -210,6 +211,9 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
                 calibration.draw(window, console, stats, input, targetFps);
             else if (overlay)
                 scene->drawOverlay(window, stats, info);
+            if (!sceneReady)
+                drawPanel(window, "Données du jeu absentes ou abîmées", {"Le dossier switch/Milara/data manque sur la carte SD.",
+                    "Relance l'installation depuis le PC (tools/installer.py)."}, "+ et - ensemble : quitter", false);
             if (mode == Mode::Menu)
                 menu.draw(window, graphics, targetFps, overlay);
             if (mode == Mode::Benchmark) {

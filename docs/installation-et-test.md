@@ -48,7 +48,16 @@ Le CMake installé dans Windows ne marche pas pour la Switch : devkitPro le refu
 
 Le jeu est créé dans `build/switch/milara.nro`.
 
-## 3. Envoyer sur la Switch
+## 3. Installer sur la Switch, sans limite de taille
+
+Le `.nro` est petit ; les données du jeu (textures, ville, sons) vont dans `switch/Milara/data` sur la carte SD. Seuls les fichiers changés sont recopiés.
+
+- **Carte SD dans le lecteur du PC** (le plus rapide) : `python tools/installer.py`
+- **Câble USB** : `python tools/installer.py --dossier`, puis, sur la Switch, hbmenu (en lançant un jeu avec R) et « USB File Transfer » (haze, fourni avec Atmosphère). La Switch apparaît dans l'Explorateur : glisser le dossier `switch` de `build/carte-sd` à la racine de la carte.
+
+Seule limite : 4 Go par fichier (carte FAT32). Les données seront coupées en morceaux plus petits.
+
+## 4. Envoyer seulement le .nro par wifi
 
 Le PC et la Switch doivent être sur le même réseau (pas eduroam, que la Switch ne sait pas rejoindre : utiliser le mode wifi de PlayLink).
 

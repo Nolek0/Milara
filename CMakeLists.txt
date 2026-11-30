@@ -132,8 +132,13 @@ endif()
 
 if(NINTENDO_SWITCH)
     nx_generate_nacp(OUTPUT milara.nacp NAME "Milara" AUTHOR "Yrn" VERSION "${PROJECT_VERSION}")
+    # Le .nro reste petit : les donnees vont sur la carte SD avec tools/installer.py.
+    option(MILARA_ROMFS "Mettre les donnees dans le .nro" OFF)
+    if(MILARA_ROMFS)
+        set(MILARA_ROMFS_ARGS ROMFS ${CMAKE_CURRENT_SOURCE_DIR}/assets)
+    endif()
     nx_create_nro(milara NACP milara.nacp ICON ${CMAKE_CURRENT_SOURCE_DIR}/platform/switch/icon.jpg
-        ROMFS ${CMAKE_CURRENT_SOURCE_DIR}/assets)
+        ${MILARA_ROMFS_ARGS})
     # main et main.npdm, a partir desquels tools/make_nsp.sh fabrique le NSP.
     nx_create_exefs(milara CONFIG ${CMAKE_CURRENT_SOURCE_DIR}/platform/switch/milara.json
         OUTPUT milara.exefs)

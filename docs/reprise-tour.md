@@ -11,7 +11,7 @@ Pour le Claude de la tour : lis d'abord `CLAUDE.md`, `docs/plan-phase-1.md` et c
 
 ## Comment on travaille
 - Plan court avant chaque étape, accord de Yrn, puis code. Yrn ne code pas : réponses simples, en français.
-- Yrn essaie les `.nro` lui-même sur la Switch, il faut les lui envoyer.
+- Yrn essaie le jeu lui-même sur la Switch Lite. Installation : `tools/installer.py` (carte SD dans le PC, ou `--dossier` pour l'USB). Le `.nro` seul ne suffit plus : les données sont sur la carte.
 - PC : `cmake --preset pc`, `cmake --build --preset pc`. Vérifications : `milara.exe --self-test`. Image : `milara.exe --capture image.bmp --size 1280 720`.
 - Switch : `bash tools/switch.sh`. GitHub compile avec l'image devkitPro, le serveur de paquets devkitPro refuse les téléchargements automatiques.
 - Décor de test : `python tools/make_street.py`.
