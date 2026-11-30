@@ -1,0 +1,33 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "pc",
+      "displayName": "PC (Visual Studio)",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build/pc"
+    },
+    {
+      "name": "pc-mingw",
+      "displayName": "PC (w64devkit)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/pc-mingw",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "switch",
+      "displayName": "Nintendo Switch (devkitPro)",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/switch",
+      "toolchainFile": "$env{DEVKITPRO}/cmake/Switch.cmake",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "pc", "configurePreset": "pc", "configuration": "Release" },
+    { "name": "pc-mingw", "configurePreset": "pc-mingw" },
+    { "name": "switch", "configurePreset": "switch" }
+  ]
+}

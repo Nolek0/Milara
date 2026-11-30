@@ -1,0 +1,81 @@
+# Milara — Plan de la phase 1 (prototype)
+
+Statut : **validé par Yrn**. Étape 1 écrite, pas encore compilée ni testée.
+
+## But
+
+Luca (une capsule) marche dans une rue de test, caméra à la troisième personne, compteur de FPS à l'écran. Le même code tourne sur PC et sur Switch, à 30 FPS stables sur Switch.
+
+Hors phase 1 : voitures, ville, vrais personnages, missions, téléphone, météo, son.
+
+## Arborescence
+
+```
+Milara/
+├─ CLAUDE.md
+├─ CMakeLists.txt           projet commun aux deux cibles
+├─ CMakePresets.json        réglages "pc" et "switch"
+├─ docs/                    scénario, plans, credits.md
+├─ external/                bibliothèques, versions figées
+├─ src/
+│  ├─ main.cpp              démarrage et boucle de jeu
+│  ├─ core/                 temps, journal, réglages JSON, menu de debug
+│  ├─ platform/             fenêtre, entrées, fichiers (dossiers pc/ et switch/)
+│  ├─ render/               OpenGL, shaders, meshes, ombres, texte
+│  ├─ physics/              Jolt : monde et personnage
+│  └─ game/                 Luca, caméra, rue de test
+├─ assets/
+│  ├─ config/               JSON : vitesses, caméra, qualité graphique
+│  ├─ shaders/
+│  └─ fonts/
+└─ tools/                   scripts Python
+```
+
+Sur Switch, `assets/` est embarqué dans le `.nro` (romfs). Sur PC, il est lu depuis le dossier.
+
+## Dépendances
+
+| Besoin | PC | Switch |
+| --- | --- | --- |
+| Compilateur | Visual Studio Build Tools | devkitA64 + libnx |
+| Fenêtre, manette | SDL2 2.28.5 (même version que la Switch) | `switch-sdl2` 2.28.5 |
+| OpenGL | pilote graphique | `switch-mesa` 20.1.0 |
+| Chargeur OpenGL | glad | `switch-glad` 0.1.27 |
+| Maths | GLM | GLM (même copie que le PC) |
+| Physique | Jolt 5.7.0 | Jolt compilé par nous |
+| JSON | nlohmann/json | idem |
+| Debug | Dear ImGui | idem |
+
+## Étapes
+
+Chaque étape se termine par un test.
+
+1. **Squelette** : CMake, une fenêtre avec une couleur de fond, manette lue. Test : `.exe` sur PC, `.nro` sur Switch.
+2. **Essai de Jolt sur Switch** : une boîte qui tombe. Si Jolt bloque, on passe à Bullet (`switch-bulletphysics` existe, 2.88).
+3. **Rendu de base** : shaders communs, rue de test (route, trottoirs, blocs), soleil.
+4. **Luca et caméra** : marche, course, collisions, caméra au stick droit qui ne traverse pas les murs.
+5. **Ombres, FPS et menu de debug** : chaque effet peut être coupé ; résolution dynamique (720p en portable, 900p à 1080p en dock).
+6. **Mesure sur Switch** : 10 minutes, portable puis dock.
+
+## Réussite
+
+- 30 FPS stables pendant 10 minutes sur Switch, en portable et en dock.
+- Marge visée : 20 ms de calcul par image au lieu des 33 disponibles, car la vraie ville coûtera bien plus.
+- Aucun plantage, retour au menu Homebrew propre.
+
+## Risques
+
+| Risque | Réponse |
+| --- | --- |
+| Jolt n'annonce pas la Switch parmi ses plateformes (il gère ARM64) | Testé dès l'étape 2, repli sur Bullet |
+| OpenGL 4.3 sur Switch : utilisé par l'exemple officiel switchbrew, pas encore essayé par nous | Version affichée à l'écran à l'étape 1 |
+| `switch-glad` : version d'OpenGL couverte non vérifiée | Vérifié à l'étape 1, sinon notre propre glad |
+| Joy-Con : le SDL2 de devkitPro contient un profil « Switch Controller », pas encore essayé | Vérifié à l'étape 1, sinon lecture directe avec libnx |
+| La version Switch refuse le CMake de Windows | Compiler depuis le terminal MSYS2 de devkitPro |
+| Ouvrir un `.nro` depuis l'album limite la mémoire | Lancer hbmenu par-dessus un jeu (mode application) |
+
+## Points du scénario à trancher (pas bloquants pour la phase 1)
+
+- Le bilan annonce 13 missions, mais les chapitres en listent 14 (3 + 3 + 3 + 3 + 2), plus la mission 0 : 15.
+- Les annexes annoncent « environ 60 », mais les lignes du tableau donnent 75 missions (sans compter 6 propriétés, 20 cascades et 50 cartes).
+- La dernière scène est annoncée sur le port, mais la confrontation du chapitre 5 a lieu dans la villa Ferrante.

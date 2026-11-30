@@ -1,0 +1,95 @@
+cmake_minimum_required(VERSION 3.21)
+project(Milara VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS ON) # libnx utilise des extensions GNU
+
+# glad 0.1 et SDL 2.28 demandent une version de CMake que CMake 4 refuse sans ceci.
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+
+include(FetchContent)
+
+# --- Bibliotheques communes (versions figees) ---
+FetchContent_Declare(json
+    GIT_REPOSITORY https://github.com/nlohmann/json.git
+    GIT_TAG v3.11.3 GIT_SHALLOW TRUE)
+FetchContent_Declare(imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG v1.91.5 GIT_SHALLOW TRUE)
+set(JSON_BuildTests OFF CACHE INTERNAL "")
+FetchContent_MakeAvailable(json imgui)
+
+# --- SDL2 et glad selon la cible : MilaraPlatform les regroupe ---
+add_library(MilaraPlatform INTERFACE)
+if(NINTENDO_SWITCH)
+    include(FindPkgConfig)
+    pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
+    # Meme ordre de bibliotheques que les exemples OpenGL de switchbrew.
+    target_link_libraries(MilaraPlatform INTERFACE
+        PkgConfig::SDL2 glad EGL glapi drm_nouveau)
+else()
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    set(SDL_TEST OFF CACHE BOOL "" FORCE)
+    set(GLAD_PROFILE "core" CACHE STRING "" FORCE)
+    set(GLAD_API "gl=4.3" CACHE STRING "" FORCE)
+    FetchContent_Declare(SDL2
+        GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+        GIT_TAG release-2.28.5 GIT_SHALLOW TRUE)
+    FetchContent_Declare(glad
+        GIT_REPOSITORY https://github.com/Dav1dde/glad.git
+        GIT_TAG v0.1.36 GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(SDL2 glad)
+    target_link_libraries(MilaraPlatform INTERFACE SDL2::SDL2-static glad)
+endif()
+
+# --- Dear ImGui (texte a l'ecran et menu de debug) ---
+add_library(imgui_lib STATIC
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl2.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp)
+target_include_directories(imgui_lib PUBLIC
+    ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_definitions(imgui_lib PUBLIC
+    IMGUI_USER_CONFIG="core/ImGuiConfig.h"
+    IMGUI_IMPL_OPENGL_LOADER_CUSTOM)
+target_link_libraries(imgui_lib PUBLIC MilaraPlatform)
+
+# --- Le jeu ---
+add_executable(milara
+    src/main.cpp
+    src/core/Log.cpp
+    src/core/Settings.cpp
+    src/core/FrameStats.cpp
+    src/core/DebugMenu.cpp
+    src/game/Calibration.cpp
+    src/platform/Console.cpp
+    src/platform/Paths.cpp
+    src/platform/Window.cpp
+    src/platform/Input.cpp)
+target_include_directories(milara PRIVATE src)
+target_link_libraries(milara PRIVATE imgui_lib MilaraPlatform nlohmann_json::nlohmann_json)
+target_compile_definitions(milara PRIVATE
+    SDL_MAIN_HANDLED
+    JSON_HAS_FILESYSTEM=0
+    JSON_HAS_EXPERIMENTAL_FILESYSTEM=0)
+
+if(MSVC)
+    target_compile_options(milara PRIVATE /W4 /utf-8)
+    target_compile_definitions(milara PRIVATE _CRT_SECURE_NO_WARNINGS)
+else()
+    target_compile_options(milara PRIVATE -Wall -Wextra)
+endif()
+
+if(NINTENDO_SWITCH)
+    nx_generate_nacp(OUTPUT milara.nacp NAME "Milara Calibration" AUTHOR "Yrn" VERSION "${PROJECT_VERSION}")
+    nx_create_nro(milara NACP milara.nacp ROMFS ${CMAKE_CURRENT_SOURCE_DIR}/assets)
+else()
+    add_custom_command(TARGET milara POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:milara>/assets)
+endif()
