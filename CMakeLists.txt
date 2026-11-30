@@ -87,7 +87,11 @@ endif()
 
 if(NINTENDO_SWITCH)
     nx_generate_nacp(OUTPUT milara.nacp NAME "Milara Calibration" AUTHOR "Yrn" VERSION "${PROJECT_VERSION}")
-    nx_create_nro(milara NACP milara.nacp ROMFS ${CMAKE_CURRENT_SOURCE_DIR}/assets)
+    nx_create_nro(milara NACP milara.nacp ICON ${CMAKE_CURRENT_SOURCE_DIR}/platform/switch/icon.jpg
+        ROMFS ${CMAKE_CURRENT_SOURCE_DIR}/assets)
+    # main et main.npdm, a partir desquels tools/make_nsp.sh fabrique le NSP.
+    nx_create_exefs(milara CONFIG ${CMAKE_CURRENT_SOURCE_DIR}/platform/switch/milara.json
+        OUTPUT milara.exefs)
 else()
     add_custom_command(TARGET milara POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
