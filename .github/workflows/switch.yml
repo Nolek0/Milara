@@ -10,6 +10,12 @@ jobs:
     container: devkitpro/devkita64:20260219
     steps:
       - uses: actions/checkout@v4
+      # Garde les bibliotheques deja compilees d'un essai a l'autre.
+      - uses: actions/cache@v4
+        with:
+          path: build/switch
+          key: switch-${{ github.sha }}
+          restore-keys: switch-
       - name: Compiler
         run: |
           cmake --preset switch

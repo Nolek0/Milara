@@ -161,6 +161,11 @@ void Input::update()
     const float length = std::sqrt(move.x * move.x + move.y * move.y);
     if (length > 0.0f)
         left_ = rawLeft_ = {move.x / length, move.y / length};
+    Stick look;
+    look.x = static_cast<float>(keys[SDL_SCANCODE_RIGHT]) - static_cast<float>(keys[SDL_SCANCODE_LEFT]);
+    look.y = static_cast<float>(keys[SDL_SCANCODE_UP]) - static_cast<float>(keys[SDL_SCANCODE_DOWN]);
+    if (look.x != 0.0f || look.y != 0.0f)
+        right_ = rawRight_ = look;
     const auto key = [&](SDL_Scancode code, Button button) {
         if (keys[code])
             held_[index(button)] = true;
@@ -174,6 +179,8 @@ void Input::update()
     key(SDL_SCANCODE_F1, Button::Minus);
     key(SDL_SCANCODE_F2, Button::Y);
     key(SDL_SCANCODE_F3, Button::X);
+    key(SDL_SCANCODE_LSHIFT, Button::B);
+    key(SDL_SCANCODE_C, Button::RightStick);
 #endif
 }
 

@@ -1,0 +1,105 @@
+#include "game/StreetScene.h"
+
+#include "core/FrameStats.h"
+#include "core/Log.h"
+#include "platform/Input.h"
+#include "platform/Paths.h"
+#include "platform/Window.h"
+
+#include <glm/gtc/matrix_transform.hpp>
+#include <imgui.h>
+
+#include <algorithm>
+#include <cstdio>
+
+namespace milara {
+
+bool StreetScene::init(const Gameplay& gameplay)
+{
+    if (!level_.load(paths::asset("levels/street.json"), world_))
+        return false;
+    world_.createCharacter(level_.spawn(), gameplay.player.radius, gameplay.player.height);
+    player_.init(gameplay.player, level_.spawnYaw());
+    camera_.init(gameplay.camera, level_.spawnYaw());
+    return renderer_.init(gameplay.player.radius, gameplay.player.height);
+}
+
+void StreetScene::shutdown()
+{
+    renderer_.shutdown();
+}
+
+void StreetScene::update(const Input& input, float seconds)
+{
+    // Apres un gros ralentissement, on ralentit le monde au lieu de sauter.
+    seconds = std::min(seconds, 0.05f);
+    camera_.turn(input.right().x, input.right().y, seconds);
+    if (input.pressed(Button::RightStick))
+        camera_.recenter(player_.yaw());
+    if (input.pressed(Button::X))
+        level_.resetCrates(world_);
+
+    player_.update(world_, {input.left().x, input.left().y}, input.held(Button::B), camera_.yaw(), seconds);
+    world_.update(seconds);
+    physicsMs_ += (world_.lastMs() - physicsMs_) * 0.05f;
+
+    if (world_.characterPosition().y < -10.0f) {
+        log::error("Luca est tombe hors du decor : retour au depart");
+        world_.placeCharacter(level_.spawn());
+    }
+    camera_.update(world_, world_.characterPosition(), seconds);
+}
+
+void StreetScene::draw(const Window& window)
+{
+    world_.collect(boxes_);
+
+    const glm::mat4 body = glm::rotate(
+        glm::translate(glm::mat4(1.0f), world_.characterPosition()), player_.yaw(), glm::vec3(0, 1, 0));
+    characters_ = {{body, {0.20f, 0.24f, 0.36f, 0}}};
+    // Repere du regard et chemise, en attendant le vrai personnage.
+    const auto piece = [&](glm::vec3 center, glm::vec3 half, glm::vec3 color) {
+        boxes_.push_back({glm::scale(glm::translate(body, center), half), glm::vec4(color, 0.0f)});
+    };
+    piece({0, 1.56f, 0.24f}, {0.17f, 0.05f, 0.08f}, {0.95f, 0.75f, 0.30f});
+    piece({0, 1.15f, 0.25f}, {0.07f, 0.20f, 0.06f}, {0.85f, 0.85f, 0.88f});
+    piece({0, 1.13f, 0.29f}, {0.025f, 0.17f, 0.03f}, {0.62f, 0.10f, 0.12f});
+
+    const float aspect = static_cast<float>(window.width()) / static_cast<float>(std::max(window.height(), 1));
+    renderer_.draw(camera_.view(aspect), boxes_, characters_);
+}
+
+void StreetScene::drawOverlay(const Window& window, const FrameStats& stats, int targetFps) const
+{
+    const float scale = static_cast<float>(window.height()) / 720.0f;
+    const ImU32 green = IM_COL32(80, 220, 130, 255);
+    const ImU32 orange = IM_COL32(255, 170, 60, 255);
+    ImDrawList* list = ImGui::GetForegroundDrawList();
+    const auto text = [&](float y, float size, ImU32 color, const char* line) {
+        list->AddText(ImGui::GetFont(), size * scale, {26 * scale, y * scale}, color, line);
+    };
+    list->AddRectFilled({12 * scale, 12 * scale}, {470 * scale, 148 * scale}, IM_COL32(12, 18, 32, 170), 10 * scale);
+    char line[160];
+    std::snprintf(line, sizeof(line), "%.1f FPS", static_cast<double>(stats.fps()));
+    text(18, 36, stats.fps() >= static_cast<float>(targetFps) * 0.97f ? green : orange, line);
+    std::snprintf(line, sizeof(line), "Objectif %d   calcul %.1f ms   pire %.1f ms", targetFps,
+        static_cast<double>(stats.averageWorkMs()), static_cast<double>(stats.worstTotalMs()));
+    text(58, 17, IM_COL32_WHITE, line);
+    std::snprintf(line, sizeof(line), "Physique %.2f ms   boîtes %d", static_cast<double>(physicsMs_),
+        level_.boxCount() + level_.crateCount());
+    text(84, 17, physicsMs_ < 5.0f ? green : orange, line);
+    const glm::vec3 p = world_.characterPosition();
+    std::snprintf(line, sizeof(line), "Luca %.1f %.1f %.1f   %.1f m/s   %s", static_cast<double>(p.x),
+        static_cast<double>(p.y), static_cast<double>(p.z), static_cast<double>(player_.speed()),
+        world_.characterOnGround() ? "au sol" : "en l'air");
+    text(110, 17, IM_COL32_WHITE, line);
+#ifdef __SWITCH__
+    const char* help = "Stick G : marcher   B : courir   Stick D : caméra (clic : recentrer)   X : caisses   Y : 30/60   - : calibration   + et - : quitter";
+#else
+    const char* help = "ZQSD : marcher   Maj : courir   Flèches : caméra   C : recentrer   F3 : caisses   F2 : 30/60   F1 : calibration   Échap : quitter";
+#endif
+    list->AddRectFilled({0, 686 * scale}, {static_cast<float>(window.width()), static_cast<float>(window.height())}, IM_COL32(12, 18, 32, 170));
+    list->AddText(ImGui::GetFont(), 15.5f * scale, {26 * scale, 694 * scale}, IM_COL32(210, 218, 235, 255), help);
+}
+
+}

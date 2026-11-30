@@ -7,9 +7,18 @@
 
 namespace milara {
 
+// Aspect d'une boite, choisi dans le shader.
+enum class Material { Plain, Road, Windows, Paving, Light };
+
+enum class Solidity {
+    None,  // decor sans collision
+    Thin,  // bloque Luca mais pas la camera (poteaux)
+    Solid, // bloque tout
+};
+
 struct BoxInstance {
     glm::mat4 transform; // position, rotation et taille
-    glm::vec4 color;
+    glm::vec4 color; // a = Material
 };
 
 // Le monde physique. Rien de Jolt ne sort de PhysicsWorld.cpp.
@@ -18,10 +27,22 @@ public:
     PhysicsWorld();
     ~PhysicsWorld();
 
-    void addStatic(glm::vec3 center, glm::vec3 halfSize, glm::vec4 color);
-    bool addBox(glm::vec3 center, glm::vec3 halfSize, glm::vec4 color); // false si le monde est plein
+    void addStatic(glm::vec3 center, glm::vec3 halfSize, glm::vec3 color,
+        Material material = Material::Plain, Solidity solidity = Solidity::Solid);
+    bool addBox(glm::vec3 center, glm::vec3 halfSize, glm::vec3 color); // false si le monde est plein
     void removeBoxes();
     void explode(glm::vec3 center, float radius, float speed);
+
+    // Luca. La position est celle des pieds.
+    void createCharacter(glm::vec3 feet, float radius, float height);
+    void placeCharacter(glm::vec3 feet);
+    void setCharacterVelocity(glm::vec3 horizontal);
+    glm::vec3 characterPosition() const; // lissee entre deux pas de physique
+    glm::vec3 characterVelocity() const;
+    bool characterOnGround() const;
+
+    // Part du trajet libre, de 0 (bloque tout de suite) a 1 (rien devant).
+    float castSphere(glm::vec3 from, glm::vec3 to, float radius) const;
 
     // Avance du temps ecoule, par pas fixes de 1/60 s. Renvoie le nombre de pas.
     int update(float seconds);

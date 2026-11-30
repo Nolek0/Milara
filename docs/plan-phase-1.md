@@ -1,6 +1,6 @@
 # Milara — Plan de la phase 1 (prototype)
 
-Statut : **validé par Yrn**. Étape 1 terminée : écran de calibration essayé par Yrn sur sa Switch le 30/11/2026 (.nro), console et manette reconnues, aucun souci signalé. Les FPS exacts, le dock et le NSP restent à confirmer. Étape 2 écrite : Jolt compile pour PC et Switch, 12 vérifications réussies sur PC, essayée par Yrn sur Switch le 30/11/2026 : elle marche bien (chiffres FPS et ms non relevés).
+Statut : **validé par Yrn**. Étape 1 terminée : écran de calibration essayé par Yrn sur sa Switch le 30/11/2026 (.nro), console et manette reconnues, aucun souci signalé. Les FPS exacts, le dock et le NSP restent à confirmer. Étape 2 écrite : Jolt compile pour PC et Switch, 12 vérifications réussies sur PC, essayée par Yrn sur Switch le 30/11/2026 : elle marche bien (chiffres FPS et ms non relevés). Étapes 3 et 4 écrites ensemble (rue, Luca, caméra), 27 vérifications réussies sur PC (`milara.exe --self-test`), pas encore essayées sur Switch.
 
 ## But
 
@@ -62,6 +62,10 @@ Chaque étape se termine par un test.
 - 30 FPS stables pendant 10 minutes sur Switch, en portable et en dock.
 - Marge visée : 20 ms de calcul par image au lieu des 33 disponibles, car la vraie ville coûtera bien plus.
 - Aucun plantage, retour au menu Homebrew propre.
+
+## Passage sur la tour (RTX 5070)
+
+Yrn veut être prévenu au bon moment : **au début de la phase 2 (ville)**, quand la phase 1 est validée, avant d'installer Blender. Tout envoyer sur GitHub avant.
 
 ## Risques
 

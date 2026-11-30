@@ -1,0 +1,35 @@
+#pragma once
+
+#include "game/Gameplay.h"
+#include "render/SceneRenderer.h"
+
+namespace milara {
+
+class PhysicsWorld;
+
+// Camera derriere Luca, qui se rapproche au lieu de traverser les murs.
+class FollowCamera {
+public:
+    void init(const Gameplay::Camera& settings, float yaw);
+    void turn(float x, float y, float seconds); // stick droit
+    void recenter(float yaw) { recentering_ = true; wantedYaw_ = yaw; }
+    void update(const PhysicsWorld& world, glm::vec3 feet, float seconds);
+
+    float yaw() const { return yaw_; }
+    float distance() const { return distance_; }
+    View view(float aspect) const;
+
+private:
+    Gameplay::Camera settings_;
+    glm::vec3 pivot_{0.0f};
+    glm::vec3 position_{0.0f};
+    float height_ = 0.0f;
+    float yaw_ = 0.0f;
+    float pitch_ = 0.0f;
+    float distance_ = 0.0f;
+    float wantedYaw_ = 0.0f;
+    bool recentering_ = false;
+    bool placed_ = false;
+};
+
+}

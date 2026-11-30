@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Milara VERSION 0.2.0 LANGUAGES C CXX)
+project(Milara VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -89,14 +89,20 @@ target_link_libraries(imgui_lib PUBLIC MilaraPlatform)
 add_executable(milara
     src/main.cpp
     src/core/Log.cpp
+    src/core/SelfTest.cpp
     src/core/Settings.cpp
     src/core/FrameStats.cpp
     src/core/DebugMenu.cpp
     src/game/Calibration.cpp
-    src/game/PhysicsScene.cpp
+    src/game/FollowCamera.cpp
+    src/game/Gameplay.cpp
+    src/game/Level.cpp
+    src/game/Player.cpp
+    src/game/StreetScene.cpp
     src/physics/PhysicsWorld.cpp
     src/physics/WorkerPool.cpp
-    src/render/BoxRenderer.cpp
+    src/render/InstancedMesh.cpp
+    src/render/SceneRenderer.cpp
     src/render/Shader.cpp
     src/platform/Console.cpp
     src/platform/Paths.cpp

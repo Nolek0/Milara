@@ -1,0 +1,177 @@
+#include "core/SelfTest.h"
+
+#include "core/Log.h"
+#include "game/FollowCamera.h"
+#include "game/Gameplay.h"
+#include "game/Level.h"
+#include "game/Player.h"
+#include "physics/PhysicsWorld.h"
+#include "platform/Paths.h"
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <vector>
+
+namespace milara {
+
+namespace {
+
+constexpr float kFrame = 1.0f / 30.0f;
+int failures = 0;
+
+void check(bool ok, const char* what)
+{
+    log::info("%s : %s", ok ? "OK" : "ECHEC", what);
+    failures += ok ? 0 : 1;
+}
+
+void crates()
+{
+    for (const int count : {100, 500}) {
+        PhysicsWorld world;
+        world.addStatic({0, -0.5f, 0}, {40, 0.5f, 40}, glm::vec3(1));
+        for (int i = 0; i < count; ++i)
+            world.addBox({static_cast<float>(i % 5) * 1.3f, 2.0f + static_cast<float>(i / 25) * 1.2f,
+                static_cast<float>(i / 5 % 5) * 1.3f}, glm::vec3(0.5f), glm::vec3(1));
+        check(world.boxCount() == count, "toutes les caisses sont creees");
+        float total = 0.0f;
+        float worst = 0.0f;
+        int steps = 0;
+        constexpr int frames = 900;
+        for (int i = 0; i < frames; ++i) {
+            steps += world.update(kFrame);
+            total += world.lastMs();
+            worst = std::max(worst, world.lastMs());
+        }
+        check(steps >= frames * 2 - 1 && steps <= frames * 2, "2 pas de physique par image");
+        std::vector<BoxInstance> boxes;
+        world.collect(boxes);
+        bool onGround = true;
+        for (const BoxInstance& box : boxes)
+            onGround = onGround && box.transform[3].y > -0.51f && box.transform[3].y < 60.0f;
+        check(onGround, "aucune caisse ne traverse le sol");
+        check(world.activeCount() == 0, "toutes les caisses finissent immobiles");
+        world.explode({2.6f, -0.5f, 2.6f}, 9.0f, 16.0f);
+        world.update(kFrame);
+        check(world.activeCount() > 0, "l'explosion les remet en mouvement");
+        world.removeBoxes();
+        check(world.boxCount() == 0 && world.update(kFrame) == 2, "le monde se vide");
+        log::info("%d caisses, %d coeurs : %.2f ms par image, pire %.2f ms", count, world.threadCount(),
+            static_cast<double>(total / frames), static_cast<double>(worst));
+    }
+}
+
+void walk(PhysicsWorld& world, glm::vec3 velocity, float seconds)
+{
+    world.setCharacterVelocity(velocity);
+    for (float t = 0; t < seconds; t += kFrame)
+        world.update(kFrame);
+}
+
+void character()
+{
+    PhysicsWorld world;
+    world.addStatic({0, -0.5f, 0}, {60, 0.5f, 60}, glm::vec3(1));
+    world.addStatic({6, 2, 0}, {0.5f, 2, 5}, glm::vec3(1));        // mur a x = 5,5
+    world.addStatic({-8, 0.075f, 0}, {3, 0.075f, 5}, glm::vec3(1)); // trottoir de 15 cm, bord a x = -5
+    world.addStatic({0, 0.5f, 12}, {5, 0.5f, 2}, glm::vec3(1));    // bloc de 1 m, bord a z = 10
+    for (int i = 0; i < 5; ++i)                                     // escalier de 18 cm par marche
+        world.addStatic({20, 0.09f + static_cast<float>(i) * 0.18f, 3 + static_cast<float>(i) * 0.36f},
+            {2, 0.09f, 0.18f}, glm::vec3(1));
+    world.addStatic({20, 0.45f, 6.6f}, {2, 0.45f, 1.8f}, glm::vec3(1));
+    world.createCharacter({0, 2, 0}, 0.3f, 1.8f);
+
+    walk(world, {0, 0, 0}, 2);
+    check(std::fabs(world.characterPosition().y) < 0.05f && world.characterOnGround(), "Luca tombe et se pose au sol");
+    walk(world, {5.2f, 0, 0}, 4);
+    check(world.characterPosition().x > 5.0f && world.characterPosition().x < 5.25f, "Luca s'arrete contre le mur");
+    walk(world, {5.2f, 0, 2}, 1);
+    check(world.characterPosition().z > 1.0f && world.characterPosition().x < 5.25f, "Luca glisse le long du mur");
+
+    world.placeCharacter({0, 0.05f, 0});
+    walk(world, {-2, 0, 0}, 3.5f);
+    check(world.characterPosition().x < -6 && std::fabs(world.characterPosition().y - 0.15f) < 0.05f, "Luca monte le trottoir");
+    walk(world, {2, 0, 0}, 3.5f);
+    check(std::fabs(world.characterPosition().y) < 0.05f, "Luca redescend du trottoir");
+
+    world.placeCharacter({0, 0.05f, 0});
+    walk(world, {0, 0, 5.2f}, 4);
+    check(world.characterPosition().z < 9.8f && world.characterPosition().y < 0.1f, "Luca ne grimpe pas un bloc d'un metre");
+
+    world.placeCharacter({20, 0.05f, 0});
+    walk(world, {0, 0, 2}, 3.2f);
+    check(std::fabs(world.characterPosition().y - 0.9f) < 0.06f, "Luca monte l'escalier");
+
+    world.placeCharacter({0, 0.05f, -20});
+    world.addBox({1.5f, 0.35f, -20}, glm::vec3(0.35f), glm::vec3(1));
+    walk(world, {0, 0, 0}, 1);
+    walk(world, {3, 0, 0}, 2.5f);
+    std::vector<BoxInstance> boxes;
+    world.collect(boxes);
+    check(boxes.back().transform[3].x > 2.0f, "Luca pousse une caisse");
+
+    check(world.castSphere({0, 1.5f, 0}, {10, 1.5f, 0}, 0.2f) < 0.56f, "la camera s'arrete au mur");
+    check(world.castSphere({0, 1.5f, 0}, {0, 1.5f, -8}, 0.2f) > 0.999f, "la camera est libre sans obstacle");
+}
+
+void street()
+{
+    Gameplay gameplay;
+    check(gameplay.load(paths::asset("config/gameplay.json")), "les reglages de jeu se lisent");
+    PhysicsWorld world;
+    Level level;
+    check(level.load(paths::asset("levels/street.json"), world), "la rue se charge");
+    check(level.boxCount() > 100 && level.crateCount() > 5, "la rue est complete");
+    world.createCharacter(level.spawn(), gameplay.player.radius, gameplay.player.height);
+    Player player;
+    FollowCamera camera;
+    player.init(gameplay.player, 0);
+    camera.init(gameplay.camera, 0);
+
+    // 5 minutes a courir dans tous les sens, camera comprise.
+    bool inside = true;
+    bool cameraFree = true;
+    float worst = 0.0f;
+    unsigned seed = 1;
+    const auto random = [&] {
+        seed = seed * 1664525u + 1013904223u;
+        return static_cast<float>(seed >> 8) / 16777216.0f * 2.0f - 1.0f;
+    };
+    glm::vec2 stick(0, 1);
+    float turn = 0;
+    for (int i = 0; i < 9000; ++i) {
+        if (i % 40 == 0) {
+            stick = {random() * 0.7f, 0.4f + 0.6f * std::fabs(random())};
+            turn = random();
+        }
+        camera.turn(turn, random() * 0.3f, kFrame);
+        player.update(world, stick, i % 200 < 150, camera.yaw(), kFrame);
+        world.update(kFrame);
+        worst = std::max(worst, world.lastMs());
+        const glm::vec3 p = world.characterPosition();
+        camera.update(world, p, kFrame);
+        inside = inside && std::isfinite(p.x + p.y + p.z) && p.y > -0.1f && p.y < 4.0f
+            && std::fabs(p.x) < 25.0f && std::fabs(p.z) < 80.0f;
+        const glm::vec3 c = camera.view(1.7f).position;
+        cameraFree = cameraFree && std::isfinite(c.x + c.y + c.z) && c.y > 0.02f
+            && world.castSphere(c, c + glm::vec3(0, 0.01f, 0), 0.05f) > 0.0f;
+    }
+    check(inside, "Luca ne sort jamais de la rue en 5 minutes");
+    check(cameraFree, "la camera n'entre jamais dans un mur ni sous le sol");
+    log::info("Rue : pire calcul de physique %.2f ms", static_cast<double>(worst));
+}
+
+}
+
+int selfTest()
+{
+    failures = 0;
+    crates();
+    character();
+    street();
+    log::info("Verifications : %d echec(s)", failures);
+    return failures;
+}
+
+}
