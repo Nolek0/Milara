@@ -1,7 +1,7 @@
 """Transforme un modele glTF (.glb) en fichier du jeu (.mdl), avec des sommets compacts.
 
 Usage : blender -b --factory-startup -P tools/convert_model.py -- entree.glb sortie.mdl
-La 1re carte UV place la matiere, la 2e donne son numero (tools/materials.py).
+La 1re carte UV place la matiere, la 2e donne son numero (tools/materials.py) et l'occlusion.
 """
 import json
 import pathlib
@@ -48,7 +48,7 @@ for mesh in gltf["meshes"]:
         normal.append(accessor(at["NORMAL"]))
         uv.append(accessor(at["TEXCOORD_0"]))
         color.append(accessor(at["COLOR_0"])[:, :3] if "COLOR_0" in at else np.ones((len(p), 3)))
-        layer.append(accessor(at["TEXCOORD_1"])[:, 0])
+        layer.append(accessor(at["TEXCOORD_1"]))
         index.append(accessor(part["indices"]).ravel().astype(np.uint32) + base)
         base += len(p)
 position, normal, uv, color, layer, index = (np.concatenate(x) for x in (position, normal, uv, color, layer, index))
@@ -57,9 +57,10 @@ layout = np.dtype([("p", "<f4", 3), ("n", "i1", 4), ("uv", "<f4", 2), ("c", "u1"
 vertices = np.zeros(len(position), layout)
 vertices["p"] = position
 vertices["n"][:, :3] = np.round(normal * 127)
+vertices["n"][:, 3] = np.round(np.clip(1 - layer[:, 1], 0, 1) * 127)  # ciel visible ; l'export glTF inverse v
 vertices["uv"] = uv
 vertices["c"][:, :3] = np.clip(np.round(color * 255), 0, 255)
-vertices["c"][:, 3] = np.round(layer * 255)
+vertices["c"][:, 3] = np.round(layer[:, 0] * 255)
 vertices, inverse = np.unique(vertices, return_inverse=True)
 index = inverse.ravel()[index].astype("<u4")
 

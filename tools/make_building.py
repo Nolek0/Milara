@@ -9,6 +9,8 @@ import sys
 
 import bpy
 import numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from materials import LAYERS  # noqa: E402
@@ -22,6 +24,27 @@ TINT = {"plaster": (0.98, 0.62, 0.30), "trim": (0.98, 0.90, 0.76), "shutter": (0
 NUMBER = {name: i for i, name in enumerate(LAYERS)}
 
 verts, faces, uvs, layers, shades = [], [], [], [], []
+
+
+def cuts(length):
+    """Decoupe une longueur : fin pres des bords, la ou l'occlusion change vite."""
+    if length < 0.45:
+        return [0.0, 1.0]
+    inner = max(1, round((length - 0.3) / 1.1))
+    return [0.0] + [(0.15 + (length - 0.3) * i / inner) / length for i in range(inner + 1)] + [1.0]
+
+
+def wall_(points, tile, shade=1.0):
+    """Un mur decoupe, pour que l'occlusion par sommet soit precise."""
+    a, b, c, d = (np.array(p, float) for p in points)
+    us, vs = cuts(np.linalg.norm(b - a)), cuts(np.linalg.norm(d - a))
+
+    def at(u, v):
+        return tuple((a * (1 - u) + b * u) * (1 - v) + (d * (1 - u) + c * u) * v)
+
+    for u0, u1 in zip(us, us[1:]):
+        for v0, v1 in zip(vs, vs[1:]):
+            quad([at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)], tile, shade)
 
 
 def quad(points, tile, shade=1.0, repeat=None):
@@ -39,9 +62,8 @@ def quad(points, tile, shade=1.0, repeat=None):
     tint = np.array(TINT.get(tile, (1, 1, 1)))
     for corner, point in zip(((0, 0), (1, 0), (1, 1), (0, 1)), p):
         uvs.append((point.dot(side) / scale, point.dot(up) / scale) if scale else corner)
-        layers.append((NUMBER[tile] / 255.0, 0.0))
-        # plus sombre au pied du mur : lumiere pre-calculee tres simple
-        shades.append(tint * shade * (0.72 + 0.28 * min(point[2] / 2.0, 1.0)))
+        layers.append([NUMBER[tile] / 255.0, 1.0])
+        shades.append(tint)
 
 
 def front(x0, x1, z0, z1, y, tile, shade=1.0, part=None):
@@ -70,11 +92,14 @@ def glazing(x0, x1, z0, z1, y, columns, rows, tile="wood"):
 
 def opening(x0, x1, z0, z1, ox0, ox1, oz0, oz1, wall, fill, depth):
     """Un pan de mur avec une ouverture en retrait."""
-    front(x0, ox0, z0, z1, 0, wall)
-    front(ox1, x1, z0, z1, 0, wall)
+    def part(a, b, c, d):
+        wall_([(a, 0, c), (b, 0, c), (b, 0, d), (a, 0, d)], wall)
+
+    part(x0, ox0, z0, z1)
+    part(ox1, x1, z0, z1)
     if oz0 > z0:
-        front(ox0, ox1, z0, oz0, 0, wall)
-    front(ox0, ox1, oz1, z1, 0, wall)
+        part(ox0, ox1, z0, oz0)
+    part(ox0, ox1, oz1, z1)
     quad([(ox0, 0, oz0), (ox0, depth, oz0), (ox0, depth, oz1), (ox0, 0, oz1)], wall, 0.75)
     quad([(ox1, depth, oz0), (ox1, 0, oz0), (ox1, 0, oz1), (ox1, depth, oz1)], wall, 0.75)
     quad([(ox0, 0, oz0), (ox1, 0, oz0), (ox1, depth, oz0), (ox0, depth, oz0)], wall, 0.85)
@@ -165,6 +190,45 @@ for x, order in ((half, 1), (-half, -1)):
 for x in (-half * 0.5, half * 0.4):
     box(x, x + 0.8, DEPTH * 0.35, DEPTH * 0.35 + 0.8, HEIGHT + 1.2, HEIGHT + 3.2, "stone")
 
+
+
+def bake():
+    """Occlusion ambiante par sommet : part du ciel visible, par lancer de rayons."""
+    reach = 2.5
+    ground = len(verts)
+    extra = verts + [(-40, -40, 0), (40, -40, 0), (40, 40, 0), (-40, 40, 0)]
+    tree = BVHTree.FromPolygons(extra, faces + [(ground, ground + 1, ground + 2, ground + 3)])
+    rng = np.random.default_rng(3)
+    u, v = rng.random(48), rng.random(48)
+    r, a = np.sqrt(u), 2 * np.pi * v
+    rays = np.stack([r * np.cos(a), r * np.sin(a), np.sqrt(1 - u)], 1)
+    known = {}
+    for face in faces:
+        p = np.array([verts[i] for i in face], float)
+        n = np.cross(p[1] - p[0], p[2] - p[0])
+        if np.linalg.norm(n) < 1e-9:
+            continue
+        n /= np.linalg.norm(n)
+        t = np.cross(n, (0, 0, 1) if abs(n[2]) < 0.9 else (1, 0, 0))
+        t /= np.linalg.norm(t)
+        world = rays @ np.stack([t, np.cross(n, t), n])
+        middle = p.mean(0)
+        for i, point in zip(face, p):
+            inward = middle - point
+            start = point + n * 0.012 + inward * min(0.03 / (np.linalg.norm(inward) + 1e-9), 0.5)
+            key = tuple(np.round(np.concatenate([start, n]), 3))
+            if key not in known:
+                hidden = 0.0
+                origin = Vector(start)
+                for ray in world:
+                    distance = tree.ray_cast(origin, Vector(ray), reach)[3]
+                    if distance is not None:
+                        hidden += (1.0 - distance / reach) ** 0.7
+                known[key] = max(0.0, 1.0 - hidden / len(world))
+            layers[i][1] = known[key]
+
+
+bake()
 mesh = bpy.data.meshes.new("immeuble")
 mesh.from_pydata(verts, [], faces)
 for name, values in (("UVMap", uvs), ("Matiere", layers)):

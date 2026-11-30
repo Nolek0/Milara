@@ -1,5 +1,5 @@
 layout(location = 0) in vec3 aPosition;
-layout(location = 1) in vec3 aNormal;
+layout(location = 1) in vec4 aNormal; // w : part du ciel visible
 layout(location = 2) in mat4 iTransform; // occupe 2, 3, 4 et 5
 layout(location = 6) in vec4 iColor;
 layout(location = 7) in vec2 aUv;    // modeles seulement
@@ -12,6 +12,7 @@ out vec3 vNormal;
 out vec4 vColor;
 out vec2 vUv;
 out vec3 vShade;
+out float vSky;
 flat out float vLayer;
 
 void main()
@@ -21,11 +22,12 @@ void main()
     vec3 size2 = vec3(dot(iTransform[0].xyz, iTransform[0].xyz),
                       dot(iTransform[1].xyz, iTransform[1].xyz),
                       dot(iTransform[2].xyz, iTransform[2].xyz));
-    vNormal = mat3(iTransform) * (aNormal / size2);
+    vNormal = mat3(iTransform) * (aNormal.xyz / size2);
     vWorld = world.xyz;
     vColor = iColor;
     vUv = aUv;
     vShade = aShade.rgb;
+    vSky = aNormal.w;
     vLayer = floor(aShade.a * 255.0 + 0.5);
     gl_Position = uViewProjection * world;
 }

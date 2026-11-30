@@ -3,6 +3,7 @@ in vec3 vNormal;
 in vec4 vColor;
 in vec2 vUv;
 in vec3 vShade;
+in float vSky;
 flat in float vLayer;
 
 uniform vec3 uSunDirection; // vers le soleil
@@ -78,6 +79,7 @@ void main()
     int material = int(vColor.a + 0.5);
     float gloss = 0.0;
     float polish = 0.0;
+    float sky = 1.0; // occlusion ambiante
     bool photos = uPhotos > 0.5;
 
     if (material == 4) { // lumiere : enseignes, lampadaires
@@ -86,6 +88,7 @@ void main()
     }
     if (material == 5) { // modele texture
         albedo = vShade * 0.5;
+        sky = vSky;
         if (photos) {
             vec4 texel = texture(uAlbedo, vec3(vUv, vLayer));
             albedo = texel.rgb * vShade;
@@ -135,6 +138,7 @@ void main()
         albedo = mix(albedo, albedo * 1.22, border * alive);
         albedo = mix(albedo, glass, window * alive);
         gloss = window * alive;
+        sky = mix(0.45, 1.0, smoothstep(-0.2, 2.2, vWorld.y)); // pied du mur
     }
 
     float sun = max(dot(n, uSunDirection), 0.0);
@@ -142,7 +146,7 @@ void main()
         sun *= sunlight(n);
     vec3 bounce = vec3(0.36, 0.27, 0.20);
     vec3 skyLight = vec3(0.66, 0.72, 0.84);
-    vec3 color = albedo * (mix(bounce, skyLight, n.y * 0.5 + 0.5) + sun * vec3(3.1, 2.56, 2.0));
+    vec3 color = albedo * (mix(bounce, skyLight, n.y * 0.5 + 0.5) * sky + sun * mix(0.75, 1.0, sky) * vec3(3.1, 2.56, 2.0));
 
     if (polish > 0.05 && sun > 0.0) { // eclat du soleil sur les matieres polies
         vec3 middle = normalize(uSunDirection + normalize(uCamera - vWorld));
