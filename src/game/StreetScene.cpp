@@ -31,6 +31,7 @@ bool StreetScene::init(const Gameplay& gameplay)
         if (!renderer_.addModel(prop.file, place, prop.range))
             log::error("Modele absent : %s", prop.file.c_str());
     }
+    renderer_.stream(level_.spawn(), true);
     if (!level_.ground().empty())
         renderer_.setGround(paths::asset(level_.ground()));
     return true;
@@ -49,6 +50,7 @@ void StreetScene::restart()
     camera_.init(gameplay_.camera, level_.spawnYaw());
     pathIndex_ = 0;
     pathTime_ = pointTime_ = 0.0f;
+    renderer_.stream(level_.spawn(), true);
 }
 
 void StreetScene::followPath(float seconds, glm::vec2& stick, bool& sprint)
@@ -108,6 +110,7 @@ void StreetScene::update(const Input& input, float seconds, Control control)
 void StreetScene::draw(const Window& window, const Graphics& graphics, float scale)
 {
     world_.collect(boxes_);
+    renderer_.stream(world_.characterPosition(), false);
 
     const glm::mat4 body = glm::rotate(
         glm::translate(glm::mat4(1.0f), world_.characterPosition()), player_.yaw(), glm::vec3(0, 1, 0));
@@ -141,8 +144,8 @@ void StreetScene::drawOverlay(const Window& window, const FrameStats& stats, con
         static_cast<double>(stats.averageWorkMs()), static_cast<double>(info.gpuMs),
         static_cast<double>(stats.worstTotalMs()));
     text(58, 17, IM_COL32_WHITE, line);
-    std::snprintf(line, sizeof(line), "Physique %.2f ms   boîtes %d sur %d   modèles %d, %d k tri.", static_cast<double>(physicsMs_),
-        renderer_.visibleBoxes(), level_.boxCount() + level_.crateCount() + 3, renderer_.visibleModels(),
+    std::snprintf(line, sizeof(line), "Physique %.2f ms   boîtes %d sur %d   modèles %d / %d, %d k tri.", static_cast<double>(physicsMs_),
+        renderer_.visibleBoxes(), level_.boxCount() + level_.crateCount() + 3, renderer_.visibleModels(), renderer_.loadedModels(),
         renderer_.visibleTriangles() / 1000);
     text(84, 17, physicsMs_ < 5.0f ? green : orange, line);
     const glm::vec3 p = world_.characterPosition();

@@ -497,7 +497,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 for old in list(OUT.glob("*.mdl")) + list(OUT.glob("*.col")) + list(OUT.glob("*.gnd")):
     old.unlink()
 models, total = [], {"base": 0, "detail": 0, "monuments": 0}
-for label, store, reach in (("base", base, 0), ("detail", detail, 170)):
+for label, store, reach in (("base", base, 620), ("detail", detail, 150)):
     for (i, j), mesh in sorted(store.items()):
         name = f"{label}_{i}_{j}.mdl"
         count = mesh.write(OUT / name)

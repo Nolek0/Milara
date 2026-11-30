@@ -9,6 +9,7 @@
 #include "game/Gameplay.h"
 #include "game/StreetScene.h"
 #include "platform/Console.h"
+#include "platform/FramePacer.h"
 #include "platform/Input.h"
 #include "platform/Paths.h"
 #include "platform/Window.h"
@@ -84,6 +85,7 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
         log::error("Scene 3D indisponible");
 
     FrameStats stats;
+    FramePacer pacer;
     GpuTimer gpu;
     gpu.init();
     DynamicResolution automatic;
@@ -245,7 +247,7 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
         const float frameMs = 1000.0f / static_cast<float>(targetFps);
         const float spent = elapsedMs(start, SDL_GetPerformanceCounter());
         if (spent + 1.0f < frameMs)
-            SDL_Delay(static_cast<Uint32>(frameMs - spent));
+            pacer.wait(frameMs - spent);
     }
     console.keepAwake(false);
     gpu.shutdown();

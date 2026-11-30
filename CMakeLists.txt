@@ -108,11 +108,13 @@ add_executable(milara
     src/render/InstancedMesh.cpp
     src/render/Materials.cpp
     src/render/Model.cpp
+    src/render/ModelStreamer.cpp
     src/render/PostProcess.cpp
     src/render/SceneRenderer.cpp
     src/render/Shader.cpp
     src/render/ShadowMap.cpp
     src/platform/Console.cpp
+    src/platform/FramePacer.cpp
     src/platform/Paths.cpp
     src/platform/Window.cpp
     src/platform/Input.cpp)

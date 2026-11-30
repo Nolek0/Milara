@@ -4,10 +4,12 @@
 #include "render/InstancedMesh.h"
 #include "render/Materials.h"
 #include "render/Model.h"
+#include "render/ModelStreamer.h"
 #include "render/PostProcess.h"
 #include "render/Shader.h"
 #include "render/ShadowMap.h"
 
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,6 +31,8 @@ public:
     // Pose un modele de assets/models. Chaque fichier n'est charge qu'une fois.
     // range : distance d'affichage en metres, 0 = sans limite.
     bool addModel(const std::string& file, const glm::mat4& transform, float range = 0.0f);
+    // Charge et libere les morceaux autour de ce point. wait : attend que tout soit la.
+    void stream(const glm::vec3& position, bool wait);
     bool setGround(const std::string& path); // carte du sol de la ville
     void draw(const View& view, const std::vector<BoxInstance>& boxes,
         const std::vector<BoxInstance>& characters, const Graphics& graphics,
@@ -36,6 +40,7 @@ public:
 
     int visibleBoxes() const { return static_cast<int>(visible_.size()); }
     int visibleTriangles() const { return triangles_; } // modeles seulement
+    int loadedModels() const { return loaded_; }
     int visibleModels() const { return drawn_; }
     int renderWidth() const { return post_.renderWidth(); }
     int renderHeight() const { return post_.renderHeight(); }
@@ -46,7 +51,11 @@ private:
         StaticModel model;
         std::vector<BoxInstance> all;
         std::vector<BoxInstance> visible;
+        glm::vec3 center{0.0f};
+        float radius = 0.0f;
         float range = 0.0f;
+        bool asked = false; // en cours de chargement
+        bool broken = false;
         float distance = 0.0f; // du plus proche exemplaire visible
     };
 
@@ -60,10 +69,13 @@ private:
     Materials materials_;
     std::vector<Placed> models_;
     std::vector<const Placed*> ordered_;
+    std::vector<std::pair<float, std::size_t>> wanted_;
     GLuint ground_ = 0;
     float groundHalf_ = 0.0f;
     int triangles_ = 0;
     int drawn_ = 0;
+    int loaded_ = 0;
+    std::unique_ptr<ModelStreamer> streamer_;
     PostProcess post_;
     std::vector<std::pair<float, const BoxInstance*>> order_;
     std::vector<BoxInstance> visible_;

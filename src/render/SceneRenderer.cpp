@@ -3,6 +3,8 @@
 #include "core/Log.h"
 #include "platform/Paths.h"
 
+#include <SDL.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -30,6 +32,7 @@ bool SceneRenderer::init(float characterRadius, float characterHeight)
 
 void SceneRenderer::shutdown()
 {
+    streamer_.reset();
     surface_.destroy();
     sky_.destroy();
     cube_.shutdown();
@@ -51,18 +54,86 @@ bool SceneRenderer::addModel(const std::string& file, const glm::mat4& transform
 {
     auto found = std::find_if(models_.begin(), models_.end(), [&](const Placed& p) { return p.file == file; });
     if (found == models_.end()) {
-        ModelData data;
         Placed placed;
         placed.file = file;
         placed.range = range;
-        if (!data.load(paths::asset("models/" + file)))
+        glm::vec3 low;
+        glm::vec3 high;
+        const std::string path = paths::asset("models/" + file);
+        if (!ModelData::bounds(path, low, high))
             return false;
-        placed.model.init(data);
+        placed.center = (low + high) * 0.5f;
+        placed.radius = glm::length(high - low) * 0.5f;
+        if (range <= 0.0f) { // toujours visible : charge tout de suite
+            ModelData data;
+            if (!data.load(path))
+                return false;
+            placed.model.init(data);
+        }
         models_.push_back(std::move(placed));
         found = models_.end() - 1;
     }
     found->all.push_back({transform, {1.0f, 1.0f, 1.0f, static_cast<float>(Material::Textured)}});
     return true;
+}
+
+void SceneRenderer::stream(const glm::vec3& position, bool wait)
+{
+    constexpr float kAhead = 60.0f;  // demande avant d'en avoir besoin
+    constexpr float kKeep = 140.0f;  // garde un peu apres, pour ne pas hesiter
+    constexpr int kUploads = 2;      // envois a la carte graphique par image
+    constexpr int kWaiting = 6;      // lectures en attente au plus
+    if (!streamer_)
+        streamer_ = std::make_unique<ModelStreamer>();
+
+    const auto distance = [&](const Placed& placed) {
+        float best = 1.0e9f;
+        for (const BoxInstance& item : placed.all)
+            best = std::min(best, glm::length(glm::vec3(item.transform * glm::vec4(placed.center, 1.0f)) - position));
+        return best - placed.radius;
+    };
+    const Uint32 start = SDL_GetTicks();
+    for (;;) {
+        ModelStreamer::Result result;
+        for (int i = 0; (wait || i < kUploads) && streamer_->take(result); ++i) {
+            Placed& placed = models_[result.index];
+            placed.asked = false;
+            placed.broken = !result.data;
+            if (result.data && !placed.model.loaded())
+                placed.model.init(*result.data);
+        }
+        int waiting = 0;
+        int missing = 0;
+        loaded_ = 0;
+        std::vector<std::pair<float, std::size_t>>& wanted = wanted_;
+        wanted.clear();
+        for (std::size_t i = 0; i < models_.size(); ++i) {
+            Placed& placed = models_[i];
+            if (placed.range > 0.0f) {
+                const float away = distance(placed);
+                if (placed.model.loaded() && away > placed.range + kKeep)
+                    placed.model.shutdown();
+                else if (!placed.model.loaded() && !placed.broken && away < placed.range + kAhead) {
+                    ++missing;
+                    if (!placed.asked)
+                        wanted.emplace_back(away, i);
+                }
+            }
+            waiting += placed.asked ? 1 : 0;
+            loaded_ += placed.model.loaded() ? 1 : 0;
+        }
+        std::sort(wanted.begin(), wanted.end());
+        for (const auto& item : wanted) {
+            if (!wait && waiting >= kWaiting)
+                break;
+            models_[item.second].asked = true;
+            streamer_->request(item.second, paths::asset("models/" + models_[item.second].file));
+            ++waiting;
+        }
+        if (!wait || missing == 0 || SDL_GetTicks() - start > 20000)
+            return;
+        SDL_Delay(2);
+    }
 }
 
 bool SceneRenderer::setGround(const std::string& path)
@@ -109,12 +180,14 @@ void SceneRenderer::cull(const View& view, const std::vector<BoxInstance>& boxes
         placed.visible.clear();
         placed.distance = 1.0e9f;
         for (const BoxInstance& item : placed.all) {
-            const glm::vec3 center(item.transform * glm::vec4(placed.model.center(), 1.0f));
-            const float away = glm::length(center - view.position) - placed.model.radius();
+            if (!placed.model.loaded())
+                break;
+            const glm::vec3 center(item.transform * glm::vec4(placed.center, 1.0f));
+            const float away = glm::length(center - view.position) - placed.radius;
             if (placed.range > 0.0f && away > placed.range)
                 continue;
             if (std::all_of(std::begin(planes), std::end(planes), [&](const glm::vec4& plane) {
-                    return glm::dot(glm::vec3(plane), center) + plane.w > -placed.model.radius();
+                    return glm::dot(glm::vec3(plane), center) + plane.w > -placed.radius;
                 })) {
                 placed.visible.push_back(item);
                 placed.distance = std::min(placed.distance, glm::length(center - view.position));
@@ -160,10 +233,10 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     if (shadows)
         shadows_.render(view.position, view.forward, kSun, boxes, characters, cube_, capsule_, [this](const glm::vec3& center, float radius) {
             for (const Placed& placed : models_) {
-                if (placed.all.empty() || placed.model.center().y + placed.model.radius() < 0.5f)
+                if (placed.all.empty() || !placed.model.loaded())
                     continue;
-                const glm::vec3 c(placed.all.front().transform * glm::vec4(placed.model.center(), 1.0f));
-                if (placed.all.size() > 1 || glm::length(c - center) < placed.model.radius() + radius)
+                const glm::vec3 c(placed.all.front().transform * glm::vec4(placed.center, 1.0f));
+                if (placed.all.size() > 1 || glm::length(c - center) < placed.radius + radius)
                     placed.model.draw(placed.all);
             }
         });

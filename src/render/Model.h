@@ -24,6 +24,7 @@ struct ModelData {
     glm::vec3 low{0.0f};
     glm::vec3 high{0.0f};
 
+    static bool bounds(const std::string& path, glm::vec3& low, glm::vec3& high); // sans lire le reste
     bool load(const std::string& path); // faux si le fichier est absent ou abime
 };
 
@@ -36,6 +37,7 @@ public:
 
     glm::vec3 center() const { return center_; }
     float radius() const { return radius_; }
+    bool loaded() const { return vertexArray_ != 0; }
     int triangles() const { return count_ / 3; }
 
 private:

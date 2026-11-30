@@ -154,6 +154,8 @@ void asphalt(inout vec3 albedo, inout vec3 n, inout float polish)
 void cityGround(inout vec3 albedo, inout vec3 n, inout float polish)
 {
     vec4 map = texture(uGround, vWorld.xz / (2.0 * uGroundHalf) + 0.5);
+    if (max(abs(vWorld.x), abs(vWorld.z)) > uGroundHalf - 1.0)
+        map = vec4(1.0, 1.0, 0.0, 1.0); // hors du quartier : de l'herbe
     float side = map.r * 16.0 - 8.0; // metres, negatif sur la chaussee
     float w = max(fwidth(side), 0.01);
     float w2 = min(w, 1.0);
@@ -168,9 +170,9 @@ void cityGround(inout vec3 albedo, inout vec3 n, inout float polish)
     float paint = 1.0 - smoothstep(0.05, 0.05 + w2, abs(side + 0.45));
     float middle = map.g * 8.0;
     float axis = (1.0 - smoothstep(0.06, 0.06 + w2, middle)) * smoothstep(0.45, 0.55, map.b) * step(side, -2.5);
-    road = mix(road, vec3(0.62, 0.61, 0.56), max(paint * 0.55, axis * 0.8) * lines);
+    road = mix(road, vec3(0.62, 0.61, 0.56), max(paint * 0.22, axis * 0.7) * lines);
     float curb = smoothstep(-w2, w2, side) * (1.0 - smoothstep(0.22, 0.22 + w2, side));
-    pave = mix(pave, vec3(0.36, 0.35, 0.33), curb);
+    pave = mix(pave, vec3(0.21, 0.20, 0.19), curb);
     // Grandes places : dalles claires et bandes de pierre sombre, loin des rues.
     float open = smoothstep(6.5, 7.9, side) * (1.0 - smoothstep(0.3, 0.6, map.a));
     if (open > 0.0) {

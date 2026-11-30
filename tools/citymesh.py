@@ -237,8 +237,6 @@ def cathedral(mesh, solid, x, y, ux, uy):
                 arch(u + 4.75, s * 27, 2.2, 7, 21, "u", 0.15 * s)
                 arch(u + 4.75, s * 18, 1.6, 28.5, 34.4, "u", 0.15 * s)
                 arch(u + 4.75, s * 9.5, 1.7, 39.5, 46.4, "u", 0.15 * s)
-                lo, hi = sorted((s * 27, s * 27.25))
-                box(u + 4.63, u + 4.87, lo, hi, 7, 20)
     # Facade : pignon en escalier, piliers, portails et rosace.
     for v0, v1, h in ((-31, -18.5, 33), (-18.5, -8, 45), (-8, 8, 60), (8, 18.5, 45), (18.5, 31, 33)):
         box(62, 66, v0, v1, g, h)
@@ -246,16 +244,8 @@ def cathedral(mesh, solid, x, y, ux, uy):
         for i in range(steps):
             a, b = v0 + (v1 - v0) * i / (2 * steps), v1 - (v1 - v0) * i / (2 * steps)
             box(62.6, 65.4, a, b, h + i * 1.6, h + (i + 1) * 1.6, shadow if i % 2 else marble)
-    # Panneaux verticaux, bandeaux et petits pinacles : une facade travaillee.
+    # Petits pinacles au-dessus de la facade.
     for v0, v1, h in ((-29.3, -20.2, 33), (-16.8, -9.7, 45), (-6.3, 6.3, 60), (9.7, 16.8, 45), (20.2, 29.3, 33)):
-        count = int((v1 - v0) / 1.5)
-        for i in range(count + 1):
-            v = v0 + (v1 - v0) * i / count
-            for a, b in ((h * 0.70, h - 0.6),) if abs(v) > 7 else ((43, h - 0.6),):
-                box(66, 66.35, v - 0.16, v + 0.16, a, b)
-        for lv in (h * 0.66, h - 0.6):
-            if abs(lv - 34) > 8 or abs(v0) > 7:
-                box(66, 66.8, v0 - 1.5, v1 + 1.5, lv, lv + 0.5, shadow)
         half = (v1 - v0) / 2
         for i in range(-3, 4):
             c = (v0 + v1) / 2 + half * i / 3.2

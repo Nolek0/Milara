@@ -38,6 +38,18 @@ bool readAll(std::ifstream& stream, std::vector<T>& out, std::size_t count)
 
 }
 
+bool ModelData::bounds(const std::string& path, glm::vec3& low, glm::vec3& high)
+{
+    std::ifstream stream(path, std::ios::binary);
+    Header h;
+    if (!stream || !stream.read(reinterpret_cast<char*>(&h), sizeof(h))
+        || std::memcmp(h.magic, "MILM", 4) != 0 || h.version != 2)
+        return false;
+    low = {h.low[0], h.low[1], h.low[2]};
+    high = {h.high[0], h.high[1], h.high[2]};
+    return true;
+}
+
 bool ModelData::load(const std::string& path)
 {
     std::ifstream stream(path, std::ios::binary);
@@ -98,6 +110,7 @@ void StaticModel::shutdown()
     glDeleteBuffers(1, &vertices_);
     glDeleteBuffers(1, &indices_);
     glDeleteBuffers(1, &instances_);
+    count_ = 0;
 
     vertexArray_ = vertices_ = indices_ = instances_ = 0;
 }

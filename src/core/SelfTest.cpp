@@ -204,6 +204,57 @@ void measure()
     check(!b.report().passed && b.report().modeChanged, "dock branche pendant la mesure : refusee");
 }
 
+// Le quartier Centro : tout se lit, et Luca suit le trajet de mesure sans tomber ni rester bloque.
+void centro()
+{
+    Gameplay gameplay;
+    gameplay.load(paths::asset("config/gameplay.json"));
+    PhysicsWorld world;
+    Level level;
+    check(level.load(paths::asset("levels/centro.json"), world), "Centro se charge");
+    bool models = level.props().size() > 100;
+    bool bounds = true;
+    for (const Level::Prop& prop : level.props()) {
+        ModelData data;
+        glm::vec3 low;
+        glm::vec3 high;
+        models = models && data.load(paths::asset("models/" + prop.file)) && !data.indices.empty();
+        bounds = bounds && ModelData::bounds(paths::asset("models/" + prop.file), low, high)
+            && glm::length(low - data.low) + glm::length(high - data.high) < 0.01f;
+    }
+    check(models, "les morceaux de Centro se lisent");
+    check(bounds, "les limites des morceaux sont justes");
+    check(!level.ground().empty() && level.path().size() > 50, "Centro a son sol et son trajet");
+    world.createCharacter(level.spawn(), gameplay.player.radius, gameplay.player.height);
+    Player player;
+    player.init(gameplay.player, level.spawnYaw());
+    bool inside = true;
+    float worst = 0.0f;
+    std::size_t next = 0;
+    int reached = 0;
+    int skipped = 0;
+    int since = 0;
+    for (int i = 0; i < 30 * 600; ++i) {
+        const glm::vec3 p = world.characterPosition();
+        const glm::vec3 to = level.path()[next] - p;
+        if (std::hypot(to.x, to.z) < 1.2f || ++since > 30 * 45) {
+            (since > 30 * 45 ? skipped : reached) += 1;
+            next = (next + 1) % level.path().size();
+            since = 0;
+        }
+        const float yaw = std::atan2(to.x, to.z);
+        player.update(world, {0.0f, 1.0f}, true, yaw, kFrame);
+        world.update(kFrame);
+        worst = std::max(worst, world.lastMs());
+        inside = inside && std::isfinite(p.x + p.y + p.z) && p.y > -0.5f && p.y < 12.0f
+            && std::fabs(p.x) < 640.0f && std::fabs(p.z) < 640.0f;
+    }
+    check(inside, "Luca reste au sol et dans Centro pendant 10 minutes");
+    check(reached > 100 && skipped * 10 < reached, "le trajet de Centro se parcourt sans rester bloque");
+    log::info("Centro : %d points atteints, %d sautes, pire calcul de physique %.2f ms", reached, skipped,
+        static_cast<double>(worst));
+}
+
 void street()
 {
     Gameplay gameplay;
@@ -269,6 +320,7 @@ int selfTest()
     resolution();
     measure();
     street();
+    centro();
     log::info("Verifications : %d echec(s)", failures);
     return failures;
 }
