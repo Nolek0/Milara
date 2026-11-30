@@ -108,7 +108,7 @@ void main()
             albedo *= 0.94 + 0.12 * hash(floor(vWorld.xz / 7.0));
     } else if (material == 3 && n.y > 0.5) { // dalles du trottoir
         if (photos)
-            ground(1.8, 4.0, 1.25, albedo, n, polish);
+            ground(1.8, 4.0, 1.0, albedo, n, polish);
         else {
         vec2 tile = vWorld.xz * 1.25;
         albedo *= 0.92 + 0.14 * hash(floor(tile));
@@ -140,14 +140,14 @@ void main()
     float sun = max(dot(n, uSunDirection), 0.0);
     if (sun > 0.0 && uEffects.x > 0.5)
         sun *= sunlight(n);
-    vec3 bounce = vec3(0.30, 0.22, 0.16);
-    vec3 skyLight = vec3(0.56, 0.62, 0.74);
-    vec3 color = albedo * (mix(bounce, skyLight, n.y * 0.5 + 0.5) + sun * vec3(3.8, 3.15, 2.45));
+    vec3 bounce = vec3(0.36, 0.27, 0.20);
+    vec3 skyLight = vec3(0.66, 0.72, 0.84);
+    vec3 color = albedo * (mix(bounce, skyLight, n.y * 0.5 + 0.5) + sun * vec3(3.1, 2.56, 2.0));
 
     if (polish > 0.05 && sun > 0.0) { // eclat du soleil sur les matieres polies
         vec3 middle = normalize(uSunDirection + normalize(uCamera - vWorld));
         float power = exp2(1.0 + 8.0 * polish);
-        color += sun * vec3(3.8, 3.15, 2.45) * 0.04 * (power * 0.125 + 1.0) * pow(max(dot(n, middle), 0.0), power);
+        color += sun * vec3(3.1, 2.56, 2.0) * 0.04 * (power * 0.125 + 1.0) * pow(max(dot(n, middle), 0.0), power);
     }
     if (gloss > 0.0 && uEffects.z > 0.5) { // le ciel se reflete dans les vitres
         vec3 toCamera = normalize(uCamera - vWorld);

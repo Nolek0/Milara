@@ -23,7 +23,7 @@ void main()
         c += texture(uBloom, vUv * uBloomScale).rgb * uBloomStrength;
 
     if (uGrading > 0.5) {
-        c = film(c * 0.80);
+        c = film(c * 0.60);
         float grey = dot(c, vec3(0.2126, 0.7152, 0.0722));
         c = mix(vec3(grey), c, 0.94);
         c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.95), smoothstep(0.0, 0.55, grey)); // ombres froides, lumieres chaudes
