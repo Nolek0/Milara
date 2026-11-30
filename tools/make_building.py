@@ -71,7 +71,20 @@ def front(x0, x1, z0, z1, y, tile, shade=1.0, part=None):
 
 
 def box(x0, x1, y0, y1, z0, z1, tile, shade=1.0):
-    front(x0, x1, z0, z1, y0, tile, shade)
+    c = min(0.025, (x1 - x0) * 0.2, (y1 - y0) * 0.3, (z1 - z0) * 0.2)
+    if min(x1 - x0, y1 - y0, z1 - z0) < 0.055:
+        c = 0.0  # barreaux et croisillons : trop fins pour un biseau
+    if c > 0:
+        # face avant rentree, puis 4 biseaux autour
+        a0, a1, b0, b1, y = x0 + c, x1 - c, z0 + c, z1 - c, y0 + c
+        front(a0, a1, b0, b1, y0, tile)
+        quad([(a0, y0, b1), (a1, y0, b1), (x1, y, z1), (x0, y, z1)], tile)
+        quad([(x0, y, z0), (x1, y, z0), (a1, y0, b0), (a0, y0, b0)], tile)
+        quad([(a1, y0, b0), (x1, y, z0), (x1, y, z1), (a1, y0, b1)], tile)
+        quad([(x0, y, z0), (a0, y0, b0), (a0, y0, b1), (x0, y, z1)], tile)
+        y0 = y
+    else:
+        front(x0, x1, z0, z1, y0, tile, shade)
     quad([(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)], tile, shade * 0.95)
     quad([(x0, y1, z0), (x0, y0, z0), (x0, y0, z1), (x0, y1, z1)], tile, shade * 0.95)
     quad([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], tile, shade)
@@ -95,15 +108,23 @@ def opening(x0, x1, z0, z1, ox0, ox1, oz0, oz1, wall, fill, depth):
     def part(a, b, c, d):
         wall_([(a, 0, c), (b, 0, c), (b, 0, d), (a, 0, d)], wall)
 
-    part(x0, ox0, z0, z1)
-    part(ox1, x1, z0, z1)
+    # l'arete de l'ouverture est coupee en biseau
+    c = 0.03
+    e0, e1, g1 = ox0 - c, ox1 + c, oz1 + c
+    g0 = oz0 - c if oz0 > z0 else oz0
+    part(x0, e0, z0, z1)
+    part(e1, x1, z0, z1)
     if oz0 > z0:
-        part(ox0, ox1, z0, oz0)
-    part(ox0, ox1, oz1, z1)
-    quad([(ox0, 0, oz0), (ox0, depth, oz0), (ox0, depth, oz1), (ox0, 0, oz1)], wall, 0.75)
-    quad([(ox1, depth, oz0), (ox1, 0, oz0), (ox1, 0, oz1), (ox1, depth, oz1)], wall, 0.75)
-    quad([(ox0, 0, oz0), (ox1, 0, oz0), (ox1, depth, oz0), (ox0, depth, oz0)], wall, 0.85)
-    quad([(ox0, depth, oz1), (ox1, depth, oz1), (ox1, 0, oz1), (ox0, 0, oz1)], wall, 0.5)
+        part(e0, e1, z0, g0)
+        quad([(e0, 0, g0), (e1, 0, g0), (ox1, c, oz0), (ox0, c, oz0)], wall)
+    part(e0, e1, g1, z1)
+    quad([(ox0, c, oz1), (ox1, c, oz1), (e1, 0, g1), (e0, 0, g1)], wall)
+    quad([(e0, 0, g0), (ox0, c, oz0), (ox0, c, oz1), (e0, 0, g1)], wall)
+    quad([(ox1, c, oz0), (e1, 0, g0), (e1, 0, g1), (ox1, c, oz1)], wall)
+    quad([(ox0, c, oz0), (ox0, depth, oz0), (ox0, depth, oz1), (ox0, c, oz1)], wall, 0.75)
+    quad([(ox1, depth, oz0), (ox1, c, oz0), (ox1, c, oz1), (ox1, depth, oz1)], wall, 0.75)
+    quad([(ox0, c, oz0), (ox1, c, oz0), (ox1, depth, oz0), (ox0, depth, oz0)], wall, 0.85)
+    quad([(ox0, depth, oz1), (ox1, depth, oz1), (ox1, c, oz1), (ox0, c, oz1)], wall, 0.5)
     if fill == "window":
         glazing(ox0, ox1, oz0, oz1, depth, 2, 3)
     elif fill == "shop":

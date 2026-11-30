@@ -109,7 +109,7 @@ void StreetScene::draw(const Window& window, const Graphics& graphics, float sca
 
     const glm::mat4 body = glm::rotate(
         glm::translate(glm::mat4(1.0f), world_.characterPosition()), player_.yaw(), glm::vec3(0, 1, 0));
-    characters_ = {{body, {0.20f, 0.22f, 0.30f, 0}}};
+    characters_ = {{body, {0.20f, 0.22f, 0.30f, 0.3f}}}; // 0.3 : uni, mais pas une boite
     // Repere du regard et chemise, en attendant le vrai personnage.
     const auto piece = [&](glm::vec3 center, glm::vec3 half, glm::vec3 color) {
         boxes_.push_back({glm::scale(glm::translate(body, center), half), glm::vec4(color, 0.0f)});

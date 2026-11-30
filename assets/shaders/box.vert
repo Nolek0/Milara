@@ -13,6 +13,9 @@ out vec4 vColor;
 out vec2 vUv;
 out vec3 vShade;
 out float vSky;
+out vec3 vLocal;
+flat out vec3 vHalf;  // demi-taille de la boite, en metres
+flat out mat3 vTurn; // axes de la boite
 flat out float vLayer;
 
 void main()
@@ -28,6 +31,9 @@ void main()
     vUv = aUv;
     vShade = aShade.rgb;
     vSky = aNormal.w;
+    vLocal = aPosition;
+    vHalf = sqrt(size2);
+    vTurn = mat3(iTransform[0].xyz / vHalf.x, iTransform[1].xyz / vHalf.y, iTransform[2].xyz / vHalf.z);
     vLayer = floor(aShade.a * 255.0 + 0.5);
     gl_Position = uViewProjection * world;
 }

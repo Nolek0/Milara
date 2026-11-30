@@ -4,6 +4,9 @@ in vec4 vColor;
 in vec2 vUv;
 in vec3 vShade;
 in float vSky;
+in vec3 vLocal;
+flat in vec3 vHalf;
+flat in mat3 vTurn;
 flat in float vLayer;
 
 uniform vec3 uSunDirection; // vers le soleil
@@ -77,6 +80,14 @@ void main()
     vec3 n = normalize(vNormal);
     vec3 albedo = pow(vColor.rgb, vec3(1.8)); // couleurs en lumiere lineaire
     int material = int(vColor.a + 0.5);
+    float rounded = material == 5 || abs(vColor.a - 0.3) < 0.05 ? 0.0 : min(0.03, min(vHalf.x, min(vHalf.y, vHalf.z)) * 0.5);
+    if (rounded > 0.008) { // biseau : la lumiere tourne pres des aretes
+        vec3 border = vHalf * (1.0 - abs(vLocal));
+        vec3 face = abs(n * vTurn); // 1 sur l'axe de la face
+        vec3 bend = (1.0 - smoothstep(vec3(0.0), vec3(rounded), border)) * sign(vLocal) * step(face, vec3(0.5));
+        float far = clamp(1.0 - fwidth(border.x + border.y + border.z) / rounded, 0.0, 1.0);
+        n = normalize(n + vTurn * bend * 0.9 * far);
+    }
     float gloss = 0.0;
     float polish = 0.0;
     float sky = 1.0; // occlusion ambiante
