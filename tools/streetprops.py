@@ -357,16 +357,6 @@ def tram():
     return m
 
 
-def crossing(width):
-    """Passage pieton en travers d'une rue : x le long de la rue."""
-    m = Mesh()
-    n = int(width / 1.0)
-    for k in range(n):
-        y = -width / 2 + (k + 0.25) * width / n
-        m.face([(-1.6, y, 0.03), (1.6, y, 0.03), (1.6, y + 0.5, 0.03), (-1.6, y + 0.5, 0.03)], PLAIN, (0.72, 0.70, 0.66))
-    return m
-
-
 def balcony(plants):
     """Contre un mur : sortie vers +x, largeur en y, dalle en z = 0."""
     m = Mesh()
@@ -534,8 +524,6 @@ def build():
         out[f"passant_{k}"] = (person(shirt, trousers, skins[k % 3], hair), 90)
         out[f"assis_{k}"] = (person(shirt, trousers, skins[(k + 1) % 3], hair, True), 60)
     out["tram"] = (tram(), 220)
-    for w in (8, 10, 14, 18):
-        out[f"passage_{w}"] = (crossing(w), 110)
     out["croix"] = (cross(), 110)
     out["clim"] = (cooler(), 70)
     out["antenne"] = (antenna(), 110)

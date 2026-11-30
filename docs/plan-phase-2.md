@@ -32,6 +32,10 @@ Le premier Centro de 600 m était beaucoup trop petit. Milara fait maintenant 15
 1. **Maquettes d'abord** : toute la ville en formes simples (volumes, tailles, emplacements), jouable et à 30 FPS.
 2. **Textures ensuite, toutes d'un coup** : matières, marbre et vitraux de la cathédrale, façades. Une maquette unie n'est pas la version finale.
 
+## Passages piétons (demande de Yrn, 30/11/2026)
+
+Jamais au hasard : un passage relie deux trottoirs, hors du carrefour, un seul par branche, surtout sur les avenues et les rues qui y débouchent, jamais deux qui se touchent. Berne centrale : un passage par chaussée, alignés, avec un chemin dallé entre les deux. `tools/make_ville.py` s'arrête si une règle n'est pas respectée et dessine des plans de contrôle dans `build/`.
+
 ## Chemin des données
 
 ```

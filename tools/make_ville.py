@@ -582,6 +582,361 @@ for c in city["canals"]:
                            (b[0] + e[0] + n[0], b[1] + e[1] + n[1], WATER), (a[0] - e[0] + n[0], a[1] - e[1] + n[1], WATER)], "water")
 step(f"{walls} morceaux de quai")
 
+# --- Passages pietons : regles de ville ---
+#  1. un passage relie deux trottoirs, droit, jamais dans le carrefour ;
+#  2. un seul par branche, a la premiere place correcte apres le carrefour ;
+#  3. surtout la ou il y a du trafic : avenues, et rues qui y debouchent ;
+#  4. jamais deux qui se touchent, et de l'espace entre deux passages d'une meme avenue ;
+#  5. avec une berne centrale : un passage par chaussee, alignes, et un chemin dalle sur la berne.
+life = np.random.default_rng(31)
+RANK = {"primary": 4, "secondary": 3, "tertiary": 2}
+
+
+def rank(kind):
+    return RANK.get(kind, 1)
+
+
+def key_of(p):
+    return (round(p[0], 1), round(p[1], 1))
+
+
+nodes = {}
+for r in roads:
+    if r["kind"] in ("pedestrian", "service"):
+        continue
+    for a, b in zip(r["points"], r["points"][1:]):
+        if math.dist(a, b) < 0.1:
+            continue
+        for p, q in ((a, b), (b, a)):
+            nodes.setdefault(key_of(p), {})[key_of(q)] = (r["width"], r["kind"])
+joints = [p for p, links in nodes.items() if len(links) >= 3]
+# Les noeuds proches forment un seul carrefour.
+parent = {p: p for p in joints}
+
+
+def root(p):
+    while parent[p] != p:
+        parent[p] = parent[parent[p]]
+        p = parent[p]
+    return p
+
+
+buckets = {}
+for p in joints:
+    buckets.setdefault((int(p[0] // 16), int(p[1] // 16)), []).append(p)
+for p in joints:
+    bx, by = int(p[0] // 16), int(p[1] // 16)
+    for i in (-1, 0, 1):
+        for j in (-1, 0, 1):
+            for q in buckets.get((bx + i, by + j), ()):
+                if q != p and math.dist(p, q) < 15:
+                    parent[root(p)] = root(q)
+clusters = {}
+for p in joints:
+    clusters.setdefault(root(p), []).append(p)
+owner = {p: root(p) for p in joints}
+for p in joints:  # pas de ligne d'axe au milieu d'un carrefour
+    reach = max(w for w, _ in nodes[p].values()) / 2 + 7
+    i0, i1, j0, j1 = window(p[0] - reach, p[0] + reach, p[1] - reach, p[1] + reach)
+    if i1 > i0 and j1 > j0:
+        X, Y = gx[i0:i1][None, :], gy[j0:j1][:, None]
+        centre[j0:j1, i0:i1][np.hypot(X - p[0], Y - p[1]) < reach] = 8.0
+
+crossings, cross_bins = [], {}
+HALF_Z = 1.6  # demi-longueur des bandes
+
+
+def corners(c, u, width, margin):
+    v = (-u[1], u[0])
+    a, b = HALF_Z + margin, width / 2 + margin
+    return [(c[0] + u[0] * x + v[0] * y, c[1] + u[1] * x + v[1] * y) for x, y in ((-a, -b), (a, -b), (a, b), (-a, b))]
+
+
+def overlap(one, two):
+    """Deux rectangles orientes se touchent-ils ? (axes separateurs)"""
+    for poly in (one, two):
+        for a, b in zip(poly, poly[1:] + poly[:1]):
+            n = (b[1] - a[1], a[0] - b[0])
+            p = [n[0] * q[0] + n[1] * q[1] for q in one]
+            q = [n[0] * k[0] + n[1] * k[1] for k in two]
+            if max(p) < min(q) or max(q) < min(p):
+                return False
+    return True
+
+
+def close_crossings(c):
+    bx, by = int(c[0] // 50), int(c[1] // 50)
+    for i in (-2, -1, 0, 1, 2):
+        for j in (-2, -1, 0, 1, 2):
+            yield from cross_bins.get((bx + i, by + j), ())
+
+
+def fits(c, u, width):
+    """Une chaussee nette sous le passage, un trottoir a chaque bout."""
+    v = (-u[1], u[0])
+    for x in (-1.9, 0.0, 1.9):
+        for s in (-1, 1):
+            for y in (width / 2 + 0.9, width / 2 + 1.5):
+                q = cell((c[0] + u[0] * x + v[0] * y * s, c[1] + u[1] * x + v[1] * y * s))
+                if edge[q] < 0.25 or built[q] or shown[q] < 1.0:
+                    return False
+        for y in (-0.40, -0.2, 0.0, 0.2, 0.40):
+            q = cell((c[0] + u[0] * x + v[0] * y * width, c[1] + u[1] * x + v[1] * y * width))
+            if edge[q] > -0.15 or lanes[q] < 0.5:
+                return False
+    return True
+
+
+def add_crossing(c, u, width, kind, cluster, light, group=None):
+    rect = corners(c, u, width, 1.2)
+    for o in close_crossings(c):
+        if overlap(rect, corners(o["c"], o["u"], o["width"], 1.2)):
+            return None
+        same = abs(u[0] * o["u"][0] + u[1] * o["u"][1]) > 0.8
+        if same and group is None and o["cluster"] != cluster and math.dist(c, o["c"]) < 38:
+            return None
+    item = {"c": c, "u": u, "width": width, "kind": kind, "cluster": cluster, "light": light, "group": group}
+    crossings.append(item)
+    cross_bins.setdefault((int(c[0] // 50), int(c[1] // 50)), []).append(item)
+    return item
+
+
+segments = {}
+for r in roads:
+    if r["kind"] in ("pedestrian", "service") or r["level"] != 0:
+        continue
+    for a, b in zip(r["points"], r["points"][1:]):
+        n = max(1, int(math.dist(a, b) / 12))
+        for k in range(n + 1):
+            p = (a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)
+            segments.setdefault((int(p[0] // 24), int(p[1] // 24)), {})[(a, b)] = (r["width"], r["kind"])
+
+
+def carriageway(p, u):
+    """La chaussee parallele a u la plus proche de p."""
+    best = None
+    bx, by = int(p[0] // 24), int(p[1] // 24)
+    for i in (-1, 0, 1):
+        for j in (-1, 0, 1):
+            for (a, b), (w, kind) in segments.get((bx + i, by + j), {}).items():
+                d = math.dist(a, b)
+                if d < 0.5:
+                    continue
+                t = ((b[0] - a[0]) / d, (b[1] - a[1]) / d)
+                if abs(t[0] * u[0] + t[1] * u[1]) < 0.94:
+                    continue
+                along_ = min(max((p[0] - a[0]) * t[0] + (p[1] - a[1]) * t[1], 0), d)
+                off = math.dist(p, (a[0] + t[0] * along_, a[1] + t[1] * along_))
+                if off < w / 2 + 0.5 and (best is None or off < best[0]):
+                    best = (off, w, kind, (a[0] + t[0] * along_, a[1] + t[1] * along_))
+    return best
+
+
+medians = []
+
+
+def second_half(item):
+    """Berne centrale : continue le passage, aligne, sur la chaussee d'a cote."""
+    for s in (-1, 1):
+        c, u, width = item["c"], item["u"], item["width"]
+        v = (-u[1] * s, u[0] * s)
+        start, reach = width / 2 + 0.6, None
+        for k in range(1, 30):
+            y = start + 0.5 * k
+            if edge[cell((c[0] + v[0] * y, c[1] + v[1] * y))] < -0.4:
+                reach = y
+                break
+            if built[cell((c[0] + v[0] * y, c[1] + v[1] * y))]:
+                break
+        if reach is None or reach - start < 0.9:
+            continue
+        found = carriageway((c[0] + v[0] * (reach + 2.0), c[1] + v[1] * (reach + 2.0)), u)
+        if not found:
+            continue
+        _, w, kind, on = found
+        y = (on[0] - c[0]) * v[0] + (on[1] - c[1]) * v[1]  # meme ligne de traversee
+        other = (c[0] + v[0] * y, c[1] + v[1] * y)
+        if y - w / 2 - width / 2 > 14 or not fits(other, u, w):
+            continue
+        item["group"] = item["group"] or len(crossings) + 1
+        made = add_crossing(other, u, w, kind, item["cluster"], item["light"], item["group"])
+        if made:
+            medians.append([(c[0] + v[0] * a + u[0] * b, c[1] + v[1] * a + u[1] * b)
+                            for a, b in ((width / 2, -2.0), (y - w / 2, -2.0), (y - w / 2, 2.0), (width / 2, 2.0))])
+
+
+def arms_of(group):
+    inside_ = set(group)
+    for p in group:
+        for q, (w, kind) in nodes[p].items():
+            if q in inside_:
+                continue
+            line, seen_ = [p, q], {p, q}
+            total_ = math.dist(p, q)
+            while total_ < 32 and line[-1] not in owner:
+                onward = [k for k in nodes[line[-1]] if k not in seen_]
+                if len(onward) != 1:
+                    break
+                total_ += math.dist(line[-1], onward[0])
+                line.append(onward[0])
+                seen_.add(onward[0])
+            yield line, total_, w, kind
+
+
+def on_line(line, t):
+    for a, b in zip(line, line[1:]):
+        d = math.dist(a, b)
+        if t <= d:
+            return (a[0] + (b[0] - a[0]) * t / d, a[1] + (b[1] - a[1]) * t / d), ((b[0] - a[0]) / d, (b[1] - a[1]) / d)
+        t -= d
+    return None
+
+
+def place_arm(line, total_, w, kind, cluster, light):
+    for t in np.arange(3.0, min(22.0, total_ - 2.0), 0.5):
+        spot = on_line(line, float(t))
+        if spot and fits(spot[0], spot[1], w):
+            made = add_crossing(spot[0], spot[1], w, kind, cluster, light)
+            if made and rank(kind) >= 2:
+                second_half(made)
+            return made
+    return None
+
+
+order = sorted(clusters.items(), key=lambda kv: -max(rank(k) for p in kv[1] for _, k in nodes[p].values()))
+for cluster, group in order:
+    arms = [a for a in arms_of(group) if a[1] > 9 and a[2] >= 6]
+    if len(arms) < 3:
+        continue
+    top = max(rank(a[3]) for a in arms)
+    big = [a for a in arms if rank(a[3]) == top]
+    small = [a for a in arms if rank(a[3]) < top]
+    light = top >= 3 and len(big) >= 2
+    if top == 1:  # deux petites rues : parfois un seul passage
+        if len(arms) >= 4 and life.random() < 0.35:
+            for a in sorted(arms, key=lambda v: -v[2]):
+                if place_arm(*a, cluster, False):
+                    break
+        continue
+    if len(big) >= 3:  # grand carrefour : toutes les branches principales
+        for a in big:
+            place_arm(*a, cluster, light)
+    else:  # petite rue qui debouche sur une avenue : un seul passage en travers de l'avenue
+        for a in sorted(big, key=lambda v: -v[1]):
+            if place_arm(*a, cluster, light and top >= 4):
+                break
+    for a in small:  # et un pour longer l'avenue sans descendre du trottoir n'importe ou
+        if rank(a[3]) >= 2 or a[2] >= 7:
+            place_arm(*a, cluster, False)
+# Longues avenues sans carrefour : un passage de temps en temps.
+middle_count = 0
+for r in roads:
+    if rank(r["kind"]) < 2 or r["level"] != 0 or r["kind"].endswith("_link"):
+        continue
+    for a, b in zip(r["points"], r["points"][1:]):
+        d = math.dist(a, b)
+        for k in range(int(d // 12)):
+            t = (k + 0.5) * 12
+            u = ((b[0] - a[0]) / d, (b[1] - a[1]) / d)
+            c = (a[0] + u[0] * t, a[1] + u[1] * t)
+            if any(math.dist(c, o["c"]) < 85 for o in close_crossings(c)) or not fits(c, u, r["width"]):
+                continue
+            made = add_crossing(c, u, r["width"], r["kind"], ("milieu", middle_count), rank(r["kind"]) >= 4)
+            if made:
+                middle_count += 1
+                second_half(made)
+
+# Place nette : rien sur les trottoirs d'arrivee ni sur la berne, pas de voiture garee a cote.
+landing = np.zeros((SPAN, SPAN), bool)
+no_parking = np.zeros((SPAN, SPAN), bool)
+for o in crossings:
+    c, u, w = o["c"], o["u"], o["width"]
+    v = (-u[1], u[0])
+    for s in (-1, 1):
+        mask([(c[0] + u[0] * x + v[0] * y * s, c[1] + u[1] * x + v[1] * y * s)
+              for x, y in ((-2.4, w / 2 - 0.5), (2.4, w / 2 - 0.5), (2.4, w / 2 + 3.0), (-2.4, w / 2 + 3.0))], landing)
+    mask([(c[0] + u[0] * x + v[0] * y, c[1] + u[1] * x + v[1] * y) for x, y in ((-8, -w / 2 - 1), (8, -w / 2 - 1), (8, w / 2 + 1), (-8, w / 2 + 1))], no_parking)
+for m in medians:
+    mask(m, landing)
+grass &= ~landing  # le chemin sur la berne est dalle
+# Dessin : bandes de la largeur exacte de la rue, et ligne d'arret.
+for o in crossings:
+    c, u, w = o["c"], o["u"], o["width"]
+    v = (-u[1], u[0])
+    mesh = get(detail, c)
+
+    def stripe(x0, x1, y0, y1):
+        q = [(c[0] + u[0] * x + v[0] * y, c[1] + u[1] * x + v[1] * y) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+        mesh.face([(*p, float(altitude(*p)) + 0.03) for p in q], "trim", (0.72, 0.70, 0.66))
+
+    n = max(3, int((w - 0.6) / 1.0))
+    pitch = (w - 0.5) / n
+    for k in range(n):
+        y = -w / 2 + 0.25 + k * pitch
+        stripe(-HALF_Z, HALF_Z, y, y + pitch * 0.5)
+    if rank(o["kind"]) >= 2:  # ligne d'arret, du cote d'ou viennent les voitures (circulation a droite)
+        if o["group"]:
+            stripe(HALF_Z + 1.2, HALF_Z + 1.55, -w / 2 + 0.4, w / 2 - 0.4)
+        else:
+            stripe(HALF_Z + 1.2, HALF_Z + 1.55, 0.2, w / 2 - 0.4)
+            stripe(-HALF_Z - 1.55, -HALF_Z - 1.2, -w / 2 + 0.4, -0.2)
+bad = sum(overlap(corners(a["c"], a["u"], a["width"], 0.3), corners(b["c"], b["u"], b["width"], 0.3))
+          for a in crossings for b in close_crossings(a["c"]) if b is not a)
+assert bad == 0, f"{bad} passages se chevauchent"
+assert all(fits(o["c"], o["u"], o["width"]) for o in crossings), "un passage ne relie pas deux trottoirs"
+step(f"{len(crossings)} passages pietons, dont {middle_count} en milieu d'avenue et {len(medians)} bernes centrales ; {len(clusters)} carrefours ; aucun chevauchement")
+
+served = {}
+for o in crossings:
+    served.setdefault(o["cluster"], []).append(o)
+for level_ in (4, 3, 2, 1):
+    group_ = [c for c, g in clusters.items() if max(rank(k) for p in g for _, k in nodes[p].values()) == level_]
+    print("  rang", level_, ":", len(group_), "carrefours,", sum(c in served for c in group_), "avec passage", flush=True)
+
+
+def plan(path, cx, cy, size=220, zoom=4):
+    """Vue du dessus de controle."""
+    import zlib
+    n = size * zoom
+    xs = cx + (np.arange(n) / n - 0.5) * size
+    ys = cy + (0.5 - np.arange(n) / n) * size
+    jj = np.clip((Y0 + SPAN - ys).astype(int), 0, SPAN - 1)
+    ii = np.clip((xs - X0).astype(int), 0, SPAN - 1)
+    e = edge[np.ix_(jj, ii)]
+    img = np.full((n, n, 3), (205, 192, 170), np.uint8)
+    img[grass[np.ix_(jj, ii)]] = (120, 160, 90)
+    img[e < 0] = (88, 88, 94)
+    img[shown[np.ix_(jj, ii)] < 0] = (90, 140, 180)
+    img[built[np.ix_(jj, ii)]] = (170, 110, 80)
+    X, Y = np.meshgrid(xs, ys)
+    for m in medians:
+        q = np.array(m)
+        if abs(q[0, 0] - cx) < size and abs(q[0, 1] - cy) < size:
+            c = q.mean(0)
+            img[(np.hypot(X - c[0], Y - c[1]) < 1.6)] = (240, 160, 60)
+    for o in crossings:
+        c, u, w = o["c"], o["u"], o["width"]
+        if abs(c[0] - cx) > size or abs(c[1] - cy) > size:
+            continue
+        a = (X - c[0]) * u[0] + (Y - c[1]) * u[1]
+        b = -(X - c[0]) * u[1] + (Y - c[1]) * u[0]
+        img[(np.abs(a) < HALF_Z) & (np.abs(b) < w / 2) & ((b % 1.0) < 0.5)] = (255, 255, 255)
+    raw = np.concatenate([np.zeros((n, 1), np.uint8), img.reshape(n, -1)], 1).tobytes()
+
+    def chunk(k, v):
+        return struct.pack(">I", len(v)) + k + v + struct.pack(">I", zlib.crc32(k + v))
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", n, n, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+
+
+(ROOT / "build").mkdir(exist_ok=True)
+plan(ROOT / "build" / "passages_1.png", -168, -352)
+if medians:
+    best_ = max(medians, key=lambda m: sum(math.dist(m[0], n[0]) < 90 for n in medians))
+    print("  berne", best_[0], flush=True)
+    plan(ROOT / "build" / "passages_2.png", *best_[0])
+wide = [o for o in crossings if o["kind"] == "primary"]
+plan(ROOT / "build" / "passages_3.png", *(wide or crossings)[0]["c"])
+
 # --- Objets repetes ---
 PROPS = streetprops.build()
 placed = {name: [] for name in PROPS}
@@ -606,7 +961,7 @@ for item in FACADE:
 def free(p, road=0.9):
     c = cell(p)
     key = (int(p[0] // 4), int(p[1] // 4))
-    if keepout[c] or edge[c] < road or shown[c] < 1.5 or key in taken or lanes[c] < 2:
+    if keepout[c] or landing[c] or edge[c] < road or shown[c] < 1.5 or key in taken or lanes[c] < 2:
         return False
     taken.add(key)
     return True
@@ -697,53 +1052,19 @@ for j, i in border[rng.choice(len(border), min(30000, len(border)), replace=Fals
         cafes += 1
 
 # --- Vie de rue : voitures garees, passages, mobilier, gens ---
-life = np.random.default_rng(31)
-nodes = {}
-for r in roads:
-    if r["kind"] in ("pedestrian", "service"):
-        continue
-    for a, b in zip(r["points"], r["points"][1:]):
-        if math.dist(a, b) < 0.1:
-            continue
-        for p, q in ((a, b), (b, a)):
-            nodes.setdefault((round(p[0], 1), round(p[1], 1)), []).append((q, r["width"], r["kind"]))
-cross_grid = {}
-for p, links in nodes.items():
-    if len(links) >= 3:
-        cross_grid.setdefault((int(p[0] // 24), int(p[1] // 24)), []).append(p)
-
-
-def near_crossing(p, reach):
-    gx_, gy_ = int(p[0] // 24), int(p[1] // 24)
-    return any(math.dist(p, q) < reach for i in (-1, 0, 1) for j in (-1, 0, 1) for q in cross_grid.get((gx_ + i, gy_ + j), ()))
-
-
-VARIANTS = (8, 10, 14, 18)
-striped = set()
-for p, links in nodes.items():
-    if len(links) < 3 or max(v[1] for v in links) < 8:
-        continue
-    for q, width, kind in links:
-        d = math.dist(p, q)
-        others = [v[1] for v in links if v[0] != q]
-        away = max(others) / 2 + 3.2
-        u = ((q[0] - p[0]) / d, (q[1] - p[1]) / d)
-        c = (p[0] + u[0] * away, p[1] + u[1] * away)
-        key = (int(c[0] // 7), int(c[1] // 7))
-        if width < 7.5 or key in striped or abs(edge[cell(c)] + width / 2) > 1.2 or lanes[cell(c)] < 0.5 or d + 6 < away:
-            continue
-        striped.add(key)
-        put(f"passage_{min(VARIANTS, key=lambda v: abs(v - width + 0.6))}", c, math.atan2(u[1], u[0]))
-        if kind in ("primary", "secondary") or max(others) > 12:
-            for s in (-1, 1):
-                e = (c[0] - u[1] * (width / 2 + 0.7) * s - u[0] * 1.9, c[1] + u[0] * (width / 2 + 0.7) * s - u[1] * 1.9)
-                if edge[cell(e)] > 0.2 and not built[cell(e)] and s > 0:
-                    put("feu", e, math.atan2(u[1], u[0]))
+for o in crossings:
+    c, u, w = o["c"], o["u"], o["width"]
+    v = (-u[1], u[0])
+    for s in (-1, 1):  # deux bornes de chaque cote, hors du chemin
+        for x in (-2.7, 2.7):
+            e = (c[0] + u[0] * x + v[0] * (w / 2 + 0.55) * s, c[1] + u[1] * x + v[1] * (w / 2 + 0.55) * s)
+            if edge[cell(e)] > 0.1 and not built[cell(e)]:
+                put("borne", e)
+    if o["light"]:
         for s in (-1, 1):
-            for k in (-2, -1, 0, 1, 2):
-                e = (c[0] - u[1] * (width / 2 + 0.5) * s + u[0] * k * 1.1, c[1] + u[0] * (width / 2 + 0.5) * s + u[1] * k * 1.1)
-                if abs(k) == 2 and edge[cell(e)] > 0.1 and not built[cell(e)]:
-                    put("borne", e)
+            e = (c[0] + u[0] * 2.9 * s + v[0] * (w / 2 + 0.9) * s, c[1] + u[1] * 2.9 * s + v[1] * (w / 2 + 0.9) * s)
+            if edge[cell(e)] > 0.1 and not built[cell(e)]:
+                put("feu", e, math.atan2(u[1] * s, u[0] * s))
 
 CARS = [n for n in PROPS if n.startswith(("citadine", "berline"))]
 VANS = [n for n in PROPS if n.startswith("fourgon")]
@@ -765,7 +1086,9 @@ for r in roads:
             for s in (-1, 1):
                 off = (r["width"] / 2 - 1.0) * s
                 p = (a[0] + dx * t - dy * off, a[1] + dy * t + dx * off)
-                if life.random() > fill or not -1.7 < edge[cell(p)] < -0.5 or near_crossing(p, 12) or lanes[cell(p)] < 1:
+                if life.random() > fill or not -1.7 < edge[cell(p)] < -0.5 or no_parking[cell(p)] or lanes[cell(p)] < 1 or any(
+                        math.dist(p, q) < 11 for i in (-1, 0, 1) for j in (-1, 0, 1)
+                        for q in buckets.get((int(p[0] // 16) + i, int(p[1] // 16) + j), ())):
                     continue
                 name = VANS[int(life.integers(len(VANS)))] if life.random() < 0.07 else CARS[int(life.integers(len(CARS)))]
                 turn = math.atan2(dy, dx) + (math.pi if s > 0 else 0)
