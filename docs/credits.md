@@ -20,4 +20,4 @@
 
 ## Personnages
 
-- **MakeHuman 1.3** (maillage de base, morphologies, squelette, vêtements de base) : données CC0, https://static.makehumancommunity.org/. Luca est généré par `tools/make_luca.py` ; ses cheveux et leurs textures sont créés par le script.
+- **MakeHuman 1.3** (maillage de base, morphologies, squelette, vêtements de base) : données CC0, https://static.makehumancommunity.org/. Luca est généré par `tools/make_perso.py` ; ses cheveux et leurs textures sont créés par le script.

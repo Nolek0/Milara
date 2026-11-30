@@ -1,7 +1,7 @@
-"""Construit le modele de Luca (pose en T) a partir des donnees de MakeHuman (CC0).
+"""Construit un personnage principal (pose en T) a partir des donnees de MakeHuman (CC0).
 
-Usage : blender -b --factory-startup -P tools/make_luca.py -- dossier_sortie [images]
-Ecrit luca.blend et luca.glb, et avec "images" les vues de controle. Rien n'est mis dans le jeu.
+Usage : PERSO=luca|sofia blender -b --factory-startup -P tools/make_perso.py -- dossier_sortie [images] [tete]
+Ecrit <perso>.blend et <perso>.glb, et avec "images" les vues de controle. Rien n'est mis dans le jeu.
 """
 import json
 import math
@@ -16,6 +16,7 @@ args = sys.argv[sys.argv.index("--") + 1:]
 OUT = pathlib.Path(args[0])
 PICTURES = "images" in args[1:]
 DATA = pathlib.Path(os.environ["LOCALAPPDATA"]) / "makehuman-community" / "makehuman" / "data"
+PERSO = os.environ.get("PERSO", "luca")
 OUT.mkdir(parents=True, exist_ok=True)
 
 # Luca Moretti, 24 ans. Plusieurs tetes proposees : LUCA_TETE choisit, Yrn valide.
@@ -67,11 +68,31 @@ TETES = {
           "brows": "eyebrow012", "iris": (0.30, 0.19, 0.10), "beard": 1.25, "lift": 0.14, "locks": 0, "long": 1.15},
 }
 TETE = TETES[os.environ.get("LUCA_TETE", "B")]
+HEIGHT = 1.80
+if PERSO == "sofia":  # Sofia Ferrante, 25 ans : elegante, froide, pommettes hautes, regard en amande
+    BODY = {
+        "macrodetails/caucasian-female-young": 1.0,
+        "macrodetails/universal-female-young-averagemuscle-averageweight": 0.45,
+        "macrodetails/universal-female-young-averagemuscle-minweight": 0.55,
+        "macrodetails/height/female-young-averagemuscle-averageweight-maxheight": 0.15,
+        "macrodetails/proportions/female-young-averagemuscle-averageweight-idealproportions": 0.8,
+        "breast/female-young-averagemuscle-averageweight-averagecup-maxfirmness": 0.6,
+        "neck/neck-scale-horiz-decr": 0.15, "neck/neck-scale-vert-incr": 0.25,
+    }
+    TETE = {"shape": {**both("eyes/eye-scale-incr", 0.65), **both("eyes/eye-corner2-up", 0.75), **both("eyes/eye-height2-decr", 0.15),
+                      **both("cheek/cheek-bones-incr", 0.60), **both("cheek/cheek-volume-decr", 0.75), **both("cheek/cheek-inner-decr", 0.3),
+                      "head/head-oval": 0.70, "head/head-scale-horiz-decr": 0.15, "chin/chin-width-decr": 0.40, "chin/chin-triangle": 0.15,
+                      "chin/chin-jaw-drop-decr": 0.15, "nose/nose-scale-horiz-decr": 0.25, "nose/nose-width2-decr": 0.35, "nose/nose-point-width-decr": 0.35,
+                      "nose/nose-hump-incr": 0.10, "nose/nose-point-up": 0.12, "nose/nose-nostrils-width-decr": 0.2,
+                      "mouth/mouth-lowerlip-volume-incr": 0.65, "mouth/mouth-upperlip-volume-incr": 0.60, "mouth/mouth-upperlip-height-incr": 0.25,
+                      "mouth/mouth-cupidsbow-incr": 0.35, "eyebrows/eyebrows-angle-up": 0.15},
+            "brows": "eyebrow002", "iris": (0.26, 0.40, 0.24), "beard": 0.0, "lift": 0.3, "locks": 0, "long": 1.0}
+    HEIGHT = 1.79  # 1,71 m plus les talons
 SHAPE = {**BODY, **TETE["shape"]}
 BROWS = TETE["brows"]
-SHOES = "shoes03"
+SHOES = "shoes01" if PERSO == "sofia" else "shoes03"
 EYES = "brownlight"
-SUIT = "male_elegantsuit01"
+SUIT = "female_elegantsuit01" if PERSO == "sofia" else "male_elegantsuit01"
 
 
 def load(path):
@@ -116,6 +137,9 @@ class Part:
 
 parts = {"costume": Part("clothes", SUIT), "yeux": Part("eyes", "low-poly"),
          "sourcils": Part("eyebrows", BROWS), "chaussures": Part("clothes", SHOES)}
+if PERSO == "sofia":
+    parts["cils"] = Part("eyelashes", "eyelashes02")
+    del parts["chaussures"]  # escarpins modelises dans talons_sofia.py
 
 # --- Squelette et poids ---
 skel = json.loads((DATA / "rigs" / "game_engine.mhskel").read_text(encoding="utf-8"))
@@ -195,6 +219,17 @@ for side, sign in (("l", 1.0), ("r", -1.0)):
             moves[n] = (r0, t0 + s - head[f"upperarm_{side}"])
             del shoulder
 
+if PERSO == "sofia":  # pied cambre dans l'escarpin : le talon monte, les orteils restent a plat
+    ANGLE = math.radians(33)
+    for side in ("l", "r"):
+        for bone, angle in ((f"foot_{side}", ANGLE), (f"ball_{side}", -ANGLE)):
+            c_, s_ = math.cos(angle), math.sin(angle)
+            turn = np.array([[1, 0, 0], [0, c_, -s_], [0, s_, c_]])
+            R, t = moves[bone]
+            at = R @ head[bone] + t
+            for n in children(bone):
+                r0, t0 = moves[n]
+                moves[n] = (turn @ r0, turn @ (t0 - at) + at)
 M = np.array([moves[n][0] for n in bones])
 T = np.array([moves[n][1] for n in bones])
 
@@ -210,12 +245,13 @@ for part in parts.values():
 for n in bones:
     R, t = moves[n]
     head[n], tail[n] = R @ head[n] + t, R @ tail[n] + t
-floor = min(part.posed[:, 1].min() for part in parts.values())
-SCALE = 1.80 / (body_t[:13000, 1].max() - floor)  # 1,80 m sans les cheveux
+floor = min(part.posed[:, 1].min() for part in parts.values()) if PERSO != "sofia" else body_t[:13000, 1].min() - 0.06
+SCALE = HEIGHT / (body_t[:13000, 1].max() - floor)  # taille sans les cheveux
 # Le haut des chaussettes reste cache sous le pantalon.
-shoes, hem = parts["chaussures"], parts["costume"].posed[:, 1].min()
-keep = (shoes.posed[shoes.faces][:, :, 1] < hem + 0.30).any(1)
-shoes.faces, shoes.uvs = shoes.faces[keep], shoes.uvs[keep]
+if "chaussures" in parts:
+    shoes, hem = parts["chaussures"], parts["costume"].posed[:, 1].min()
+    keep = (shoes.posed[shoes.faces][:, :, 1] < hem + 0.30).any(1)
+    shoes.faces, shoes.uvs = shoes.faces[keep], shoes.uvs[keep]
 
 
 def place(p):
@@ -243,6 +279,9 @@ ANGLES = [0.0, 0.35, 0.62, 0.85, 1.05, 1.22, 1.36, 1.50, 1.85, 2.05, 2.3, 2.7, 3
 LOW = [0.59, 0.60, 0.66, 0.54, 0.16, -0.22, -0.32, -0.10, -0.15, -0.62, -0.95, -1.15, -1.18]
 FULL = [0.76, 0.78, 0.86, 0.82, 0.60, 0.22, 0.12, 0.10, 0.06, -0.36, -0.66, -0.86, -0.88]
 WAVE = 0.42
+if PERSO == "sofia":  # pas de degrade : cheveux longs, front degage
+    LOW = [0.74, 0.72, 0.65, 0.50, 0.28, 0.06, 0.00, 0.00, -0.05, -0.45, -0.80, -0.95, -0.98]
+    FULL = [0.90, 0.88, 0.82, 0.68, 0.44, 0.20, 0.14, 0.14, 0.08, -0.30, -0.65, -0.80, -0.83]
 
 
 def density(p):
@@ -293,6 +332,11 @@ for s_, name_ in ((1, "g"), (-1, "d")):
     hair_bone(f"cheveux_cote_{name_}", EYE + (0.72 * s_, 0.55, -0.80), EYE + (0.80 * s_, 0.25, -1.55))
 for k_ in (1, 2, 3):
     hair_bone(f"meche_{k_}", EYE + (0.20, 1.02 - 0.28 * k_, -0.02 + 0.05 * k_), EYE + (0.24, 0.74 - 0.28 * k_, 0.03 + 0.05 * k_), "head" if k_ == 1 else f"meche_{k_ - 1}")
+if PERSO == "sofia":  # cheveux longs : trois chaines souples, gauche, droite et dos
+    HAIR_BONES = {}
+    for name_, x_, z_ in (("g", 0.85, -0.75), ("d", -0.85, -0.75), ("dos", 0.0, -1.95)):
+        for k_ in range(4):
+            hair_bone(f"cheveux_{name_}_{k_ + 1}", EYE + (x_, 0.30 - 0.85 * k_, z_), EYE + (x_, -0.55 - 0.85 * k_, z_), "head" if k_ == 0 else f"cheveux_{name_}_{k_}")
 ALL = bones + list(HAIR_BONES)
 hv, hf, huv, hn, hw = [], [], [], [], []
 
@@ -345,7 +389,10 @@ def strand(root, n, length, width, style, lift, variant, steps=6, puff=0.0, guid
             hv.append(p + side * half * s + m * 0.012 * (1 - abs(s)))
             u = (variant + (0.04 if s < 0 else 0.96)) / 4
             huv.append((u, (1 - t) * 0.95))
-            hn.append(m * 0.6 + (p - CENTRE) / np.linalg.norm(p - CENTRE) * 0.4)
+            out_ = p - CENTRE
+            if PERSO == "sofia":  # sous la tete, les cheveux tombent droit
+                out_ = out_ * (1, 0.3 if out_[1] < 0 else 1, 1)
+            hn.append(m * 0.6 + out_ / np.linalg.norm(out_) * 0.4)
             hw.append(row)
     for k in range(steps):
         a = first + 2 * k
@@ -354,6 +401,18 @@ def strand(root, n, length, width, style, lift, variant, steps=6, puff=0.0, guid
 
 def bones_for(p, t, style):
     row = np.zeros(len(ALL))
+    if PERSO == "sofia":
+        depth_ = (EYE[1] + 0.30 - p[1]) / 0.85
+        if depth_ <= 0:
+            row[ALL.index("head")] = 1
+            return row
+        back_ = float(np.clip((-0.9 - (p[2] - EYE[2])) / 0.6, 0, 1))
+        for chain_, share in (("dos", back_), ("g" if p[0] > 0 else "d", 1 - back_)):
+            k_ = min(int(depth_), 3)
+            f_ = min(depth_ - k_, 1.0)
+            row[ALL.index(f"cheveux_{chain_}_{k_ + 1}")] += share * f_
+            row[ALL.index(f"cheveux_{chain_}_{k_}" if k_ else "head")] += share * (1 - f_)
+        return row
     free = float(np.clip((t - 0.15) / 0.7, 0, 1)) ** 1.2
     if style is lock:
         k = min(int(t * 3), 2)
@@ -404,45 +463,6 @@ def pick_root():
             return q, n
 
 
-# Meches guides : des paquets ondules. Chaque ruban suit le guide le plus proche et s'y resserre vers la pointe (cheveux coiffes mouilles).
-guides = []
-for _ in range(330):
-    q, n = pick_root()
-    a, high = azimuth(q), q[1] - EYE[1]
-    top_ = float(np.clip((high - 0.25) / 0.5, 0, 1))
-    front = float(np.clip((1.15 - a) / 0.8, 0, 1)) * top_
-    nape = float(np.clip((a - 1.7) / 0.5, 0, 1)) * float(np.clip((0.1 - high) / 0.5, 0, 1))
-    patch = a < 1.45 and high < 0.10
-    # masse sur les cotes plutot qu'en hauteur
-    wide = float(np.clip((abs(q[0] - CENTRE[0]) - 0.30) / 0.35, 0, 1)) * float(np.clip((high - 0.12) / 0.5, 0, 1)) * (1 - 0.6 * nape)
-    length = 0.11 if patch else 0.50 + 0.45 * top_ + 0.30 * front - 0.24 * nape
-    puff = 0.0 if patch else (0.12 + 0.14 * wide + 0.02 * front) * dice.uniform(0.8, 1.1)
-    lift = 0.02 if patch else 0.07 + 0.06 * front + 0.12 * wide
-    spine, normals = strand(q, n, length * dice.uniform(0.85, 1.15), 0, swept, lift, 0, 10, puff, None, True,
-                            2.5 * flow_noise(q, 4.0) + dice.normal(0, 0.5), (0.2 + 0.8 * nape) * float(not patch))
-    guides.append((q, spine, normals, int(dice.integers(4))))
-guide_roots = np.array([g[0] for g in guides])
-for layer, count in (("sous", 700), ("dessus", 1300), ("fin", 450)):
-    for _ in range(count):
-        q, n = pick_root()
-        _, spine, normals, variant = guides[int(np.argmin(np.linalg.norm(guide_roots - q, axis=1)))]
-        t = np.linspace(0, 1, len(spine))[:, None]
-        tight = 0.30 if layer == "dessus" else 0.85 if layer == "fin" else 0.55
-        keep_ = 1 - (1 - tight) * np.clip(t * 1.3, 0, 1)
-        path = spine + (q - spine[0]) * keep_
-        if layer == "sous":
-            path = path - normals * 0.35 * np.sin(np.pi * np.clip(t, 0, 1)) * 0.12
-        elif layer == "fin":
-            path = path + normals * dice.uniform(0.0, 0.035) * t + np.cross(normals, np.gradient(path, axis=0)) * dice.normal(0, 0.25) * t
-        for k in range(1, len(path)):  # jamais dans la peau
-            s_, m_ = surface(path[k])
-            gap = (path[k] - s_).dot(m_)
-            if gap < 0.025:
-                path[k] = s_ + m_ * 0.025
-        width = {"sous": 0.13, "dessus": 0.085, "fin": 0.035}[layer] * dice.uniform(0.7, 1.25) * (0.6 if len(spine) and np.linalg.norm(spine[-1] - spine[0]) < 0.2 else 1)
-        strand(q, n, 1, width, swept, 0, (variant + int(dice.integers(2))) % 4, 6, 0, (path, normals))
-
-
 def curve(points, count):
     """Courbe souple passant par les points (Catmull-Rom)."""
     pts = np.array([2 * points[0] - points[1], *points, 2 * points[-1] - points[-2]])
@@ -454,22 +474,64 @@ def curve(points, count):
     return np.array(out)
 
 
-# La petite meche rebelle : part de la raie, monte un peu, puis retombe en virgule sur le front.
-# (x, hauteur au-dessus des yeux, distance a la peau)
-MAIN = [(0.13, 0.86, 0.02), (0.17, 0.82, 0.17), (0.25, 0.68, 0.20), (0.32, 0.52, 0.15), (0.33, 0.38, 0.10), (0.27, 0.27, 0.07)]
-STRAY = [(0.07, 0.84, 0.02), (0.08, 0.79, 0.14), (0.13, 0.68, 0.15), (0.18, 0.56, 0.10), (0.17, 0.46, 0.06)]
-for shape_, count, spread, width in ((MAIN, 15, 0.055, 0.040), (STRAY, 5, 0.030, 0.022), (MAIN, 4, 0.10, 0.014)):
-    for _ in range(count):
-        off, cut, rise = dice.normal(0, spread), dice.uniform(0.78, 1.0), dice.normal(0, 0.014)
-        pts = []
-        for k, (x, y, z) in enumerate(shape_):
-            t = k / (len(shape_) - 1)
-            q, n = surface(EYE + np.array([x + off * (1 - 0.82 * t), y + 0.25 * off * (1 - t), 0.35]))
-            pts.append(q + n * max(z + rise, 0.02))
-        path = curve(pts, 24)[:max(int(24 * cut), 8)]
-        path = path[np.linspace(0, len(path) - 1, 11).round().astype(int)]
-        front_n = np.array([surface(p_)[1] for p_ in path])
-        strand(path[0], front_n[0], 1, width * dice.uniform(0.7, 1.2), lock, 0, int(dice.integers(4)), 6, 0, (path, front_n))
+if PERSO == "luca":
+    # Meches guides : des paquets ondules. Chaque ruban suit le guide le plus proche et s'y resserre vers la pointe (cheveux coiffes mouilles).
+    guides = []
+    for _ in range(330):
+        q, n = pick_root()
+        a, high = azimuth(q), q[1] - EYE[1]
+        top_ = float(np.clip((high - 0.25) / 0.5, 0, 1))
+        front = float(np.clip((1.15 - a) / 0.8, 0, 1)) * top_
+        nape = float(np.clip((a - 1.7) / 0.5, 0, 1)) * float(np.clip((0.1 - high) / 0.5, 0, 1))
+        patch = a < 1.45 and high < 0.10
+        # masse sur les cotes plutot qu'en hauteur
+        wide = float(np.clip((abs(q[0] - CENTRE[0]) - 0.30) / 0.35, 0, 1)) * float(np.clip((high - 0.12) / 0.5, 0, 1)) * (1 - 0.6 * nape)
+        length = 0.11 if patch else 0.50 + 0.45 * top_ + 0.30 * front - 0.24 * nape
+        puff = 0.0 if patch else (0.12 + 0.14 * wide + 0.02 * front) * dice.uniform(0.8, 1.1)
+        lift = 0.02 if patch else 0.07 + 0.06 * front + 0.12 * wide
+        spine, normals = strand(q, n, length * dice.uniform(0.85, 1.15), 0, swept, lift, 0, 10, puff, None, True,
+                                2.5 * flow_noise(q, 4.0) + dice.normal(0, 0.5), (0.2 + 0.8 * nape) * float(not patch))
+        guides.append((q, spine, normals, int(dice.integers(4))))
+    guide_roots = np.array([g[0] for g in guides])
+    for layer, count in (("sous", 700), ("dessus", 1300), ("fin", 450)):
+        for _ in range(count):
+            q, n = pick_root()
+            _, spine, normals, variant = guides[int(np.argmin(np.linalg.norm(guide_roots - q, axis=1)))]
+            t = np.linspace(0, 1, len(spine))[:, None]
+            tight = 0.30 if layer == "dessus" else 0.85 if layer == "fin" else 0.55
+            keep_ = 1 - (1 - tight) * np.clip(t * 1.3, 0, 1)
+            path = spine + (q - spine[0]) * keep_
+            if layer == "sous":
+                path = path - normals * 0.35 * np.sin(np.pi * np.clip(t, 0, 1)) * 0.12
+            elif layer == "fin":
+                path = path + normals * dice.uniform(0.0, 0.035) * t + np.cross(normals, np.gradient(path, axis=0)) * dice.normal(0, 0.25) * t
+            for k in range(1, len(path)):  # jamais dans la peau
+                s_, m_ = surface(path[k])
+                gap = (path[k] - s_).dot(m_)
+                if gap < 0.025:
+                    path[k] = s_ + m_ * 0.025
+            width = {"sous": 0.13, "dessus": 0.085, "fin": 0.035}[layer] * dice.uniform(0.7, 1.25) * (0.6 if len(spine) and np.linalg.norm(spine[-1] - spine[0]) < 0.2 else 1)
+            strand(q, n, 1, width, swept, 0, (variant + int(dice.integers(2))) % 4, 6, 0, (path, normals))
+
+    # La petite meche rebelle : part de la raie, monte un peu, puis retombe en virgule sur le front.
+    # (x, hauteur au-dessus des yeux, distance a la peau)
+    MAIN = [(0.13, 0.86, 0.02), (0.17, 0.82, 0.17), (0.25, 0.68, 0.20), (0.32, 0.52, 0.15), (0.33, 0.38, 0.10), (0.27, 0.27, 0.07)]
+    STRAY = [(0.07, 0.84, 0.02), (0.08, 0.79, 0.14), (0.13, 0.68, 0.15), (0.18, 0.56, 0.10), (0.17, 0.46, 0.06)]
+    for shape_, count, spread, width in ((MAIN, 15, 0.055, 0.040), (STRAY, 5, 0.030, 0.022), (MAIN, 4, 0.10, 0.014)):
+        for _ in range(count):
+            off, cut, rise = dice.normal(0, spread), dice.uniform(0.78, 1.0), dice.normal(0, 0.014)
+            pts = []
+            for k, (x, y, z) in enumerate(shape_):
+                t = k / (len(shape_) - 1)
+                q, n = surface(EYE + np.array([x + off * (1 - 0.82 * t), y + 0.25 * off * (1 - t), 0.35]))
+                pts.append(q + n * max(z + rise, 0.02))
+            path = curve(pts, 24)[:max(int(24 * cut), 8)]
+            path = path[np.linspace(0, len(path) - 1, 11).round().astype(int)]
+            front_n = np.array([surface(p_)[1] for p_ in path])
+            strand(path[0], front_n[0], 1, width * dice.uniform(0.7, 1.2), lock, 0, int(dice.integers(4)), 6, 0, (path, front_n))
+else:
+    style_ = pathlib.Path(__file__).parent / f"cheveux_{PERSO}.py"
+    exec(compile(style_.read_text(encoding="utf-8"), style_.name, "exec"))
 
 
 def ramp(x, lo, hi):
@@ -568,7 +630,7 @@ for item in list(bpy.data.objects):
     bpy.data.objects.remove(item)
 scene = bpy.context.scene
 arm = bpy.data.armatures.new("squelette")
-rig = bpy.data.objects.new("Luca", arm)
+rig = bpy.data.objects.new(PERSO.capitalize(), arm)
 scene.collection.objects.link(rig)
 bpy.context.view_layer.objects.active = rig
 bpy.ops.object.mode_set(mode="EDIT")
@@ -596,7 +658,7 @@ def material(name, image=None, color=(1, 1, 1), rough=0.6, alpha=False, skin=Fal
     m.use_nodes = True
     b = m.node_tree.nodes["Principled BSDF"]
     b.inputs["Roughness"].default_value = rough
-    b.inputs["Specular IOR Level"].default_value = 0.08 if name == "cheveux" else 0.06 if name == "degrade" else 0.35
+    b.inputs["Specular IOR Level"].default_value = (0.11 if PERSO == "sofia" else 0.08) if name == "cheveux" else 0.06 if name == "degrade" else 0.35
     if image:
         t = m.node_tree.nodes.new("ShaderNodeTexImage")
         t.image = bpy.data.images.load(str(image))
@@ -668,6 +730,9 @@ def repaint(source, name, paint):
 
 
 def suit_paint(a):
+    if PERSO == "sofia":  # provisoire : tailleur noir, valide plus tard
+        a[..., :3] = a[..., :3].mean(-1, keepdims=True) * np.array((0.16, 0.155, 0.16))
+        return a
     """Costume bleu nuit presque noir a fines rayures, chemise noire, cravate bordeaux unie."""
     h, w = a.shape[:2]
     c = a[..., :3]
@@ -738,7 +803,7 @@ def hair_texture():
             body_ *= np.clip((0.93 + r.normal(0, 0.02) - t) / 0.05, 0, 1) * ((x > 0.015) & (x < 0.985))
             z = r.random()
             tone = float(np.exp(r.normal(-0.05, 0.55)))
-            shade = np.array((0.0190, 0.0112, 0.0072)) * tone * (0.35 + 0.65 * z)
+            shade = np.array((0.0300, 0.0150, 0.0085) if PERSO == "sofia" else (0.0190, 0.0112, 0.0072)) * tone * (0.35 + 0.65 * z)
             glow = 1 + 1.3 * np.exp(-((t - 0.62 - 0.05 * np.sin(9 * c)) / 0.10) ** 2) + 0.35 * (1 - t)  # reflet et pointes plus claires
             glow = glow * (1 - 0.45 * np.clip((t - 0.80) / 0.15, 0, 1))  # racines sombres
             over = body_ * (z >= depth[:, x0:x0 + span] - 0.15)
@@ -769,19 +834,11 @@ def fade_texture():
     alpha = np.clip(dots * (0.45 + 0.5 * d) * np.clip(d / 0.06, 0, 1) + 0.80 * d ** 1.1, 0, 1)
     alpha = np.maximum(alpha, np.clip((d - 0.55) / 0.2, 0, 1))
     tone = (0.6 + 0.8 * r.random((h, w)))[..., None]
-    return save_image("degrade", np.array((0.0125, 0.0080, 0.0058)) * tone, alpha)
+    return save_image("degrade", np.array((0.0420, 0.0185, 0.0090) if PERSO == "sofia" else (0.0125, 0.0080, 0.0058)) * tone, alpha)
 
 
-def beard_paint(a):
-    """Barbe de deux jours, peinte la ou se trouvent menton, joues basses et moustache."""
-    h, w = a.shape[:2]
-    eyes = parts["yeux"].coords.mean(0)
-    p = body - eyes
-    down, side, ahead = -p[:, 1], np.abs(p[:, 0]), p[:, 2]
-    face = ramp(down, 0.42, 0.62) * (1 - ramp(down, 1.25, 1.60)) * ramp(ahead, -0.75, -0.35)
-    face *= np.maximum(ramp(down, 0.62, 0.95), 1 - ramp(side, 0.28, 0.42))
-    lips = np.exp(-((side / 0.30) ** 4) - ((down - 0.80) / 0.115) ** 4)
-    face = np.clip(face * (1 - 1.3 * lips), 0, 1)
+def raster(face, h, w):
+    """Peint dans la texture une valeur donnee par sommet."""
     value = np.zeros((h, w), np.float32)
     texco = base["texco"]
     for f, u in zip(base["fvert"][skin_faces], base["fuvs"][skin_faces]):
@@ -803,6 +860,48 @@ def beard_paint(a):
             inside = (k0 > -0.02) & (k1 > -0.02) & (k2 > -0.02)
             view = value[lo[1]:hi[1], lo[0]:hi[0]]
             view[inside] = np.maximum(view, k0 * s[0] + k1 * s[1] + k2 * s[2])[inside]
+    return value
+
+
+def makeup_paint(a):
+    """Sofia : teint mat et uni, levres bordeaux, paupieres fumees, un peu de contour sur les joues."""
+    h, w = a.shape[:2]
+    eyes = parts["yeux"].coords
+    left = eyes[eyes[:, 0] > 0].mean(0)
+    p = body - eyes.mean(0)
+    down, side, ahead = -p[:, 1], np.abs(p[:, 0]), p[:, 2]
+    skin_ = a[..., :3] * np.array((0.95, 0.83, 0.73))
+    ex, ey = (side - left[0]) / 0.21, (p[:, 1] - 0.03) / 0.115
+    lid = np.exp(-(ex ** 2 + ey ** 2) ** 1.6) * (ahead > -0.5)
+    cheek = np.exp(-((side - 0.50) / 0.17) ** 2 - ((down - 0.42 + 0.5 * (side - 0.50)) / 0.10) ** 2) * (ahead > -0.9)
+    blush = np.exp(-((side - 0.44) / 0.16) ** 2 - ((down - 0.27) / 0.10) ** 2) * (ahead > -0.8)
+    mouth = np.exp(-((side / 0.24) ** 4) - ((down - 0.615 - 0.25 * side ** 2) / 0.125) ** 4) * (ahead > -0.4)
+    red = skin_[..., 0] / np.maximum(skin_[..., 1], 1e-3)
+    zone = raster(mouth, h, w)
+    inside_ = red[zone > 0.5]
+    print("SOFIA levres : rouge/vert", np.percentile(inside_, [10, 50, 80, 95]).round(2))
+    lo, hi = 1.38, 1.62
+    lips = ((0.30 + 0.70 * np.clip((red - lo) / (hi - lo), 0, 1)) * np.clip(zone * 1.5 - 0.35, 0, 1))[..., None]
+    for field, tint, strength in ((cheek, (0.50, 0.33, 0.25), 0.30), (blush, (0.80, 0.42, 0.38), 0.16), (lid, (0.10, 0.06, 0.055), 0.58)):
+        m = (raster(field, h, w) * strength)[..., None]
+        skin_ = skin_ * (1 - m) + np.array(tint) * m
+    tone = skin_.mean(-1, keepdims=True)
+    m = lips * 0.82
+    a[..., :3] = skin_ * (1 - m) + np.array((0.40, 0.065, 0.085)) * (0.55 + 0.9 * tone) * m
+    return a
+
+
+def beard_paint(a):
+    """Barbe de deux jours, peinte la ou se trouvent menton, joues basses et moustache."""
+    h, w = a.shape[:2]
+    eyes = parts["yeux"].coords.mean(0)
+    p = body - eyes
+    down, side, ahead = -p[:, 1], np.abs(p[:, 0]), p[:, 2]
+    face = ramp(down, 0.42, 0.62) * (1 - ramp(down, 1.25, 1.60)) * ramp(ahead, -0.75, -0.35)
+    face *= np.maximum(ramp(down, 0.62, 0.95), 1 - ramp(side, 0.28, 0.42))
+    lips = np.exp(-((side / 0.30) ** 4) - ((down - 0.80) / 0.115) ** 4)
+    face = np.clip(face * (1 - 1.3 * lips), 0, 1)
+    value = raster(face, h, w)
     a[..., :3] *= np.array((0.90, 0.80, 0.70))  # peau mate, mediterraneenne
     grain = np.random.default_rng(1).random((h, w))
     mark = np.clip((np.clip(value * 1.35, 0, 1) * (0.20 + 0.30 * grain) * TETE["beard"])[..., None], 0, 0.85)
@@ -813,21 +912,37 @@ def beard_paint(a):
 hidden = np.zeros(len(body), bool)
 for part in parts.values():
     hidden |= part.hidden
+if PERSO == "sofia":  # les orteils sont dans l'escarpin
+    for side in ("l", "r"):
+        hidden |= weights[:, bones.index(f"ball_{side}")] > 0.70
 skin_faces = np.array([groups[g] == "body" for g in base["group"]])
 skin_faces &= ~hidden[base["fvert"]].any(1)
 objects = [build("corps", body_t, base["fvert"][skin_faces], base["texco"], base["fuvs"][skin_faces], weights,
-                 material("peau", repaint(DATA / "skins/textures/young_lightskinned_male_diffuse.png", "peau", beard_paint), (1, 1, 1), 0.48, skin=True))]
+                 material("peau", repaint(DATA / f"skins/textures/young_lightskinned_{'female' if PERSO == 'sofia' else 'male'}_diffuse.png", "peau",
+                                          makeup_paint if PERSO == "sofia" else beard_paint), (1, 1, 1), 0.48, skin=True))]
 looks = {
     "costume": material("costume", repaint(DATA / f"clothes/{SUIT}/{SUIT}_diffuse.png", "costume", suit_paint), (1, 1, 1), 0.85),
     "yeux": material("yeux", repaint(DATA / f"eyes/materials/{EYES}_eye.png", "yeux", eye_paint), (1, 1, 1), 0.12),
     "sourcils": material("sourcils", DATA / f"eyebrows/{BROWS}/{BROWS}.png", (0.30, 0.22, 0.17), 0.7, True),
     "chaussures": material("chaussures", DATA / f"clothes/{SHOES}/{SHOES}_diffuse.png", (1, 1, 1), 0.35),
 }
+if "cils" in parts:
+    looks["cils"] = material("cils", DATA / "eyelashes/eyelashes02/eyelashes02.png", (0.02, 0.015, 0.012), 0.8, True)
 for name, part in parts.items():
     objects.append(build(name, part.posed, part.faces, part.uv, part.uvs, part.skin, looks[name]))
-hair = build("cheveux", hv, hf, huv, np.array(hf), hw, material("cheveux", hair_texture(), (0.85, 0.80, 0.78), 0.46, True), ALL, hn)
+hair = build("cheveux", hv, hf, huv, np.array(hf), hw, material("cheveux", *((sofia_texture(), (1, 1, 1), 0.50) if PERSO == "sofia" else (hair_texture(), (0.85, 0.80, 0.78), 0.46)), True), ALL, hn)
 objects.append(hair)
 objects.append(build("degrade", fade_v, fade_f, fade_uv, fade_q, fade_w, material("degrade", fade_texture(), (1, 1, 1), 0.85, True), ALL, fade_n))
+if PERSO == "sofia":  # la raie : un fin trait de peau entre les deux cotes
+    rv, rn = [], []
+    for k_, (q_, m_) in enumerate(PART_LINE):
+        half_ = 0.017 * math.sin(math.pi * min(0.15 + 0.85 * k_ / (len(PART_LINE) - 1), 1)) + 0.002
+        rv += [q_ + m_ * 0.013 - np.array([half_, 0, 0]), q_ + m_ * 0.013 + np.array([half_, 0, 0])]
+        rn += [m_, m_]
+    rf = np.array([[2 * k_, 2 * k_ + 1, 2 * k_ + 3, 2 * k_ + 2] for k_ in range(len(PART_LINE) - 1)])
+    row_ = np.zeros((len(rv), len(ALL)))
+    row_[:, ALL.index("head")] = 1
+    objects.append(build("raie", np.array(rv), rf, np.zeros((len(rv), 2)), rf, row_, material("raie", None, (0.40, 0.23, 0.16), 0.6), ALL, np.array(rn)))
 if BEARD["f"]:
     row_ = np.zeros((len(BEARD["v"]), len(ALL)))
     row_[:, ALL.index("head")] = 1
@@ -855,6 +970,11 @@ def extra(name, polys, bone, mat):
 
 
 # Montre en or au poignet gauche.
+if PERSO == "sofia":
+    shoe_ = pathlib.Path(__file__).parent / "talons_sofia.py"
+    exec(compile(shoe_.read_text(encoding="utf-8"), shoe_.name, "exec"))
+if PERSO != "luca":
+    extra = lambda *_: None  # noqa: E731
 gold = material("or", None, (0.83, 0.58, 0.22), 0.25)
 gold.node_tree.nodes["Principled BSDF"].inputs["Metallic"].default_value = 1.0
 dark_ = material("cadran", None, (0.02, 0.02, 0.025), 0.15)
@@ -888,12 +1008,14 @@ top = max((o.matrix_world @ v.co).z for o in objects for v in o.data.vertices)
 span = [f(v.co.x for o in objects for v in o.data.vertices) for f in (min, max)]
 triangles = {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objects}
 print(f"LUCA taille {top:.2f} m, envergure {span[1] - span[0]:.2f} m, {len(bones)} os, triangles {triangles}, total {sum(triangles.values())}")
-bpy.ops.wm.save_as_mainfile(filepath=str(OUT / "luca.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=str(OUT / f"{PERSO}.blend"))
 
 if PICTURES:
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 64
     scene.cycles.use_denoising = True
+    if PERSO != "luca":
+        scene.cycles.transparent_max_bounces = 96  # sinon les cheveux superposes deviennent noirs
     try:
         prefs = bpy.context.preferences.addons["cycles"].preferences
         prefs.compute_device_type = "OPTIX"
@@ -922,6 +1044,9 @@ if PICTURES:
     light(-2.2, -3.2, 3.2, 2.0, 190)
     light(2.8, -2.2, 2.0, 2.5, 80)
     light(0.5, 3.2, 3.0, 1.8, 35)
+    if PERSO != "luca":
+        light(-2.0, 2.6, 2.2, 2.5, 35)
+        light(2.6, -2.4, 2.6, 2.5, 45)
     ground = bpy.data.meshes.new("sol")
     ground.from_pydata([(-30, -30, -0.004), (30, -30, -0.004), (30, 30, -0.004), (-30, 30, -0.004)], [], [(0, 1, 2, 3)])
     ground.materials.append(material("sol", None, (0.33, 0.34, 0.36), 0.9))
@@ -946,16 +1071,23 @@ if PICTURES:
 
     mid = top / 2
     face_ = place(EYE)
+    if PERSO == "sofia":
+        face_[2] -= 0.055
     if "tete" in args:  # la tete seule, pour validation
         world.node_tree.nodes["Background"].inputs[0].default_value = (0.20, 0.21, 0.23, 1)
         bpy.data.objects.remove(plane)
-        rim = light(0.8, 0.9, 2.2, 0.8, 3, tuple(face_))
-        who = os.environ.get("LUCA_TETE", "A")
-        shot(f"tete_{who}_face", (0, -1.15, face_[2] + 0.01), (0, -0.02, face_[2] - 0.005), 700, 820, None, 100)
-        shot(f"tete_{who}_34", (-0.62, -0.97, face_[2] + 0.03), (0, -0.01, face_[2] - 0.005), 700, 820, None, 100)
-        shot(f"tete_{who}_profil", (-1.25, -0.10, face_[2] + 0.02), (0, -0.07, face_[2] - 0.005), 700, 820, None, 100)
-        shot(f"tete_{who}_dos", (-0.55, 1.05, face_[2] + 0.04), (0, 0.05, face_[2] - 0.005), 700, 820, None, 100)
+        rim = light(0.8, 0.9, 2.2, 0.8, 3 if PERSO == "luca" else 0.5, tuple(face_))
+        who = os.environ.get("LUCA_TETE", "B") if PERSO == "luca" else PERSO
+        zoom = 1.30 if PERSO == "sofia" else 1.0  # cheveux longs : cadre plus large
+        shot(f"tete_{who}_face", (0, -1.15, face_[2] + 0.01), (0, -0.02, face_[2] - 0.005), 700, 820, None, 100 / zoom)
+        shot(f"tete_{who}_34", (-0.62, -0.97, face_[2] + 0.03), (0, -0.01, face_[2] - 0.005), 700, 820, None, 100 / zoom)
+        shot(f"tete_{who}_profil", (-1.25, -0.10, face_[2] + 0.02), (0, -0.07, face_[2] - 0.005), 700, 820, None, 100 / zoom)
+        shot(f"tete_{who}_dos", (-0.55, 1.05, face_[2] + 0.04), (0, 0.05, face_[2] - 0.005), 700, 820, None, 100 / zoom)
         print("LUCA tete", who)
+        if "pieds" in args:
+            shot("pieds_cote", (1.3, -0.7, 0.35), (0, 0.02, 0.10), 800, 600, None, 70)
+            shot("pieds_face", (-0.5, -1.4, 0.45), (0, 0.0, 0.12), 800, 600, None, 70)
+            shot("corps", (-1.2, -4.6, 1.15), (0, 0, 0.92), 900, 1200, None, 70)
         sys.exit(0)
     shot("luca_face", (0, -6, mid), (0, 0, mid), 1300, 1300, 2.15)
     shot("luca_dos", (0, 6, mid), (0, 0, mid), 1300, 1300, 2.15)
@@ -989,6 +1121,6 @@ if PICTURES:
     for o in [o for o in bpy.data.objects if o.type == "LIGHT"]:
         bpy.data.objects.remove(o)
 
-bpy.ops.export_scene.gltf(filepath=str(OUT / "luca.glb"), export_format="GLB", export_image_format="WEBP",
+bpy.ops.export_scene.gltf(filepath=str(OUT / f"{PERSO}.glb"), export_format="GLB", export_image_format="WEBP",
                           export_image_quality=80, export_yup=True, export_skins=True)
-print("LUCA glb", (OUT / "luca.glb").stat().st_size // 1024, "Ko")
+print("LUCA glb", (OUT / f"{PERSO}.glb").stat().st_size // 1024, "Ko")
