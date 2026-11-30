@@ -281,6 +281,9 @@ void CharacterInstance::init(const CharacterModel* model)
     pose.turns.assign(model->bones().size(), glm::quat(1, 0, 0, 0));
     faces.assign(model->morphs().size(), 0.0f);
     applied_.assign(faces.size(), 0.0f);
+    level_ = 2;
+    movesLevel_ = -1;
+    moving_ = false;
     glGenBuffers(1, &bones_);
     glBindBuffer(GL_UNIFORM_BUFFER, bones_);
     glBufferData(GL_UNIFORM_BUFFER, static_cast<GLsizeiptr>(kMostBones * sizeof(glm::mat4)), nullptr, GL_DYNAMIC_DRAW);
@@ -315,7 +318,7 @@ void CharacterInstance::update(const glm::vec3& camera)
         --wanted;
     while (wanted < 2 && away > kLevels[wanted] * 1.08f)
         ++wanted;
-    level_ = std::min(wanted, static_cast<int>(model_->lods_.size()) - 1);
+    level_ = std::min(std::max(wanted, least_), static_cast<int>(model_->lods_.size()) - 1);
 
     model_->skin(pose, globals_);
     glBindBuffer(GL_UNIFORM_BUFFER, bones_);

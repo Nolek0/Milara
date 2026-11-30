@@ -221,6 +221,8 @@ bool SceneRenderer::loadProps(
         std::vector<float> values(static_cast<std::size_t>(count) * 5); // x, y, z, angle, taille
         if (count > 0 && !stream.read(reinterpret_cast<char*>(values.data()), static_cast<std::streamsize>(values.size() * sizeof(float))))
             return false;
+        if (models[m].find("objet_passant") != std::string::npos)
+            continue; // l'IA s'occupe des passants debout
         for (std::uint32_t i = 0; i < count; ++i) {
             const float* v = &values[static_cast<std::size_t>(i) * 5];
             const std::pair<int, int> key(static_cast<int>(std::floor(v[0] / kCell)), static_cast<int>(std::floor(v[2] / kCell)));
@@ -263,6 +265,23 @@ void SceneRenderer::gatherProps(const View& view)
             if (d < kShade && range > kShadeRange)
                 propCasters_[static_cast<std::size_t>(item.first)].push_back(item.second);
         }
+    }
+}
+
+// Les voitures de l'IA rejoignent les objets de la ville.
+void SceneRenderer::gatherMoving(const View& view)
+{
+    const glm::vec3 forward = view.forward;
+    for (const auto& item : moving_) {
+        const std::size_t m = static_cast<std::size_t>(item.first);
+        if (m >= propModels_.size())
+            continue;
+        const BoxInstance place{item.second, {1.0f, 1.0f, 1.0f, static_cast<float>(Material::Textured)}};
+        const glm::vec3 to = glm::vec3(item.second[3]) - view.position;
+        if (glm::dot(to, forward) > -5.0f)
+            propVisible_[m].push_back(place);
+        if (glm::length(to) < 45.0f)
+            propCasters_[m].push_back(place);
     }
 }
 
@@ -332,6 +351,7 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         return;
     const bool shadows = graphics.shadows && shadowsReady_;
     gatherProps(view);
+    gatherMoving(view);
     for (CharacterInstance* who : people)
         who->update(view.position);
     time_ = static_cast<float>(SDL_GetTicks() % 600000u) / 1000.0f;

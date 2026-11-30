@@ -1,7 +1,7 @@
 # Coiffure de Sofia, executee par make_perso.py : longs cheveux chatains, raie de cote, grandes ondulations.
 # Chaque meche est une courbe lisse : racine, souleve au-dessus du crane, puis chute le long d'une enveloppe autour de la tete.
 PART = 0.16
-suit_, shift_ = parts["costume"], len(body_t)
+suit_, shift_ = parts.get("costume") or parts["haut"], len(body_t)
 torso = [f for f, g in zip(base["fvert"], base["group"]) if groups[g] == "body" and EYE[1] - 5.5 < body_t[f][:, 1].min() and body_t[f][:, 1].max() < EYE[1] - 1.5]
 whole = BVHTree.FromPolygons([tuple(p) for p in np.vstack([body_t, suit_.posed])],
                              [[int(v) for v in f] for f in torso] + [[int(v) + shift_ for v in f] for f in suit_.faces])

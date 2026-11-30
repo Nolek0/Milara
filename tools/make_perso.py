@@ -20,7 +20,7 @@ PERSO = os.environ.get("PERSO", "luca")
 REAL = ("don", "enzo", "marco", "dante", "giulia")  # peau detaillee, avec relief
 WOMAN = PERSO in ("sofia", "giulia")
 COAT = (0.235, 0.190, 0.125)  # trench de Giulia
-TENUE = os.environ.get("TENUE") if PERSO == "luca" else None  # tenue de data/garde_robe.json, pieces separees
+TENUE = os.environ.get("TENUE") if PERSO in ("luca", "sofia", "giulia") else None  # tenue de data/garde_robe.json, pieces separees
 WARDROBE = json.loads((pathlib.Path(__file__).resolve().parent.parent / "data" / "garde_robe.json").read_text(encoding="utf-8"))
 OUT.mkdir(parents=True, exist_ok=True)
 
@@ -92,7 +92,7 @@ if PERSO == "sofia":  # Sofia Ferrante, 25 ans : elegante, froide, pommettes hau
                       "mouth/mouth-lowerlip-volume-incr": 0.65, "mouth/mouth-upperlip-volume-incr": 0.60, "mouth/mouth-upperlip-height-incr": 0.25,
                       "mouth/mouth-cupidsbow-incr": 0.35, "eyebrows/eyebrows-angle-up": 0.15},
             "brows": "eyebrow002", "iris": (0.26, 0.40, 0.24), "beard": 0.0, "lift": 0.3, "locks": 0, "long": 1.0}
-    HEIGHT = 1.79  # 1,71 m plus les talons
+    HEIGHT = 1.69 if TENUE else 1.79  # 1,71 m plus les talons
 if PERSO == "giulia":  # Commissaire Giulia Sarti, 38 ans : droite, fatiguee, regard qui ne lache rien
     BODY = {
         "macrodetails/caucasian-female-young": 0.90, "macrodetails/caucasian-female-old": 0.10,
@@ -192,6 +192,17 @@ if PERSO == "don":  # Don Aurelio Ferrante, 65 ans : gros baron, visage lourd, c
                               "eyebrows/eyebrows-trans-down": 0.50, "eyebrows/eyebrows-angle-down": 0.55, "eyebrows/eyebrows-trans-forward": 0.9,
                               "forehead/forehead-nubian-incr": 0.20})
         TETE["beard"] = 1.8
+if os.environ.get("FOULE"):  # passant : le visage change, le corps aussi un peu
+    mixed = np.random.default_rng(int(os.environ["FOULE"]))
+    for key_ in list(TETE["shape"]):
+        TETE["shape"][key_] = float(np.clip(TETE["shape"][key_] * mixed.uniform(0.1, 1.2), 0, 1))
+    for key_ in ("head/head-round", "head/head-rectangular", "head/head-oval", "nose/nose-volume-incr", "nose/nose-point-up", "nose/nose-scale-vert-incr",
+                 "mouth/mouth-scale-horiz-incr", "mouth/mouth-scale-horiz-decr", "chin/chin-width-incr", "chin/chin-height-incr", "head/head-fat-incr"):
+        if mixed.random() < 0.45:
+            TETE["shape"][key_] = TETE["shape"].get(key_, 0.0) + float(mixed.uniform(0.2, 0.6))
+    TETE["iris"] = ((0.30, 0.19, 0.10), (0.36, 0.24, 0.12), (0.26, 0.40, 0.24), (0.36, 0.52, 0.62))[int(mixed.integers(4))]
+    TETE["locks"] = 0
+    HEIGHT = float(HEIGHT * mixed.uniform(0.95, 1.02))
 SHAPE = {**BODY, **TETE["shape"]}
 BROWS = TETE["brows"]
 SHOES = "shoes01" if PERSO in ("sofia", "marco") else "shoes03"
@@ -263,7 +274,8 @@ if PERSO == "sofia":
     del parts["chaussures"]  # escarpins modelises dans talons_sofia.py
 
 if TENUE:
-    del parts["costume"], parts["chaussures"]
+    parts.pop("costume", None)
+    parts.pop("chaussures", None)
     WORN = {}
     for piece_id in WARDROBE["tenues"][TENUE]["pieces"]:
         info_ = WARDROBE["pieces"][piece_id]
@@ -373,7 +385,7 @@ for side, sign in (("l", 1.0), ("r", -1.0)):
             moves[n] = (r0, t0 + s - head[f"upperarm_{side}"])
             del shoulder
 
-if PERSO == "sofia":  # pied cambre dans l'escarpin : le talon monte, les orteils restent a plat
+if PERSO == "sofia" and not TENUE:  # pied cambre dans l'escarpin : le talon monte, les orteils restent a plat
     ANGLE = math.radians(33)
     for side in ("l", "r"):
         for bone, angle in ((f"foot_{side}", ANGLE), (f"ball_{side}", -ANGLE)):
@@ -399,7 +411,7 @@ for part in parts.values():
 for n in bones:
     R, t = moves[n]
     head[n], tail[n] = R @ head[n] + t, R @ tail[n] + t
-floor = min(part.posed[:, 1].min() for part in parts.values()) if PERSO != "sofia" and TENUE != "corps" else body_t[:13000, 1].min() - (0.06 if PERSO == "sofia" else 0)
+floor = min(part.posed[:, 1].min() for part in parts.values()) if (PERSO != "sofia" or TENUE) and TENUE != "corps" else body_t[:13000, 1].min() - (0.06 if PERSO == "sofia" else 0)
 SCALE = HEIGHT / (body_t[:13000, 1].max() - floor)  # taille sans les cheveux
 # Le haut des chaussettes reste cache sous le pantalon.
 if "chaussures" in parts:
@@ -719,7 +731,6 @@ for _ in range(3):  # on retire l'anneau de crane autour du pavillon
         if EAR_POINTS[f_].any() and not EAR_POINTS[f_].all():
             edge_[f_] = True
     EAR_POINTS &= ~edge_
-print("OREILLES points :", int(EAR_POINTS.sum()))
 ear_file = pathlib.Path(__file__).parent / "oreilles.py"
 exec(compile(ear_file.read_text(encoding="utf-8"), ear_file.name, "exec"))
 if PERSO in ("luca", "don"):
@@ -1079,6 +1090,8 @@ def hair_texture():
             depth[:, x0:x0 + span] = np.where(over > 0.5, z, depth[:, x0:x0 + span])
             alpha[:, x0:x0 + span] = np.maximum(alpha[:, x0:x0 + span], body_)
     color = np.where(alpha[..., None] > 0.02, color, np.array((0.009, 0.0058, 0.0042)))
+    if os.environ.get("FOULE"):
+        color = color * np.array(eval(os.environ.get("CHEVEUX", "(1,1,1)")))
     return save_image("cheveux", color, alpha)
 
 
@@ -1397,7 +1410,7 @@ def beard_paint(a):
 hidden = np.zeros(len(body), bool)
 for part in parts.values():
     hidden |= part.hidden
-if PERSO == "sofia":  # les orteils sont dans l'escarpin
+if PERSO == "sofia" and not TENUE:  # les orteils sont dans l'escarpin
     for side in ("l", "r"):
         hidden |= weights[:, bones.index(f"ball_{side}")] > 0.70
 skin_faces = np.array([groups[g] == "body" for g in base["group"]])
@@ -1419,7 +1432,7 @@ looks = {
     "sourcils": material("sourcils", repaint(DATA / f"eyebrows/{BROWS}/{BROWS}.png", "sourcils", grey_brows) if PERSO == "don" else DATA / f"eyebrows/{BROWS}/{BROWS}.png", (1, 1, 1) if PERSO == "don" else (0.16, 0.13, 0.11) if PERSO in ("enzo", "marco", "dante", "giulia") else (0.30, 0.22, 0.17), 0.7, True),
     "chaussures": material("chaussures", DATA / f"clothes/{SHOES}/{SHOES}_diffuse.png", (0.22, 0.19, 0.17) if PERSO == "marco" else (1, 1, 1), 0.80 if PERSO == "marco" else 0.35),
 }
-if PERSO != "luca" and (DATA / f"clothes/{SUIT}/{SUIT}_normal.png").exists():  # plis du tissu
+if PERSO != "luca" and not TENUE and (DATA / f"clothes/{SUIT}/{SUIT}_normal.png").exists():  # plis du tissu
     tree_ = looks["costume"].node_tree
     tex, bend = tree_.nodes.new("ShaderNodeTexImage"), tree_.nodes.new("ShaderNodeNormalMap")
     tex.image = bpy.data.images.load(str(DATA / f"clothes/{SUIT}/{SUIT}_normal.png"))
@@ -1481,12 +1494,13 @@ def garment(kind, info_):
     return m
 
 
-if TENUE:
+if TENUE and (OUT / "peau_mat.png").exists() and PERSO == "luca":
     skin_mat = objects[0].data.materials[0].node_tree
     tex = skin_mat.nodes.new("ShaderNodeTexImage")
     tex.image = bpy.data.images.load(str(OUT / "peau_mat.png"))
     tex.image.colorspace_settings.name = "Non-Color"
     skin_mat.links.new(tex.outputs["Color"], skin_mat.nodes["Principled BSDF"].inputs["Roughness"])
+if TENUE:
     for kind_, info_ in WORN.items():
         looks[kind_] = garment(kind_, info_)
 looks["dents"] = material("dents", DATA / "teeth/materials/teeth.png", (0.62, 0.56, 0.46), 0.35)
@@ -1544,13 +1558,13 @@ def extra(name, polys, bone, mat):
 face_file = pathlib.Path(__file__).parent / "visages.py"
 exec(compile(face_file.read_text(encoding="utf-8"), face_file.name, "exec"))
 # Montre en or au poignet gauche.
-if PERSO == "sofia":
+if PERSO == "sofia" and not TENUE:
     shoe_ = pathlib.Path(__file__).parent / "talons_sofia.py"
     exec(compile(shoe_.read_text(encoding="utf-8"), shoe_.name, "exec"))
-if PERSO in ("enzo", "giulia"):
+if PERSO in ("enzo", "giulia") and not TENUE:
     coat_file = pathlib.Path(__file__).parent / "manteau.py"
     exec(compile(coat_file.read_text(encoding="utf-8"), coat_file.name, "exec"))
-if PERSO == "giulia":
+if PERSO == "giulia" and not TENUE:
     coat_file = pathlib.Path(__file__).parent / "trench_giulia.py"
     exec(compile(coat_file.read_text(encoding="utf-8"), coat_file.name, "exec"))
 if PERSO == "don":  # chevaliere en or a la main droite

@@ -36,6 +36,8 @@ public:
     bool addSector(const std::string& file, float range, const std::string& ground, const glm::vec3& low, const glm::vec3& high);
     // Objets repetes (arbres, lampadaires), tous en memoire, dessines pres de la camera.
     bool loadProps(const std::vector<std::string>& models, const std::vector<float>& ranges, const std::string& file);
+    // Objets en mouvement de cette image (voitures) : numero du modele d'objet, et place.
+    void setMoving(const std::vector<std::pair<int, glm::mat4>>& places) { moving_ = places; }
     // Charge et libere les morceaux autour de ce point. wait : attend que tout soit la.
     void stream(const glm::vec3& position, bool wait);
     void draw(const View& view, const std::vector<BoxInstance>& boxes,
@@ -74,6 +76,7 @@ private:
 
     void unload(Placed& placed);
     void gatherProps(const View& view);
+    void gatherMoving(const View& view);
     void cull(const View& view, const std::vector<BoxInstance>& boxes);
 
     Shader surface_;
@@ -95,6 +98,7 @@ private:
     std::vector<std::vector<BoxInstance>> propVisible_;
     std::vector<std::vector<BoxInstance>> propCasters_;
     std::vector<PropCell> propCells_;
+    std::vector<std::pair<int, glm::mat4>> moving_;
     float time_ = 0.0f;
     int triangles_ = 0;
     int drawn_ = 0;

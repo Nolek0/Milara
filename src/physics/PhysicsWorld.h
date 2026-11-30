@@ -41,6 +41,8 @@ public:
     void removePrepared(std::uint32_t body);
     bool addBox(glm::vec3 center, glm::vec3 halfSize, glm::vec3 color); // false si le monde est plein
     void removeBoxes();
+    // Obstacle mobile mene par le jeu (voitures de l'IA), cree au premier appel.
+    void moveMover(int index, glm::vec3 center, float yaw, glm::vec3 half, float seconds);
     void explode(glm::vec3 center, float radius, float speed);
 
     // Luca. La position est celle des pieds.

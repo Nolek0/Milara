@@ -85,6 +85,10 @@ target_compile_definitions(imgui_lib PUBLIC
     IMGUI_IMPL_OPENGL_LOADER_CUSTOM)
 target_link_libraries(imgui_lib PUBLIC MilaraPlatform)
 
+# --- L'IA des passants, des voitures et de la police (dossier ai/) ---
+set(MAI_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+add_subdirectory(ai)
+
 # --- Le jeu ---
 add_executable(milara
     src/main.cpp
@@ -98,6 +102,7 @@ add_executable(milara
     src/game/Animator.cpp
     src/game/Calibration.cpp
     src/game/CityCollisions.cpp
+    src/game/CityLife.cpp
     src/game/FollowCamera.cpp
     src/game/Gameplay.cpp
     src/game/Level.cpp
@@ -122,7 +127,7 @@ add_executable(milara
     src/platform/Window.cpp
     src/platform/Input.cpp)
 target_include_directories(milara PRIVATE src)
-target_link_libraries(milara PRIVATE imgui_lib MilaraPlatform nlohmann_json::nlohmann_json glm::glm Jolt)
+target_link_libraries(milara PRIVATE milara_ai imgui_lib MilaraPlatform nlohmann_json::nlohmann_json glm::glm Jolt)
 target_compile_definitions(milara PRIVATE
     SDL_MAIN_HANDLED
     JSON_HAS_FILESYSTEM=0

@@ -108,6 +108,7 @@ public:
 
     void update(const glm::vec3& camera); // niveau de detail, matrices, visage
     int level() const { return level_; }
+    void lowest(int level) { least_ = level; } // jamais plus detaille que ce niveau
     bool visible() const { return visible_; }
     glm::vec3 center() const;
 
@@ -124,6 +125,7 @@ private:
     std::vector<glm::vec3> morphed_;
     std::vector<float> applied_;
     int level_ = 0;
+    int least_ = 0;
     int movesLevel_ = -1;
     bool visible_ = true;
     bool moving_ = false;

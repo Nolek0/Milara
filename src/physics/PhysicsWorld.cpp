@@ -138,6 +138,7 @@ struct PhysicsWorld::Impl {
 
     ~Impl() { remove(false); }
 
+    std::vector<JPH::BodyID> movers;
     float jump = 0.0f; // saut demande, en m/s
 
     void moveCharacter()
@@ -286,6 +287,28 @@ void PhysicsWorld::explode(glm::vec3 center, float radius, float speed)
         bodies.AddLinearVelocity(item.body,
             away.NormalizedOr(JPH::Vec3::sAxisY()) * speed * (1.0f - distance / radius));
     }
+}
+
+void PhysicsWorld::moveMover(int index, glm::vec3 center, float yaw, glm::vec3 half, float seconds)
+{
+    JPH::BodyInterface& bodies = impl_->system.GetBodyInterface();
+    const JPH::RVec3 place(center.x, center.y, center.z);
+    const JPH::Quat turn = JPH::Quat::sRotation(JPH::Vec3::sAxisY(), yaw);
+    const std::size_t i = static_cast<std::size_t>(index);
+    if (i >= impl_->movers.size())
+        impl_->movers.resize(i + 1);
+    JPH::BodyID& body = impl_->movers[i];
+    if (body.IsInvalid()) {
+        JPH::BodyCreationSettings settings(new JPH::BoxShape(JPH::Vec3(half.x, half.y, half.z), 0.05f), place, turn,
+            JPH::EMotionType::Kinematic, layer::moving);
+        body = bodies.CreateAndAddBody(settings, JPH::EActivation::Activate);
+        return;
+    }
+    const JPH::Vec3 step(place - bodies.GetPosition(body));
+    if (step.Length() > 3.0f || seconds <= 0.0f)
+        bodies.SetPositionAndRotation(body, place, turn, JPH::EActivation::Activate);
+    else
+        bodies.MoveKinematic(body, place, turn, std::max(seconds, kStep));
 }
 
 void PhysicsWorld::createCharacter(glm::vec3 feet, float radius, float height)

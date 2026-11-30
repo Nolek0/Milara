@@ -45,6 +45,14 @@ bool StreetScene::init(const Gameplay& gameplay)
         log::error("Objets de la ville absents");
     renderer_.stream(level_.spawn(), true);
     loadPeople();
+    if (hasCity && !people_.empty())
+{
+        CityLife::Luca luca;
+        luca.position = level_.spawn();
+        luca.yaw = level_.spawnYaw();
+        if (life_.init(&clips_, &world_, level_.propModels()))
+            life_.fill(luca, 60.0f);
+    }
     return true;
 }
 
@@ -108,6 +116,7 @@ void StreetScene::shutdown()
         person->model->shutdown();
     }
     people_.clear();
+    life_.shutdown();
     renderer_.shutdown();
 }
 
@@ -168,8 +177,10 @@ void StreetScene::update(const Input& input, float seconds, Control control)
             crouched_ = false;
         if (input.pressed(Button::LeftStick))
             crouched_ = !crouched_;
-        if (input.pressed(Button::ZR) && !people_.empty() && !people_.front()->animator.busy())
+        if (input.pressed(Button::ZR) && !people_.empty() && !people_.front()->animator.busy()) {
             people_.front()->animator.play("punching");
+            punchIn_ = 0.35f;
+        }
     }
     if (sprint)
         crouched_ = false;
@@ -186,6 +197,20 @@ void StreetScene::update(const Input& input, float seconds, Control control)
     }
     camera_.update(world_, world_.characterPosition(), seconds);
 
+    if (life_.ready()) {
+        if (punchIn_ > 0.0f && (punchIn_ -= seconds) <= 0.0f)
+            life_.punch();
+        CityLife::Luca luca;
+        luca.position = world_.characterPosition();
+        luca.velocity = world_.characterVelocity();
+        luca.yaw = player_.yaw();
+        luca.crouched = crouched_;
+        luca.sprinting = sprint;
+        life_.update(luca, camera_.view(16.0f / 9.0f), seconds);
+        if (life_.hitLuca() && !people_.front()->animator.busy())
+            people_.front()->animator.play("hit reaction");
+        renderer_.setMoving(life_.carPlaces());
+    }
     for (std::size_t i = 0; i < people_.size(); ++i) {
         Person& person = *people_[i];
         glm::vec3 place = person.place;
@@ -211,6 +236,7 @@ void StreetScene::draw(const Window& window, const Graphics& graphics, float sca
     drawn_.clear();
     for (const auto& person : people_)
         drawn_.push_back(&person->body);
+    life_.collect(drawn_);
     if (people_.empty()) { // sans modele : la capsule et ses reperes
         const glm::mat4 body = glm::rotate(
             glm::translate(glm::mat4(1.0f), world_.characterPosition()), player_.yaw(), glm::vec3(0, 1, 0));
@@ -255,8 +281,8 @@ void StreetScene::drawOverlay(const Window& window, const FrameStats& stats, con
         static_cast<double>(p.y), static_cast<double>(p.z), static_cast<double>(player_.speed()),
         gaits[static_cast<int>(player_.gait())]);
     text(110, 17, IM_COL32_WHITE, line);
-    std::snprintf(line, sizeof(line), "Résolution %d x %d (%d %%)", renderer_.renderWidth(), renderer_.renderHeight(),
-        static_cast<int>(info.scale * 100.0f + 0.5f));
+    std::snprintf(line, sizeof(line), "Résolution %d x %d (%d %%)   IA %.2f ms : %d passants, %d voitures   police %d", renderer_.renderWidth(),
+        renderer_.renderHeight(), static_cast<int>(info.scale * 100.0f + 0.5f), static_cast<double>(life_.milliseconds()), life_.pedestrians(), life_.cars(), life_.stars());
     text(136, 17, IM_COL32_WHITE, line);
 #ifdef __SWITCH__
     const char* help = "Stick G : marche / trot   B : sprint   A : sauter   clic G : accroupi   ZR : coup   Stick D : caméra   Y : 30/60   - : menu   + et - : quitter";

@@ -113,7 +113,7 @@ for k, name in enumerate(KEYS):
     data_[f"m{k}_d"] = np.concatenate([c[1] for c in chunks]) if chunks else np.zeros((0, 3))
 for name, px in TEX.items():
     data_["tex_" + name] = px
-label = PERSO + (f"_{TENUE}" if TENUE else "")
+label = os.environ.get("NOM") or PERSO + (f"_{TENUE}" if TENUE else "")
 np.savez(out_dir / f"{label}_{LEVEL}.npz", **data_)
 print(f"JEU {label} niveau {LEVEL} : {first} points, {index_at // 3} triangles, {len(PARTS)} pieces, {len(ALL)} os, {len(KEYS)} formes")
 sys.exit(0)

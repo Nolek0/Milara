@@ -2,6 +2,7 @@
 
 #include "game/Animator.h"
 #include "game/CityCollisions.h"
+#include "game/CityLife.h"
 #include "game/FollowCamera.h"
 #include "game/Gameplay.h"
 #include "game/Level.h"
@@ -66,9 +67,11 @@ private:
     std::vector<BoxInstance> boxes_;
     std::vector<BoxInstance> characters_;
     ClipSet clips_;
+    CityLife life_;
     std::vector<std::unique_ptr<Person>> people_; // Luca en premier
     std::vector<CharacterInstance*> drawn_;
     bool crouched_ = false;
+    float punchIn_ = 0.0f;
     float lastSeconds_ = 0.0f;
     std::size_t pathIndex_ = 0;
     float pathTime_ = 0.0f; // depuis le depart du trajet
