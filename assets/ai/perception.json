@@ -1,0 +1,42 @@
+{
+  "_info": "Perception des PNJ. Distances en mètres, temps en secondes réelles.",
+
+  "vue": {
+    "portee": 45,
+    "demi_angle_centre": 60,
+    "demi_angle_peripherie": 100,
+    "facteur_peripherie": 0.4,
+    "portee_nuit_noire": 0.35,
+    "hauteur_yeux": 1.6,
+    "sent_derriere_soi": 1.5,
+    "vitesse_de_reperage": 2.5
+  },
+
+  "ouie": {
+    "Gunshot": 130,
+    "Explosion": 220,
+    "Scream": 35,
+    "Horn": 45,
+    "EngineRev": 25,
+    "Punch": 12,
+    "Bump": 6,
+    "Shot": 20,
+    "VehicleHit": 40,
+    "VehicleJacked": 18,
+    "Death": 12,
+    "PropertyDamage": 30,
+    "attenuation_murs": 0.5
+  },
+
+  "memoire": {
+    "oubli_normal": 60,
+    "oubli_danger": 180,
+    "oubli_signalement": 600
+  },
+
+  "reflexion": {
+    "frequence_calme": 4,
+    "frequence_alerte": 10,
+    "frequence_loin": 1
+  }
+}

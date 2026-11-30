@@ -1,0 +1,57 @@
+{
+  "_info": "Réglages de construction du graphe de l'IA (outil ai_graph). Distances en mètres, vitesses en km/h.",
+
+  "zones": [
+    {"nom": "centro",  "x": -150,  "z": -250, "poids": 1.15},
+    {"nom": "canali",  "x": 650,   "z": 700,  "poids": 1.0},
+    {"nom": "porto",   "x": 1950,  "z": 650,  "poids": 1.0},
+    {"nom": "colline", "x": -1900, "z": -1500, "poids": 1.1}
+  ],
+
+  "routes": {
+    "pedestrian":     {"voies": 0, "vitesse": 0,   "priorite": 0, "trottoirs": false},
+    "service":        {"voies": 1, "vitesse": 20,  "priorite": 1, "trottoirs": false},
+    "living_street":  {"voies": 1, "vitesse": 15,  "priorite": 1, "trottoirs": false},
+    "residential":    {"voies": 1, "vitesse": 30,  "priorite": 2, "trottoirs": true},
+    "unclassified":   {"voies": 1, "vitesse": 40,  "priorite": 2, "trottoirs": true},
+    "tertiary":       {"voies": 1, "vitesse": 50,  "priorite": 3, "trottoirs": true},
+    "tertiary_link":  {"voies": 1, "vitesse": 40,  "priorite": 3, "trottoirs": true},
+    "secondary":      {"voies": 2, "vitesse": 50,  "priorite": 4, "trottoirs": true},
+    "secondary_link": {"voies": 1, "vitesse": 40,  "priorite": 4, "trottoirs": true},
+    "ramp":           {"voies": 1, "vitesse": 60,  "priorite": 5, "trottoirs": false},
+    "highway":        {"voies": 3, "vitesse": 100, "priorite": 6, "trottoirs": false}
+  },
+
+  "reconstruction": {
+    "fusion_sommets": 0.6,
+    "accroche_bout_de_rue": 2.5,
+    "accroche_bretelle_autoroute": 20,
+    "accroche_bretelle_rue": 35,
+    "longueur_max_troncon": 60,
+    "pont_de_raccord_max": 9
+  },
+
+  "feux": {
+    "branches_min": 3,
+    "priorite_min": 3,
+    "vert_principal": 24,
+    "vert_secondaire": 16,
+    "orange": 3,
+    "rouge_integral": 2,
+    "_info": "durées en secondes réelles"
+  },
+
+  "lieux_par_zone": {
+    "centro":  {"home": 34, "shop": 20, "cafe": 10, "restaurant": 9, "bar": 5, "office": 14, "hotel": 3, "school": 2, "market": 1, "club": 2},
+    "canali":  {"home": 46, "shop": 10, "cafe": 9, "restaurant": 8, "bar": 10, "office": 4, "garage": 6, "club": 3, "market": 2, "school": 2},
+    "porto":   {"home": 22, "shop": 4, "cafe": 4, "bar": 6, "office": 8, "warehouse": 44, "garage": 8, "club": 2, "restaurant": 2},
+    "colline": {"home": 82, "shop": 3, "cafe": 3, "restaurant": 4, "hotel": 2, "school": 1, "garage": 1}
+  },
+
+  "lieux_generes": {
+    "banc_tous_les": 45,
+    "arret_bus_tous_les": 380,
+    "parking_tous_les": 70,
+    "grand_batiment": 1600
+  }
+}

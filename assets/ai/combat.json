@@ -1,0 +1,47 @@
+{
+  "_info": "Clans, relations et combat. Relations de -1 (ennemis) à 1 (alliés). Les missions peuvent les changer en cours de jeu.",
+
+  "factions": ["police", "ferrante", "varrone", "carvelli"],
+
+  "relations": {
+    "_info": "relation de chaque clan envers Luca au début du jeu libre, et entre clans",
+    "luca": {"police": 0.0, "ferrante": -0.6, "varrone": -0.4, "carvelli": -0.8},
+    "ferrante": {"varrone": -0.9, "carvelli": 0.2, "police": -0.3},
+    "varrone": {"carvelli": -0.6, "police": -0.4},
+    "carvelli": {"police": -0.3}
+  },
+
+  "territoires": {
+    "centro": "ferrante",
+    "canali": "",
+    "porto": "varrone",
+    "colline": "ferrante"
+  },
+
+  "membres_par_territoire": {"jour": 4, "nuit": 9},
+
+  "armes": {
+    "Melee":   {"portee": 2.0,  "degats": 0.12, "cadence": 0.9,  "chargeur": 0,  "rechargement": 0,   "precision": 0.8},
+    "Pistol":  {"portee": 35,   "degats": 0.18, "cadence": 0.55, "chargeur": 12, "rechargement": 1.6, "precision": 0.45},
+    "Rifle":   {"portee": 70,   "degats": 0.22, "cadence": 0.16, "chargeur": 30, "rechargement": 2.4, "precision": 0.4},
+    "Shotgun": {"portee": 15,   "degats": 0.45, "cadence": 1.0,  "chargeur": 6,  "rechargement": 2.8, "precision": 0.6}
+  },
+
+  "tir": {
+    "_info": "Précision équitable : la chance de toucher est réduite si Luca bouge, s'il est accroupi, au début de la visée, et si le tireur n'est pas à l'écran.",
+    "temps_de_visee": 1.4,
+    "luca_qui_court": 0.55,
+    "luca_accroupi": 0.6,
+    "tireur_hors_ecran": 0.25,
+    "tireurs_max_clans": 2,
+    "garde_le_tour": 3.0
+  },
+
+  "couverture": {
+    "recherche": 30,
+    "distance_ideale_min": 8,
+    "distance_ideale_max": 28,
+    "angle_contournement": 50,
+    "sante_repli": 0.35
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "_info": "Police et niveaux de recherche. Temps en secondes réelles, distances en mètres.",
+
+  "crimes": {
+    "_info": "points de recherche par crime ; x1,2 si un policier le voit, x0,7 s'il est rapporté par un témoin",
+    "Punch": 1.5,
+    "Bump": 0.0,
+    "VehicleJacked": 2.5,
+    "VehicleHit": 2.0,
+    "WeaponAimed": 1.5,
+    "Gunshot": 3.0,
+    "Shot": 4.5,
+    "Death": 6.0,
+    "Explosion": 5.0,
+    "PropertyDamage": 0.6,
+    "attaque_policier": 4.0,
+    "policier_tue": 8.0
+  },
+  "seuils_etoiles": [1, 3, 6, 10, 15],
+
+  "par_niveau": [
+    {"voitures": 1, "barrages": 0, "semer_en": 25, "precision": 0.55, "tireurs_max": 1, "arrestation": true},
+    {"voitures": 2, "barrages": 0, "semer_en": 35, "precision": 0.65, "tireurs_max": 2, "arrestation": true},
+    {"voitures": 3, "barrages": 2, "semer_en": 45, "precision": 0.75, "tireurs_max": 2, "arrestation": false},
+    {"voitures": 4, "barrages": 3, "semer_en": 60, "precision": 0.85, "tireurs_max": 3, "arrestation": false},
+    {"voitures": 5, "barrages": 4, "semer_en": 80, "precision": 0.95, "tireurs_max": 3, "arrestation": false}
+  ],
+
+  "recherche": {
+    "rayon_depart": 15,
+    "agrandissement_par_seconde": 2.5,
+    "rayon_max": 220,
+    "nuit_ou_brouillard": 0.75,
+    "renfort_toutes_les": 12,
+    "apparition_min": 90,
+    "apparition_max": 170,
+    "rayon_barrages": 160,
+    "distance_descente_de_voiture": 35,
+    "arrestation_distance": 2.2,
+    "arrestation_duree": 1.5
+  }
+}
