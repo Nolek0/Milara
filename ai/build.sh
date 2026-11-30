@@ -14,7 +14,7 @@ CXX="${CXX:-c++}"
 FLAGS="-std=c++17 -O2 -g -fno-exceptions -fno-rtti -Wall -Wextra -Wshadow -Wno-unused-parameter -I$AI/include -I$AI/tools"
 
 LIB=$(ls src/*.cpp)
-SHARED="tools/canvas.cpp tools/city_map.cpp tools/demo_world.cpp $(ls tools/sim_*.cpp 2>/dev/null || true)"
+SHARED=$(ls tools/*.cpp | grep -v -e ai_demo.cpp -e ai_graph.cpp -e demo_step)
 TESTS=$(ls tests/*.cpp)
 DEMO="tools/ai_demo.cpp $(ls tools/demo_step*.cpp 2>/dev/null || true)"
 GRAPH="tools/ai_graph.cpp"

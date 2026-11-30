@@ -2,25 +2,24 @@
 // Usage : ai_demo <etape> [--root dossier_du_depot] [--out dossier_images]
 #include "canvas.h"
 #include "city_map.h"
+#include "demo_registry.h"
 #include "demo_world.h"
 #include "milara_ai/clock.h"
 #include "milara_ai/rng.h"
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
 using namespace mai;
 
-int demoStep1(const std::string& root, const std::string& out);
-int demoStep2(const std::string& root, const std::string& out);
-int demoStep3(const std::string& root, const std::string& out);
-int demoStep4(const std::string& root, const std::string& out);
-int demoStep5(const std::string& root, const std::string& out);
-int demoStep6(const std::string& root, const std::string& out);
-int demoStep7(const std::string& root, const std::string& out);
-int demoStep8(const std::string& root, const std::string& out);
-int demoStep9(const std::string& root, const std::string& out);
-int demoStep10(const std::string& root, const std::string& out);
+namespace mai {
+// Chaque demo_stepN.cpp s'enregistre ici.
+DemoFn& demoSlot(int step) {
+    static DemoFn slots[11] = {};
+    return slots[step];
+}
+} // namespace mai
 
 int demoStep1(const std::string& root, const std::string& out) {
     CityMap map;
@@ -94,10 +93,9 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--out") && i + 1 < argc) out = argv[++i];
         else step = argv[i];
     }
-    if (step == "1") return demoStep1(root, out);
-#ifdef MAI_DEMO_STEP2
-    if (step == "2") return demoStep2(root, out);
-#endif
+    int n = std::atoi(step.c_str());
+    if (n == 1) return demoStep1(root, out);
+    if (n >= 2 && n <= 10 && demoSlot(n)) return demoSlot(n)(root, out);
     std::printf("usage : ai_demo <1..10> [--root depot] [--out dossier]\n");
     return 2;
 }

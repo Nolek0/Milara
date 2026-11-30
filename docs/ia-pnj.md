@@ -7,7 +7,7 @@ Branche `mac/ia-pnj`, faite sur le MacBook. Consigne : `docs/reprise-mac.md`.
 | Étape | État |
 | --- | --- |
 | 1. Socle | fait |
-| 2. Graphe | à faire |
+| 2. Graphe | fait |
 | 3. Déplacement | à faire |
 | 4. Perception | à faire |
 | 5. Décision | à faire |
@@ -55,9 +55,30 @@ Le jeu implémente `mai::WorldView` (`ai/include/milara_ai/world_view.h`) :
 
 Repère : celui du jeu (X = x de la carte, Z = -y, Y = hauteur). Une journée dure 48 minutes réelles (`mai::WorldClock`).
 
+## Le graphe de la ville (étape 2)
+
+`ai_graph` lit `data/ville.json` et `assets/ai/graphe_regles.json`, puis écrit `assets/ai/graphe.bin` (2,3 Mo, chargé en une fois). **À relancer à chaque changement de `ville.json`** : le test `graphe_fichier_a_jour` échoue sinon.
+
+Ce qu'il reconstitue à partir des lignes brutes :
+
+- les croisements : sommets partagés, bouts de rue posés sur une autre rue (T), rues qui se croisent au même niveau (un pont ne se raccorde pas à la rue qu'il enjambe) ;
+- les bretelles, accrochées à l'autoroute de même hauteur d'un côté et à une rue principale de l'autre ;
+- les culs-de-sac à moins de 9 m d'une rue droit devant sont raccordés ;
+- les tronçons sont coupés tous les 60 m au plus, rangés par secteurs de 100 m ;
+- voies par sens, vitesse, priorité (autoroute > bretelle > secondaire > tertiaire > résidentielle > ruelle), trottoirs ;
+- 590 carrefours à feux (deux groupes de feux, décalage pour l'onde verte), 5 740 passages piétons ;
+- 14 069 lieux : maisons, magasins, cafés, restaurants, bars, bureaux, entrepôts, églises, clubs, hôtels, écoles, marchés, garages, parcs, bancs, places, arrêts de bus, taxis, places de parking, belvédères, quais ;
+- 4 zones : Centro, I Canali, Porto Varrone, Le Colline (centres réglables dans le JSON).
+
+Contrôle de connexité : 99,4 % du réseau routier et 96,7 % des trottoirs forment un seul bloc. Les petits morceaux coupés du reste (81 tronçons routiers, surtout des ruelles fermées et des bouts de rue au bord des autoroutes) sont **marqués « isolé »** : aucun trafic n'y apparaît, et le test `graphe_aucun_isole_cache` vérifie qu'aucun n'est oublié. Ils sont entourés en rose sur `ai/images/etape-2-ville.jpg`.
+
 ## Réglages
 
-(à venir, dans `assets/ai/`)
+Tout est dans `assets/ai/` :
+
+| Fichier | Ce qu'on y règle |
+| --- | --- |
+| `graphe_regles.json` | Zones, voies et vitesses par type de rue, feux, proportion de lieux par zone |
 
 ## Limites connues
 

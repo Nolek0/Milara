@@ -24,9 +24,9 @@ endif()
 # Le reste (outils, tests, démos) ne sert pas sur Switch.
 option(MAI_BUILD_TOOLS "Outils et tests de l'IA" ON)
 if(MAI_BUILD_TOOLS AND NOT NINTENDO_SWITCH)
-    file(GLOB MAI_SIM_SRC CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/sim_*.cpp)
-    add_library(milara_ai_tools STATIC
-        tools/canvas.cpp tools/city_map.cpp tools/demo_world.cpp ${MAI_SIM_SRC})
+    file(GLOB MAI_TOOLS_SRC CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/*.cpp)
+    list(FILTER MAI_TOOLS_SRC EXCLUDE REGEX "(ai_demo|ai_graph|demo_step[0-9]+)\\.cpp$")
+    add_library(milara_ai_tools STATIC ${MAI_TOOLS_SRC})
     target_include_directories(milara_ai_tools PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tools)
     target_link_libraries(milara_ai_tools PUBLIC milara_ai)
 
