@@ -1,0 +1,122 @@
+{
+  "_info": "Décisions des passants (IA par utilité). Chaque action a un poids et des considérations : une entrée (0..1) passée dans une courbe. La note de l'action = poids x produit des courbes. La plus haute note gagne. Courbes : lineaire (a*x+b), inverse (a*(1-x)+b), quadratique (x^a+b), logistique (pente a, centre c), seuil (a si x>=c, sinon b).",
+  "_entrees": "toujours, peur, colere, curiosite, stress, courage, agressivite, trait_curieux, civisme, nervosite, sociabilite, sante, menace_proche, menace_armee, vise, attaque, bouscule, provocation, luca_proche, luca_arme, temoin, blesse_proche, evenement, nuit, police_proche, panique_foule, attaquant_fort",
+
+  "inertie": 0.15,
+  "urgence": 1.6,
+
+  "actions": {
+    "Routine": {
+      "poids": 0.5, "duree_min": 1,
+      "considerations": [
+        {"entree": "peur", "courbe": "inverse"},
+        {"entree": "colere", "courbe": "inverse", "a": 0.8, "b": 0.2},
+        {"entree": "provocation", "courbe": "inverse", "a": 0.7, "b": 0.3},
+        {"entree": "evenement", "courbe": "inverse", "a": 0.5, "b": 0.5}
+      ]
+    },
+    "Flee": {
+      "poids": 1.0, "duree_min": 5,
+      "considerations": [
+        {"entree": "peur", "courbe": "logistique", "a": 12, "c": 0.5},
+        {"entree": "menace_proche", "courbe": "lineaire", "a": 0.5, "b": 0.5}
+      ]
+    },
+    "Hide": {
+      "poids": 0.85, "duree_min": 8,
+      "considerations": [
+        {"entree": "peur", "courbe": "logistique", "a": 12, "c": 0.55},
+        {"entree": "menace_armee", "courbe": "lineaire", "a": 0.6, "b": 0.4},
+        {"entree": "nervosite", "courbe": "lineaire", "a": 0.6, "b": 0.4}
+      ]
+    },
+    "Cower": {
+      "poids": 1.1, "duree_min": 4,
+      "considerations": [
+        {"entree": "peur", "courbe": "logistique", "a": 14, "c": 0.8},
+        {"entree": "courage", "courbe": "inverse"},
+        {"entree": "menace_proche", "courbe": "logistique", "a": 10, "c": 0.55}
+      ]
+    },
+    "HandsUp": {
+      "poids": 1.3, "duree_min": 2,
+      "considerations": [
+        {"entree": "vise", "courbe": "seuil", "c": 0.5, "a": 1, "b": 0},
+        {"entree": "courage", "courbe": "inverse", "a": 0.7, "b": 0.3},
+        {"entree": "colere", "courbe": "inverse", "a": 0.8, "b": 0.2}
+      ]
+    },
+    "CallPolice": {
+      "poids": 0.95, "duree_min": 8,
+      "considerations": [
+        {"entree": "temoin", "courbe": "seuil", "c": 0.5, "a": 1, "b": 0},
+        {"entree": "civisme", "courbe": "lineaire", "a": 0.8, "b": 0.2},
+        {"entree": "menace_proche", "courbe": "inverse", "a": 0.8, "b": 0.2},
+        {"entree": "peur", "courbe": "inverse", "a": 0.5, "b": 0.5}
+      ]
+    },
+    "Film": {
+      "poids": 0.75, "duree_min": 6, "recharge": 20,
+      "considerations": [
+        {"entree": "evenement", "courbe": "lineaire"},
+        {"entree": "trait_curieux", "courbe": "lineaire", "a": 0.7, "b": 0.3},
+        {"entree": "peur", "courbe": "inverse"},
+        {"entree": "menace_proche", "courbe": "inverse"}
+      ]
+    },
+    "Investigate": {
+      "poids": 0.7, "duree_min": 5,
+      "considerations": [
+        {"entree": "evenement", "courbe": "lineaire"},
+        {"entree": "curiosite", "courbe": "logistique", "a": 10, "c": 0.3},
+        {"entree": "peur", "courbe": "inverse"}
+      ]
+    },
+    "Watch": {
+      "poids": 0.6, "duree_min": 4,
+      "considerations": [
+        {"entree": "evenement", "courbe": "lineaire"},
+        {"entree": "trait_curieux", "courbe": "lineaire", "a": 0.6, "b": 0.4},
+        {"entree": "peur", "courbe": "inverse", "a": 0.7, "b": 0.3}
+      ]
+    },
+    "Insult": {
+      "poids": 1.0, "duree_min": 2.5, "recharge": 4,
+      "considerations": [
+        {"entree": "provocation", "courbe": "logistique", "a": 10, "c": 0.25},
+        {"entree": "colere", "courbe": "logistique", "a": 10, "c": 0.3},
+        {"entree": "peur", "courbe": "inverse", "a": 0.8, "b": 0.2},
+        {"entree": "luca_arme", "courbe": "inverse", "a": 0.9, "b": 0.1}
+      ]
+    },
+    "Shove": {
+      "poids": 1.0, "duree_min": 1.5, "recharge": 5,
+      "considerations": [
+        {"entree": "provocation", "courbe": "logistique", "a": 10, "c": 0.5},
+        {"entree": "colere", "courbe": "logistique", "a": 10, "c": 0.55},
+        {"entree": "agressivite", "courbe": "lineaire", "a": 0.8, "b": 0.2},
+        {"entree": "luca_arme", "courbe": "inverse"}
+      ]
+    },
+    "Fight": {
+      "poids": 1.25, "duree_min": 6,
+      "considerations": [
+        {"entree": "provocation", "courbe": "logistique", "a": 10, "c": 0.6},
+        {"entree": "colere", "courbe": "logistique", "a": 10, "c": 0.55},
+        {"entree": "agressivite", "courbe": "logistique", "a": 8, "c": 0.4},
+        {"entree": "courage", "courbe": "lineaire", "a": 0.7, "b": 0.3},
+        {"entree": "luca_arme", "courbe": "inverse", "a": 0.95, "b": 0.05},
+        {"entree": "sante", "courbe": "logistique", "a": 10, "c": 0.35}
+      ]
+    },
+    "HelpVictim": {
+      "poids": 0.9, "duree_min": 10,
+      "considerations": [
+        {"entree": "blesse_proche", "courbe": "lineaire"},
+        {"entree": "civisme", "courbe": "logistique", "a": 8, "c": 0.45},
+        {"entree": "peur", "courbe": "inverse"},
+        {"entree": "menace_proche", "courbe": "inverse"}
+      ]
+    }
+  }
+}

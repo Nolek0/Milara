@@ -511,7 +511,9 @@ void AiWorld::updatePeds(float dt) {
         // Blocage : on recalcule le chemin si on ne progresse plus.
         bool shouldMove = !hold && lengthSq(desired) > 0.04f;
         if (shouldMove && sp < 0.1f) p.stuckTime += dt; else p.stuckTime = 0;
-        if (p.route.waitingToCross && hold) p.anim = PedAnim::Wait;
+        bool special = p.anim > PedAnim::Wait; // animation choisie par le comportement (s'accroupir, filmer...)
+        if (special && sp < 0.6f) { /* on garde l'animation du comportement */ }
+        else if (p.route.waitingToCross && hold) p.anim = PedAnim::Wait;
         else if (sp < 0.15f) p.anim = PedAnim::Idle;
         else if (sp < 2.2f) p.anim = PedAnim::Walk;
         else if (sp < 4.f) p.anim = PedAnim::Run;

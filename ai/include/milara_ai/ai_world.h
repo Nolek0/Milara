@@ -9,6 +9,7 @@
 #include "settings.h"
 #include "traffic.h"
 #include "world_view.h"
+#include <string>
 #include <vector>
 
 namespace mai {
@@ -19,6 +20,16 @@ struct AiConfig {
     int pathBudget = 2500;     // nœuds explorés par image pour les chemins
     uint64_t seed = 0x4d696c617261ull;
     PerceptionSettings perception;
+    DecisionSettings decisions;   // setDefaults() si non chargé
+    bool decisionsLoaded = false;
+};
+
+// Appel à la police par un témoin (lu par le système de police, étape 8).
+struct PoliceReport {
+    EntityId witness;
+    Vec2 where;          // où est le témoin
+    WitnessReport info;  // ce qu'il a vu
+    double time;
 };
 
 // Un événement du jeu gardé quelques secondes (les PNJ réfléchissent chacun à leur rythme).
@@ -71,6 +82,17 @@ public:
     const AiConfig& config() const { return cfg_; }
     // Pousse un événement directement (tests, missions) en plus de ceux du WorldView.
     void pushEvent(const GameEvent& e);
+    // Heure du jeu (pour les emplois du temps), à donner chaque image.
+    void setTimeOfDay(double hour, int day) { gameHour_ = hour; gameDay_ = day; }
+    double gameHour() const { return gameHour_; }
+    // Événements produits par l'IA pour le jeu (coups donnés, bousculades, cris...).
+    int drainOutgoing(GameEvent* out, int maxCount);
+    const std::vector<PoliceReport>& policeReports() const { return reports_; }
+    void clearPoliceReports() { reports_.clear(); }
+    // Pourquoi ce PNJ fait-il ça ? (texte, pour le menu de debug ; alloue)
+    std::string explainPed(int i) const;
+    void computeInputs(int i, float* in) const;
+    void forceAction(int i, Action a);
     // Groupe de feu des voitures qui arrivent au nœud par ce tronçon (0xff si pas de feu).
     int signalGroupFor(uint32_t node, uint32_t edge) const;
 
@@ -82,6 +104,7 @@ public:
     struct Stats {
         uint64_t pedArrivals = 0, carArrivals = 0, pathFailures = 0, crossings = 0, deadlocks = 0;
         uint64_t thinks = 0, rays = 0, eventsHeard = 0, eventsSeen = 0;
+        uint64_t decisions = 0, actionChanges = 0, policeCalls = 0, punchesThrown = 0;
     } stats;
 
     // Rayon autour des carrefours (m) : où les piétons se rangent et où les voitures s'arrêtent.
@@ -124,6 +147,18 @@ private:
     void updatePerception(float dt);
     void perceive(int i, float dt);
     void feelEvent(int i, const GameEvent& e); // événement qui touche directement ce piéton
+    // Décision
+    double gameHour_ = 12.0;
+    int gameDay_ = 0;
+    std::vector<GameEvent> outbox_;
+    std::vector<PoliceReport> reports_;
+    void decide(int i);
+    void enterAction(int i, Action a);
+    void runBehavior(int i, float dt);
+    void emit(const GameEvent& e);
+    bool pickFleeTarget(int i, Vec2 threat, Vec2& out);
+    void sayBark(PedAgent& p, Bark b, float cooldown);
+    void wander(int i);
     // Piétons
     void updatePeds(float dt);
     void pedRouteTarget(int i, float dt, Vec2& target, float& speed, bool& hold);

@@ -48,6 +48,10 @@ bool SimHarness::init(const std::string& root, Vec2 c, float r, uint64_t seed, i
     std::string err;
     Json pj = Json::loadFile(root + "/assets/ai/perception.json", &err);
     loadPerceptionSettings(pj, cfg.perception);
+    Json dj = Json::loadFile(root + "/assets/ai/decisions.json", &err);
+    std::string warn;
+    cfg.decisionsLoaded = loadDecisionSettings(dj, cfg.decisions, &warn);
+    if (!warn.empty()) std::printf("decisions.json : %s", warn.c_str());
     ai.init(graph, world, cfg);
     world->playerMut().position = lift(c);
     carEdges.clear();
@@ -106,12 +110,13 @@ void SimHarness::populate(int nPeds, int nCars) {
 
 void SimHarness::step(float dt, bool wander) {
     clock.advance(dt);
+    ai.setTimeOfDay(clock.hour(), clock.day());
     ai.update(dt);
     if (!wander) return;
     auto& peds = ai.pedsMut();
     for (int i = 0; i < int(peds.size()); ++i) {
         PedAgent& p = peds[size_t(i)];
-        if (!p.active || p.move != PedMove::Route) continue;
+        if (!p.active || p.move != PedMove::Route || p.action != Action::Routine) continue;
         if (p.route.arrived && !p.route.ticket) givePedDestination(i);
         // Piéton coincé longtemps : nouveau but.
         if (p.stuckTime > 12.f) { p.stuckTime = 0; givePedDestination(i); }

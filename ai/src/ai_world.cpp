@@ -32,6 +32,11 @@ bool AiWorld::init(const NavGraph* graph, WorldView* view, const AiConfig& cfg) 
     crossings_.reserve(size_t(cfg.maxPeds));
     events_.clear();
     events_.reserve(256);
+    outbox_.clear();
+    outbox_.reserve(256);
+    reports_.clear();
+    reports_.reserve(64);
+    if (!cfg_.decisionsLoaded) cfg_.decisions.setDefaults();
     nodeMaxWidth_.assign(graph->nodes.size(), 0);
     for (uint32_t n = 0; n < graph->nodes.size(); ++n) {
         const NavLink* l = graph->linksOf(n);
@@ -266,6 +271,9 @@ void AiWorld::update(float dt) {
     rebuildPedGrid();
     ingestEvents();
     updatePerception(dt);
+    // Comportements (ordres de déplacement, animations) avant le déplacement.
+    for (int i = 0; i < int(peds_.size()); ++i)
+        if (peds_[size_t(i)].active) runBehavior(i, dt);
     updateCars(dt);
     updatePeds(dt);
     prof_.addTime(AiSystem::Total, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());

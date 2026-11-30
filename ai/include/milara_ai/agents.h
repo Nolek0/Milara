@@ -1,6 +1,7 @@
 // Milara — état des PNJ (piétons et voitures) tel que l'IA le tient.
 // Le jeu lit ces structures pour placer les modèles et choisir les animations.
 #pragma once
+#include "decision.h"
 #include "math.h"
 #include "mind.h"
 #include "pathfinder.h"
@@ -17,6 +18,12 @@ enum class PedAnim : uint8_t {
     Hide, CallPhone, Aim, Shoot, Reload, TakeCover, Injured, Dead, Help, Cheer, Count
 };
 const char* pedAnimName(PedAnim a);
+
+// Ce que le PNJ dit (le jeu joue une réplique de voix correspondante).
+enum class Bark : uint8_t {
+    None, Scream, Insult, Threat, Help, CallPolice, Pain, Surprise, Apology, Plead, Complain, Cheer, Warn, Count
+};
+const char* barkName(Bark b);
 
 // Un point de passage piéton dans un carrefour.
 struct PedWaypoint {
@@ -72,6 +79,22 @@ struct PedAgent {
     bool detailed = true;       // simulé en détail (près de Luca)
     int16_t carSeat = -1;       // >= 0 : dans une voiture
     PedMind mind;               // perception, mémoire, émotions
+    // Décision et comportement.
+    Action action = Action::Routine;
+    double actionStart = 0;
+    double lastUsed[int(Action::Count)] = {};
+    float scores[int(Action::Count)] = {};  // dernières notes (pour l'explication)
+    EntityId focus = kNoEntity;  // de qui il s'occupe (agresseur, victime...)
+    Vec2 focusPos;               // où se passe ce qui l'occupe
+    uint8_t phase = 0;           // étape interne du comportement
+    float timer = 0;             // minuterie du comportement
+    float attackTimer = 0;
+    Bark bark = Bark::None;      // réplique à jouer cette image (remise à None ensuite par le jeu)
+    float barkCooldown = 0;
+    bool hasLookAt = false;
+    Vec3 lookAt;                 // où il regarde (tête)
+    bool thoughtThisFrame = false;
+    bool urgent = false;          // vient d'être touché : peut changer d'action tout de suite
 };
 
 // Style de conduite (étape 9 : prudent, pressé, taxi, police...).

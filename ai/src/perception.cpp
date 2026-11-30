@@ -24,7 +24,7 @@ float threatForEvent(EventType t) {
     switch (t) {
         case EventType::Gunshot: return 0.85f;
         case EventType::Explosion: return 0.95f;
-        case EventType::Shot: case EventType::Death: return 0.7f;
+        case EventType::Shot: case EventType::Death: return 0.3f; // la victime n'est pas un danger (le tireur l'est)
         case EventType::Punch: case EventType::VehicleJacked: return 0.35f;
         case EventType::Scream: return 0.3f;
         case EventType::VehicleHit: return 0.25f;
@@ -110,7 +110,7 @@ void AiWorld::feelEvent(int i, const GameEvent& e) {
             MemoryRecord& r = m.remember(who, e.source, from, time_, 1.f, MemSeen | MemAttackedMe, 0.5f);
             (void)r;
             m.emo.anger += 0.3f + 0.45f * pe.aggression;
-            m.emo.fear += 0.35f * (1.f - pe.bravery);
+            m.emo.fear += 0.7f * (1.f - pe.bravery) * (0.5f + 0.5f * pe.nervousness);
             m.health -= 0.08f * maxf(e.strength, 0.5f);
             break;
         }
@@ -123,7 +123,7 @@ void AiWorld::feelEvent(int i, const GameEvent& e) {
             m.remember(MemKind::Car, e.source, from, time_, 1.f, MemAttackedMe, 0.5f);
             m.emo.fear += 0.6f;
             m.emo.anger += 0.3f * pe.aggression;
-            m.health -= 0.5f * maxf(e.strength, 0.2f);
+            m.health -= 0.6f * maxf(e.strength, 0.2f);
             break;
         case EventType::WeaponAimed:
             m.remember(who, e.source, from, time_, 1.f, MemSeen | MemArmed | MemAimedAtMe, 0.9f);
@@ -141,6 +141,7 @@ void AiWorld::feelEvent(int i, const GameEvent& e) {
     m.emo.anger = saturate(m.emo.anger);
     m.health = clampf(m.health, 0.f, 1.f);
     m.thinkTimer = 0; // réagit tout de suite
+    p.urgent = true;
 }
 
 void AiWorld::perceive(int i, float /*dt*/) {
@@ -230,7 +231,7 @@ void AiWorld::perceive(int i, float /*dt*/) {
             uint16_t fl = seen ? MemSeen : MemHeard;
             if (e.type == EventType::Death) fl |= MemDead;
             if (e.type == EventType::Shot || e.type == EventType::VehicleHit) fl |= MemHurt;
-            m.remember(k, e.type == EventType::Shot || e.type == EventType::Death ? e.target : kNoEntity, est, time_,
+            m.remember(k, (e.type == EventType::Shot || e.type == EventType::Death || e.type == EventType::VehicleHit) ? e.target : kNoEntity, est, time_,
                        seen ? 1.f : 0.6f, fl, threat);
         }
         // Témoin d'un crime de Luca.
@@ -284,6 +285,7 @@ void AiWorld::updatePerception(float dt) {
         p.mind.thinkTimer -= dt;
         if (p.mind.thinkTimer > 0) continue;
         perceive(i, dt);
+        decide(i);
         const Emotions& e = p.mind.emo;
         float hz = (e.fear > 0.3f || e.anger > 0.3f) ? ps.thinkHzAlert : ps.thinkHzCalm;
         if (distSq(p.pos, playerPos) > 150.f * 150.f) hz = ps.thinkHzFar;

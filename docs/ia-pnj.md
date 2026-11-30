@@ -10,7 +10,7 @@ Branche `mac/ia-pnj`, faite sur le MacBook. Consigne : `docs/reprise-mac.md`.
 | 2. Graphe | fait |
 | 3. Déplacement | fait |
 | 4. Perception | fait |
-| 5. Décision | à faire |
+| 5. Décision | fait |
 | 6. Vie en ville | à faire |
 | 7. Réactions | à faire |
 | 8. Police et clans | à faire |
@@ -97,6 +97,20 @@ Chaque piéton a un **esprit** (`mind.h`) : personnalité (courage, agressivité
 - **Témoins** : un PNJ qui voit Luca commettre un crime retient sa tenue (`outfitId`), sa voiture (`vehicleLookId`), le crime, le lieu et l'heure ; avec une cagoule (`masked`), le signalement ne vaut presque rien.
 - Chaque PNJ réfléchit 4 fois par seconde au calme, 10 fois en alerte, 1 fois loin de Luca, à des moments décalés.
 
+## Décision (étape 5)
+
+IA **par utilité** (`decision.h`, réglée dans `assets/ai/decisions.json`). À chaque réflexion, le PNJ note 14 actions : vie normale, rester là, **fuir**, **se cacher** (porte la plus proche qui ne rapproche pas du danger), **se recroqueviller**, **lever les mains**, **appeler la police**, **filmer**, **aller voir**, **regarder**, **insulter**, **pousser**, **se battre**, **aider un blessé**.
+
+Chaque action a des « considérations » : une entrée (peur, colère, courage, agressivité, civisme, menace proche, menace armée, braqué, attaqué, bousculé, témoin, blessé proche, événement intéressant, nuit, panique de la foule...) passée dans une courbe. Note = poids × produit des courbes. Tout se règle dans le JSON sans recompiler.
+
+- **Pas d'hésitation** : l'action en cours a un bonus (inertie 0,15) et une durée minimale ; seule une action 1,6 fois meilleure l'interrompt, ou un coup reçu (réaction immédiate). Test : peur qui oscille autour du seuil pendant 20 s, au plus 4 changements.
+- **Panique contagieuse** : voir ses voisins fuir fait monter la peur (selon la nervosité).
+- **Le jeu reçoit** : l'animation (`PedAgent::anim`, 43 animations), où regarder (`lookAt`), une réplique à dire (`bark` : cri, insulte, menace, au secours, appel police, douleur, supplication...), et les coups que le PNJ donne (`drainOutgoing` : bousculades et coups de poing visant Luca ou un autre PNJ).
+- **Appels à la police** : `policeReports()` (témoin, lieu, signalement) pour l'étape 8.
+- **Explication** : `explainPed(i)` donne les émotions, le caractère, ce qu'il perçoit, ses souvenirs et les 5 meilleures notes (image `ai/images/etape-5-pourquoi.jpg`).
+
+Tests : coup de feu (presque tous fuient ou se cachent), braquage (le peureux lève les mains, le courageux fuit), bousculades répétées (insulte puis pousse ou se bat, et le jeu reçoit les coups), coup de poing (le costaud riposte, le timide fuit), témoin (appelle la police), accident (un passant civique vient aider), hésitation.
+
 ## Réglages
 
 Tout est dans `assets/ai/` :
@@ -104,6 +118,7 @@ Tout est dans `assets/ai/` :
 | Fichier | Ce qu'on y règle |
 | --- | --- |
 | `graphe_regles.json` | Zones, voies et vitesses par type de rue, feux, proportion de lieux par zone |
+| `decisions.json` | Les 14 actions des passants : poids, durée minimale, recharge, considérations |
 | `perception.json` | Portée et angles de vue, portée de chaque bruit, durée des souvenirs, fréquence de réflexion |
 
 ## Limites connues
