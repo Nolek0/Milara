@@ -511,6 +511,7 @@ if PERSO == "sofia":  # cheveux longs : trois chaines souples, gauche, droite et
             hair_bone(f"cheveux_{name_}_{k_ + 1}", EYE + (x_, 0.30 - 0.85 * k_, z_), EYE + (x_, -0.55 - 0.85 * k_, z_), "head" if k_ == 0 else f"cheveux_{name_}_{k_}")
 ALL = bones + list(HAIR_BONES)
 hv, hf, huv, hn, hw = [], [], [], [], []
+STRIPS = []  # (premier point, nombre de rangs, a garder toujours)
 
 
 def strand(root, n, length, width, style, lift, variant, steps=6, puff=0.0, guide=None, dry=False, phase=0.0, curl=0.0):
@@ -550,6 +551,7 @@ def strand(root, n, length, width, style, lift, variant, steps=6, puff=0.0, guid
         spine, normals = list(guide[0]), list(guide[1])
         steps = len(spine) - 1
     first = len(hv)
+    STRIPS.append((first, steps + 1, style.__name__ == "lock" or (style.__name__ == "moust" and PERSO == "don")))
     for k, (p, m) in enumerate(zip(spine, normals)):
         t = k / steps
         along_ = spine[min(k + 1, steps)] - spine[max(k - 1, 0)]
@@ -1605,6 +1607,9 @@ disc = [p + d * 0.075 + axis * 0.16 * np.cos(t) + side_ * 0.16 * np.sin(t) for t
 edge_ = [q - d * 0.07 for q in disc]
 extra("boitier", [[a_, b_, c_, e_] for a_, b_, c_, e_ in zip(edge_, edge_[1:] + edge_[:1], disc[1:] + disc[:1], disc)], "hand_l", gold)
 extra("cadran", [disc, disc[::-1]], "hand_l", dark_)
+if os.environ.get("LEGER"):
+    light_file = pathlib.Path(__file__).parent / "leger.py"
+    exec(compile(light_file.read_text(encoding="utf-8"), light_file.name, "exec"))
 bpy.context.view_layer.update()
 top = max((o.matrix_world @ v.co).z for o in objects for v in o.data.vertices)
 span = [f(v.co.x for o in objects for v in o.data.vertices) for f in (min, max)]
