@@ -7,12 +7,13 @@
 
 namespace milara {
 
+class CityCollisions;
 class PhysicsWorld;
 
 // Un decor lu dans assets/levels.
 class Level {
 public:
-    bool load(const std::string& path, PhysicsWorld& world);
+    bool load(const std::string& path, PhysicsWorld& world, CityCollisions* collisions = nullptr);
     void resetCrates(PhysicsWorld& world) const;
 
     glm::vec3 spawn() const { return spawn_; }
@@ -23,9 +24,13 @@ public:
         glm::vec3 position;
         float yaw;
         float range; // distance d'affichage, 0 = sans limite
+        std::string ground; // carte du sol, vide sinon
+        glm::vec3 low;   // limites du modele, nulles si inconnues
+        glm::vec3 high;
     };
     const std::vector<Prop>& props() const { return props_; } // modeles a dessiner
-    const std::string& ground() const { return ground_; } // carte du sol, vide sinon
+    const std::vector<std::string>& propModels() const { return propModels_; } // objets repetes
+    const std::string& propFile() const { return propFile_; }
     int boxCount() const { return boxCount_; }
     int crateCount() const { return static_cast<int>(crates_.size()); }
 
@@ -38,7 +43,8 @@ private:
 
     std::vector<Crate> crates_;
     std::vector<Prop> props_;
-    std::string ground_;
+    std::vector<std::string> propModels_;
+    std::string propFile_;
     std::vector<glm::vec3> path_;
     glm::vec3 spawn_{0.0f};
     float spawnYaw_ = 0.0f;

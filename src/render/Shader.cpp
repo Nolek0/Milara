@@ -12,7 +12,7 @@ namespace milara {
 
 namespace {
 
-GLuint compile(GLenum type, const std::string& file)
+GLuint compile(GLenum type, const std::string& file, const std::string& defines)
 {
     std::ifstream stream(paths::asset("shaders/" + file));
     if (!stream) {
@@ -20,7 +20,7 @@ GLuint compile(GLenum type, const std::string& file)
         return 0;
     }
     std::stringstream text;
-    text << "#version 430 core\n" << stream.rdbuf();
+    text << "#version 430 core\n" << defines << stream.rdbuf();
     const std::string source = text.str();
     const char* pointer = source.c_str();
 
@@ -41,10 +41,10 @@ GLuint compile(GLenum type, const std::string& file)
 
 }
 
-bool Shader::load(const std::string& vertexFile, const std::string& fragmentFile)
+bool Shader::load(const std::string& vertexFile, const std::string& fragmentFile, const std::string& defines)
 {
-    const GLuint vertex = compile(GL_VERTEX_SHADER, vertexFile);
-    const GLuint fragment = compile(GL_FRAGMENT_SHADER, fragmentFile);
+    const GLuint vertex = compile(GL_VERTEX_SHADER, vertexFile, defines);
+    const GLuint fragment = compile(GL_FRAGMENT_SHADER, fragmentFile, defines);
     GLint ok = 0;
     if (vertex && fragment) {
         program_ = glCreateProgram();

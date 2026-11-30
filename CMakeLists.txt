@@ -96,6 +96,7 @@ add_executable(milara
     src/core/OptionsMenu.cpp
     src/core/DebugMenu.cpp
     src/game/Calibration.cpp
+    src/game/CityCollisions.cpp
     src/game/FollowCamera.cpp
     src/game/Gameplay.cpp
     src/game/Level.cpp

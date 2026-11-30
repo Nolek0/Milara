@@ -3,6 +3,8 @@
 #include "core/Log.h"
 #include "platform/Paths.h"
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <SDL.h>
 
 #include <algorithm>
@@ -10,6 +12,7 @@
 #include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <map>
 
 namespace milara {
 
@@ -19,7 +22,8 @@ const glm::vec3 kSun = glm::normalize(glm::vec3(0.50f, 0.56f, 0.16f)); // fin d'
 
 bool SceneRenderer::init(float characterRadius, float characterHeight)
 {
-    ready_ = surface_.load("box.vert", "box.frag") && sky_.load("sky.vert", "sky.frag") && post_.init();
+    ready_ = surface_.load("box.vert", "box.frag")
+        && groundShader_.load("box.vert", "box.frag", "#define GROUND\n") && sky_.load("sky.vert", "sky.frag") && post_.init();
     if (!ready_)
         return false;
     shadowsReady_ = shadows_.init();
@@ -34,15 +38,18 @@ void SceneRenderer::shutdown()
 {
     streamer_.reset();
     surface_.destroy();
+    groundShader_.destroy();
     sky_.destroy();
     cube_.shutdown();
     capsule_.shutdown();
     for (Placed& placed : models_)
-        placed.model.shutdown();
+        unload(placed);
     models_.clear();
+    for (StaticModel& model : propModels_)
+        model.shutdown();
+    propModels_.clear();
+    propCells_.clear();
     materials_.shutdown();
-    glDeleteTextures(1, &ground_);
-    ground_ = 0;
     shadows_.shutdown();
     post_.shutdown();
     glDeleteVertexArrays(1, &emptyArray_);
@@ -101,6 +108,19 @@ void SceneRenderer::stream(const glm::vec3& position, bool wait)
             placed.broken = !result.data;
             if (result.data && !placed.model.loaded())
                 placed.model.init(*result.data);
+            if (result.data && result.ground && !placed.map) {
+                const GLsizei size = result.ground->size;
+                glGenTextures(1, &placed.map);
+                glBindTexture(GL_TEXTURE_2D, placed.map);
+                glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, result.ground->bytes.data());
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                glBindTexture(GL_TEXTURE_2D, 0);
+                placed.rect = {result.ground->x, result.ground->z, result.ground->span};
+            }
         }
         int waiting = 0;
         int missing = 0;
@@ -112,7 +132,7 @@ void SceneRenderer::stream(const glm::vec3& position, bool wait)
             if (placed.range > 0.0f) {
                 const float away = distance(placed);
                 if (placed.model.loaded() && away > placed.range + kKeep)
-                    placed.model.shutdown();
+                    unload(placed);
                 else if (!placed.model.loaded() && !placed.broken && away < placed.range + kAhead) {
                     ++missing;
                     if (!placed.asked)
@@ -127,7 +147,8 @@ void SceneRenderer::stream(const glm::vec3& position, bool wait)
             if (!wait && waiting >= kWaiting)
                 break;
             models_[item.second].asked = true;
-            streamer_->request(item.second, paths::asset("models/" + models_[item.second].file));
+            streamer_->request(item.second, paths::asset("models/" + models_[item.second].file),
+                models_[item.second].ground.empty() ? std::string() : paths::asset("models/" + models_[item.second].ground));
             ++waiting;
         }
         if (!wait || missing == 0 || SDL_GetTicks() - start > 20000)
@@ -136,33 +157,103 @@ void SceneRenderer::stream(const glm::vec3& position, bool wait)
     }
 }
 
-bool SceneRenderer::setGround(const std::string& path)
+bool SceneRenderer::addSector(
+    const std::string& file, float range, const std::string& ground, const glm::vec3& low, const glm::vec3& high)
 {
-    std::ifstream stream(path, std::ios::binary);
+    Placed placed;
+    placed.file = file;
+    placed.range = range;
+    placed.ground = ground;
+    placed.center = (low + high) * 0.5f;
+    placed.radius = glm::length(high - low) * 0.5f;
+    if (range <= 0.0f) {
+        ModelData data;
+        if (!data.load(paths::asset("models/" + file)))
+            return false;
+        placed.model.init(data);
+    }
+    placed.all.push_back({glm::mat4(1.0f), {1.0f, 1.0f, 1.0f, static_cast<float>(Material::Textured)}});
+    models_.push_back(std::move(placed));
+    return true;
+}
+
+void SceneRenderer::unload(Placed& placed)
+{
+    placed.model.shutdown();
+    glDeleteTextures(1, &placed.map);
+    placed.map = 0;
+}
+
+bool SceneRenderer::loadProps(const std::vector<std::string>& models, const std::string& file)
+{
+    constexpr float kCell = 64.0f;
+    for (const std::string& name : models) {
+        ModelData data;
+        if (!data.load(paths::asset("models/" + name)))
+            return false;
+        StaticModel model;
+        model.init(data);
+        propModels_.push_back(model);
+    }
+    propVisible_.resize(propModels_.size());
+    propCasters_.resize(propModels_.size());
+    std::ifstream stream(paths::asset("models/" + file), std::ios::binary);
     char magic[4] = {};
-    std::uint32_t head[2] = {}; // version, taille
-    float half = 0.0f;
+    std::uint32_t head[2] = {}; // version, nombre de modeles
     if (!stream.read(magic, 4) || !stream.read(reinterpret_cast<char*>(head), sizeof(head))
-        || !stream.read(reinterpret_cast<char*>(&half), sizeof(half)) || std::memcmp(magic, "MILG", 4) != 0
-        || head[0] != 1 || head[1] == 0 || head[1] > 4096u) {
-        log::error("Carte du sol illisible : %s", path.c_str());
+        || std::memcmp(magic, "MILP", 4) != 0 || head[0] != 1 || head[1] != propModels_.size()) {
+        log::error("Objets illisibles : %s", file.c_str());
         return false;
     }
-    std::vector<char> bytes(static_cast<std::size_t>(head[1]) * head[1] * 4);
-    if (!stream.read(bytes.data(), static_cast<std::streamsize>(bytes.size())))
-        return false;
-    const GLsizei size = static_cast<GLsizei>(head[1]);
-    glGenTextures(1, &ground_);
-    glBindTexture(GL_TEXTURE_2D, ground_);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, bytes.data());
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    groundHalf_ = half;
+    std::map<std::pair<int, int>, std::size_t> cells;
+    for (std::uint32_t m = 0; m < head[1]; ++m) {
+        std::uint32_t count = 0;
+        if (!stream.read(reinterpret_cast<char*>(&count), sizeof(count)) || count > 1000000u)
+            return false;
+        for (std::uint32_t i = 0; i < count; ++i) {
+            float v[5] = {}; // x, y, z, angle, taille
+            if (!stream.read(reinterpret_cast<char*>(v), sizeof(v)))
+                return false;
+            const std::pair<int, int> key(static_cast<int>(std::floor(v[0] / kCell)), static_cast<int>(std::floor(v[2] / kCell)));
+            const auto found = cells.emplace(key, propCells_.size());
+            if (found.second) {
+                propCells_.emplace_back();
+                propCells_.back().center = {(static_cast<float>(key.first) + 0.5f) * kCell, (static_cast<float>(key.second) + 0.5f) * kCell};
+            }
+            glm::mat4 place = glm::rotate(glm::translate(glm::mat4(1.0f), {v[0], v[1], v[2]}), v[3], glm::vec3(0, 1, 0));
+            place = glm::scale(place, glm::vec3(v[4]));
+            propCells_[found.first->second].items.push_back({static_cast<int>(m), {place, {1.0f, 1.0f, 1.0f, static_cast<float>(Material::Textured)}}});
+        }
+    }
     return true;
+}
+
+// Les objets proches et devant la camera, et ceux qui font de l'ombre autour.
+void SceneRenderer::gatherProps(const View& view)
+{
+    constexpr float kSee = 150.0f;
+    constexpr float kShade = 48.0f;
+    for (std::vector<BoxInstance>& list : propVisible_)
+        list.clear();
+    for (std::vector<BoxInstance>& list : propCasters_)
+        list.clear();
+    const glm::vec2 eye(view.position.x, view.position.z);
+    const glm::vec2 forward = glm::normalize(glm::vec2(view.forward.x, view.forward.z) + glm::vec2(1e-5f));
+    for (const PropCell& propCell : propCells_) {
+        const glm::vec2 to = propCell.center - eye;
+        const float away = glm::length(to) - 46.0f;
+        if (away > kSee)
+            continue;
+        const bool ahead = glm::dot(to, forward) > -55.0f;
+        for (const auto& item : propCell.items) {
+            const glm::vec3 p(item.second.transform[3]);
+            const float d = glm::length(glm::vec2(p.x, p.z) - eye);
+            if (ahead && d < kSee && glm::dot(glm::vec2(p.x, p.z) - eye, forward) > -6.0f)
+                propVisible_[static_cast<std::size_t>(item.first)].push_back(item.second);
+            if (d < kShade)
+                propCasters_[static_cast<std::size_t>(item.first)].push_back(item.second);
+        }
+    }
 }
 
 void SceneRenderer::cull(const View& view, const std::vector<BoxInstance>& boxes)
@@ -230,15 +321,19 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     if (!ready_)
         return;
     const bool shadows = graphics.shadows && shadowsReady_;
+    gatherProps(view);
+    time_ = static_cast<float>(SDL_GetTicks() % 600000u) / 1000.0f;
     if (shadows)
         shadows_.render(view.position, view.forward, kSun, boxes, characters, cube_, capsule_, [this](const glm::vec3& center, float radius) {
             for (const Placed& placed : models_) {
-                if (placed.all.empty() || !placed.model.loaded())
+                if (placed.all.empty() || !placed.model.loaded() || placed.map || placed.radius > 2500.0f)
                     continue;
                 const glm::vec3 c(placed.all.front().transform * glm::vec4(placed.center, 1.0f));
                 if (placed.all.size() > 1 || glm::length(c - center) < placed.radius + radius)
                     placed.model.draw(placed.all);
             }
+            for (std::size_t i = 0; i < propModels_.size(); ++i)
+                propModels_[i].draw(propCasters_[i]);
         });
     cull(view, boxes);
 
@@ -252,21 +347,39 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     glDisable(GL_SCISSOR_TEST);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    surface_.use();
-    surface_.set("uViewProjection", view.projection * view.view);
-    surface_.set("uSunDirection", kSun);
-    surface_.set("uCamera", view.position);
-    surface_.set("uEffects", glm::vec3(shadows ? 1.0f : 0.0f, graphics.fog ? 1.0f : 0.0f,
-        graphics.reflections ? 1.0f : 0.0f));
-    shadows_.bind(surface_);
-    materials_.bind(surface_);
-    glActiveTexture(GL_TEXTURE3);
-    glBindTexture(GL_TEXTURE_2D, ground_);
-    glActiveTexture(GL_TEXTURE0);
-    surface_.set("uGround", 3);
-    surface_.set("uGroundHalf", groundHalf_);
-    for (const Placed* placed : ordered_)
+    const auto prepare = [&](Shader& shader) {
+        shader.use();
+        shader.set("uViewProjection", view.projection * view.view);
+        shader.set("uSunDirection", kSun);
+        shader.set("uCamera", view.position);
+        shader.set("uTime", time_);
+        shader.set("uEffects", glm::vec3(shadows ? 1.0f : 0.0f, graphics.fog ? 1.0f : 0.0f,
+            graphics.reflections ? 1.0f : 0.0f));
+        shadows_.bind(shader);
+        materials_.bind(shader);
+    };
+    prepare(surface_);
+    for (const Placed* placed : ordered_) {
+        if (!placed->map)
+            placed->model.draw(placed->visible);
+    }
+    for (std::size_t i = 0; i < propModels_.size(); ++i) {
+        propModels_[i].draw(propVisible_[i]);
+        triangles_ += propModels_[i].triangles() * static_cast<int>(propVisible_[i].size());
+    }
+    // Le sol a part : lui seul se perce au-dessus de l'eau.
+    prepare(groundShader_);
+    groundShader_.set("uGround", 3);
+    for (const Placed* placed : ordered_) {
+        if (!placed->map)
+            continue;
+        glActiveTexture(GL_TEXTURE3);
+        glBindTexture(GL_TEXTURE_2D, placed->map);
+        glActiveTexture(GL_TEXTURE0);
+        groundShader_.set("uGroundRect", placed->rect);
         placed->model.draw(placed->visible);
+    }
+    surface_.use();
     cube_.draw(visible_);
     capsule_.draw(characters);
 

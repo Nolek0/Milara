@@ -3,3 +3,5 @@ build/
 *.nsp
 *.log
 __pycache__/
+assets/models/ville/
+assets/levels/ville.json

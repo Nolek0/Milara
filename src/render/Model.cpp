@@ -69,6 +69,25 @@ bool ModelData::load(const std::string& path)
     return ok;
 }
 
+bool GroundData::load(const std::string& path)
+{
+    std::ifstream stream(path, std::ios::binary);
+    char magic[4] = {};
+    std::uint32_t head[2] = {}; // version, taille
+    float place[4] = {};
+    if (!stream.read(magic, 4) || !stream.read(reinterpret_cast<char*>(head), sizeof(head))
+        || !stream.read(reinterpret_cast<char*>(place), sizeof(place)) || std::memcmp(magic, "MILG", 4) != 0
+        || head[0] != 2 || head[1] == 0 || head[1] > 2048u) {
+        log::error("Carte du sol illisible : %s", path.c_str());
+        return false;
+    }
+    size = static_cast<int>(head[1]);
+    x = place[0];
+    z = place[1];
+    span = place[2];
+    return readAll(stream, bytes, static_cast<std::size_t>(size) * static_cast<std::size_t>(size) * 4);
+}
+
 void StaticModel::init(const ModelData& data)
 {
     count_ = static_cast<GLsizei>(data.indices.size());

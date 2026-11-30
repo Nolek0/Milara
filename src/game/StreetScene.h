@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/CityCollisions.h"
 #include "game/FollowCamera.h"
 #include "game/Gameplay.h"
 #include "game/Level.h"
@@ -42,6 +43,7 @@ private:
 
     Gameplay gameplay_;
     PhysicsWorld world_;
+    CityCollisions collisions_; // apres world_ : son fil s'arrete avant
     Level level_;
     Player player_;
     FollowCamera camera_;

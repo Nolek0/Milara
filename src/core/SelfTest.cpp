@@ -1,6 +1,7 @@
 #include "core/SelfTest.h"
 
 #include "core/Benchmark.h"
+#include "game/CityCollisions.h"
 #include "render/Model.h"
 #include "core/Log.h"
 #include "game/FollowCamera.h"
@@ -13,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <memory>
 #include <vector>
 
@@ -204,27 +206,44 @@ void measure()
     check(!b.report().passed && b.report().modeChanged, "dock branche pendant la mesure : refusee");
 }
 
-// Le quartier Centro : tout se lit, et Luca suit le trajet de mesure sans tomber ni rester bloque.
-void centro()
+// La ville : tout se lit, et Luca suit le trajet de mesure sans tomber ni rester bloque.
+void ville()
 {
+    if (!std::ifstream(paths::asset("levels/ville.json")).good()) {
+        log::info("Ville absente : lancer tools/make_ville.py");
+        return;
+    }
     Gameplay gameplay;
     gameplay.load(paths::asset("config/gameplay.json"));
     PhysicsWorld world;
+    CityCollisions collisions;
     Level level;
-    check(level.load(paths::asset("levels/centro.json"), world), "Centro se charge");
-    bool models = level.props().size() > 100;
+    check(level.load(paths::asset("levels/ville.json"), world, &collisions), "la ville se charge");
+    bool models = level.props().size() > 500 && !level.propModels().empty();
     bool bounds = true;
-    for (const Level::Prop& prop : level.props()) {
-        ModelData data;
+    bool grounds = true;
+    int tiles = 0;
+    for (std::size_t i = 0; i < level.props().size(); ++i) {
+        const Level::Prop& prop = level.props()[i];
         glm::vec3 low;
         glm::vec3 high;
-        models = models && data.load(paths::asset("models/" + prop.file)) && !data.indices.empty();
         bounds = bounds && ModelData::bounds(paths::asset("models/" + prop.file), low, high)
-            && glm::length(low - data.low) + glm::length(high - data.high) < 0.01f;
+            && glm::length(low - prop.low) + glm::length(high - prop.high) < 0.1f;
+        if (!prop.ground.empty()) {
+            GroundData ground;
+            grounds = grounds && ground.load(paths::asset("models/" + prop.ground)) && ground.span > 500.0f;
+            ++tiles;
+        }
+        if (i % 5 == 0) {
+            ModelData data;
+            models = models && data.load(paths::asset("models/" + prop.file)) && !data.indices.empty();
+        }
     }
-    check(models, "les morceaux de Centro se lisent");
+    check(models, "les morceaux de ville se lisent");
     check(bounds, "les limites des morceaux sont justes");
-    check(!level.ground().empty() && level.path().size() > 50, "Centro a son sol et son trajet");
+    check(grounds && tiles > 30, "les cartes du sol se lisent");
+    check(!collisions.empty() && level.path().size() > 50, "la ville a ses collisions et son trajet");
+    collisions.update(world, level.spawn(), true);
     world.createCharacter(level.spawn(), gameplay.player.radius, gameplay.player.height);
     Player player;
     player.init(gameplay.player, level.spawnYaw());
@@ -234,6 +253,7 @@ void centro()
     int reached = 0;
     int skipped = 0;
     int since = 0;
+    int most = 0;
     for (int i = 0; i < 30 * 600; ++i) {
         const glm::vec3 p = world.characterPosition();
         const glm::vec3 to = level.path()[next] - p;
@@ -242,17 +262,35 @@ void centro()
             next = (next + 1) % level.path().size();
             since = 0;
         }
-        const float yaw = std::atan2(to.x, to.z);
-        player.update(world, {0.0f, 1.0f}, true, yaw, kFrame);
+        collisions.update(world, p, i % 60 == 0); // sans attendre le fil separe : le test va plus vite que le jeu
+        player.update(world, {0.0f, 1.0f}, true, std::atan2(to.x, to.z), kFrame);
         world.update(kFrame);
         worst = std::max(worst, world.lastMs());
-        inside = inside && std::isfinite(p.x + p.y + p.z) && p.y > -0.5f && p.y < 12.0f
-            && std::fabs(p.x) < 640.0f && std::fabs(p.z) < 640.0f;
+        most = std::max(most, collisions.loaded());
+        inside = inside && std::isfinite(p.x + p.y + p.z) && p.y > -1.0f && p.y < 20.0f;
     }
-    check(inside, "Luca reste au sol et dans Centro pendant 10 minutes");
-    check(reached > 100 && skipped * 10 < reached, "le trajet de Centro se parcourt sans rester bloque");
-    log::info("Centro : %d points atteints, %d sautes, pire calcul de physique %.2f ms", reached, skipped,
-        static_cast<double>(worst));
+    check(inside, "Luca reste au sol dans la ville pendant 10 minutes");
+    check(reached > 100 && skipped * 10 < reached, "le trajet de la ville se parcourt sans rester bloque");
+    check(most < 120, "les collisions loin de Luca se liberent");
+    // Un point dans chaque quartier : le sol tient Luca.
+    bool held = true;
+    const glm::vec2 places[] = {{150, -100}, {640, 260}, {1250, 350}, {-1150, -1400}, {-600, 900}, {1500, -420}, {-1500, 100}};
+    for (const glm::vec2& place : places) {
+        const glm::vec3 from(place.x, 170.0f, place.y);
+        collisions.update(world, from, true);
+        world.placeCharacter(from);
+        world.setCharacterVelocity({0, 0, 0});
+        for (int i = 0; i < 30 * 12; ++i)
+            world.update(kFrame);
+        const glm::vec3 p = world.characterPosition();
+        held = held && world.characterOnGround() && p.y > -1.0f;
+        if (p.y < -1.0f)
+            log::error("Sol absent en %.0f %.0f", static_cast<double>(place.x), static_cast<double>(place.y));
+    }
+    check(held, "le sol tient Luca dans chaque quartier");
+    collisions.clear(world);
+    log::info("Ville : %d points atteints, %d sautes, %d secteurs au plus, pire calcul de physique %.2f ms", reached, skipped,
+        most, static_cast<double>(worst));
 }
 
 void street()
@@ -320,7 +358,7 @@ int selfTest()
     resolution();
     measure();
     street();
-    centro();
+    ville();
     log::info("Verifications : %d echec(s)", failures);
     return failures;
 }

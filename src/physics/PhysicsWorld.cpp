@@ -207,11 +207,15 @@ void PhysicsWorld::addStatic(
     impl_->add(center, halfSize, glm::vec4(color, static_cast<float>(material)), false, solidity);
 }
 
-bool PhysicsWorld::addMesh(
-    const std::vector<glm::vec3>& points, const std::vector<std::uint32_t>& indices, Solidity solidity)
+struct PreparedMesh {
+    JPH::ShapeRefC shape;
+};
+
+std::shared_ptr<PreparedMesh> PhysicsWorld::prepareMesh(
+    const std::vector<glm::vec3>& points, const std::vector<std::uint32_t>& indices)
 {
-    if (indices.empty())
-        return true;
+    if (indices.size() < 3)
+        return nullptr;
     JPH::VertexList vertices;
     vertices.reserve(points.size());
     for (const glm::vec3& p : points)
@@ -222,18 +226,33 @@ bool PhysicsWorld::addMesh(
         triangles.push_back(JPH::IndexedTriangle(indices[i], indices[i + 1], indices[i + 2], 0));
     JPH::MeshShapeSettings mesh(std::move(vertices), std::move(triangles));
     mesh.Sanitize();
+    if (mesh.mIndexedTriangles.empty())
+        return nullptr;
     const JPH::ShapeSettings::ShapeResult shape = mesh.Create();
     if (shape.HasError()) {
         log::error("Collision refusee : %s", shape.GetError().c_str());
-        return false;
+        return nullptr;
     }
-    const JPH::BodyCreationSettings settings(shape.Get(), JPH::RVec3::sZero(), JPH::Quat::sIdentity(),
+    auto out = std::make_shared<PreparedMesh>();
+    out->shape = shape.Get();
+    return out;
+}
+
+bool PhysicsWorld::addPrepared(const PreparedMesh& mesh, Solidity solidity, std::uint32_t& body)
+{
+    const JPH::BodyCreationSettings settings(mesh.shape, JPH::RVec3::sZero(), JPH::Quat::sIdentity(),
         JPH::EMotionType::Static, solidity == Solidity::Thin ? layer::thin : layer::fixed);
-    const JPH::BodyID body = impl_->system.GetBodyInterface().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
-    if (body.IsInvalid())
-        return false;
-    impl_->items.push_back({body, glm::vec3(0.0f), glm::vec4(0, 0, 0, static_cast<float>(Material::Hidden)), false, glm::mat4(1.0f)});
-    return true;
+    const JPH::BodyID id = impl_->system.GetBodyInterface().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
+    body = id.GetIndexAndSequenceNumber();
+    return !id.IsInvalid();
+}
+
+void PhysicsWorld::removePrepared(std::uint32_t body)
+{
+    JPH::BodyInterface& bodies = impl_->system.GetBodyInterface();
+    const JPH::BodyID id(body);
+    bodies.RemoveBody(id);
+    bodies.DestroyBody(id);
 }
 
 bool PhysicsWorld::addBox(glm::vec3 center, glm::vec3 halfSize, glm::vec3 color)

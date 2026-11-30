@@ -10,7 +10,7 @@ namespace milara {
 // Shaders communs au PC et a la Switch, lus dans assets/shaders.
 class Shader {
 public:
-    bool load(const std::string& vertexFile, const std::string& fragmentFile);
+    bool load(const std::string& vertexFile, const std::string& fragmentFile, const std::string& defines = std::string());
     void destroy();
     void use() const { glUseProgram(program_); }
     void set(const char* name, const glm::mat4& value) const;

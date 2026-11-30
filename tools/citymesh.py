@@ -14,7 +14,7 @@ from materials import LAYERS  # noqa: E402
 
 LAYER = {name: i for i, name in enumerate(LAYERS)}
 # Matieres dessinees par assets/shaders/box.frag, sans photo.
-LAYER.update(shop=64, facade=65, curtain=66, ground=67, glow=68, leaves=69)
+LAYER.update(shop=64, facade=65, curtain=66, ground=67, glow=68, leaves=69, water=70, earth=71)
 SCALE = {name: spec["scale"] for name, spec in LAYERS.items()}
 VERTEX = np.dtype([("p", "<f4", 3), ("n", "i1", 4), ("uv", "<f4", 2), ("c", "u1", 4)])
 

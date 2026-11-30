@@ -17,7 +17,8 @@ uniform sampler2DArrayShadow uShadow;
 uniform sampler2DArray uAlbedo; // rvb : couleur, a : poli
 uniform sampler2DArray uRelief;
 uniform sampler2D uGround; // r : bord de rue, g : axe, b : pointilles, a : herbe
-uniform float uGroundHalf;
+uniform vec3 uGroundRect; // coin x, coin z, taille
+uniform float uTime;
 uniform float uPhotos; // 1 si les matieres sont chargees
 uniform mat4 uShadowMatrix[2];
 
@@ -153,9 +154,12 @@ void asphalt(inout vec3 albedo, inout vec3 n, inout float polish)
 // Sol de la ville : chaussee, bordure, trottoir, marquages et herbe, d'apres la carte des distances.
 void cityGround(inout vec3 albedo, inout vec3 n, inout float polish)
 {
-    vec4 map = texture(uGround, vWorld.xz / (2.0 * uGroundHalf) + 0.5);
-    if (max(abs(vWorld.x), abs(vWorld.z)) > uGroundHalf - 1.0)
-        map = vec4(1.0, 1.0, 0.0, 1.0); // hors du quartier : de l'herbe
+    vec4 map = texture(uGround, (vWorld.xz - uGroundRect.xy) / uGroundRect.z);
+#ifdef GROUND
+    if (map.a < 0.25)
+        discard; // au-dessus de l'eau
+#endif
+    map.a = max(map.a * 2.0 - 1.0, 0.0);
     float side = map.r * 16.0 - 8.0; // metres, negatif sur la chaussee
     float w = max(fwidth(side), 0.01);
     float w2 = min(w, 1.0);
@@ -308,8 +312,22 @@ void main()
                 facade(vUv, vShade, albedo, gloss, shop);
             else if (vLayer < 66.5)
                 curtain(vUv, vShade, albedo, gloss, polish);
+#ifdef GROUND
             else if (vLayer < 67.5)
                 cityGround(albedo, n, polish);
+#endif
+            else if (vLayer > 70.5) { // terre au loin
+                albedo = vShade * (0.8 + 0.4 * patches(vWorld.xz * 0.02));
+            } else if (vLayer > 69.5) { // eau
+                vec2 w = vWorld.xz;
+                float a = patches(w * 0.35 + uTime * vec2(0.35, 0.2)) + 0.5 * patches(w * 1.1 - uTime * vec2(0.5, 0.35));
+                float b = patches(w * 0.35 + 31.0 - uTime * vec2(0.25, 0.3)) + 0.5 * patches(w * 1.1 + 9.0 + uTime * vec2(0.3, 0.5));
+                float calm = clamp(1.0 - length(vWorld - uCamera) / 400.0, 0.12, 1.0);
+                n = normalize(vec3((a - 0.75) * 0.14 * calm, 1.0, (b - 0.75) * 0.14 * calm));
+                albedo = vec3(0.012, 0.045, 0.055);
+                gloss = 1.0;
+                polish = 0.85;
+            }
             else { // feuillage
                 float leafy = patches(vWorld.xz * 5.0 + vWorld.y * 4.0) * 0.6 + patches(vWorld.xy * 11.0 + vWorld.z * 7.0) * 0.4;
                 albedo = vShade * (0.35 + 1.1 * leafy);
@@ -337,7 +355,7 @@ void main()
             vec3 result = uEffects.z > 0.5 ? mix(seen, mirrored(reflect(look, n)), clamp(fresnel + 0.10, 0.0, 1.0)) : seen;
             float lit = max(dot(n, uSunDirection), 0.0) * (uEffects.x > 0.5 ? sunlight(n) : 1.0);
             result += vec3(0.020, 0.017, 0.013) * lit; // voile de soleil sur le verre
-            float haze = uEffects.y > 0.5 ? 1.0 - exp(-dot(vWorld - uCamera, vWorld - uCamera) * 0.0000022) : 0.0;
+            float haze = uEffects.y > 0.5 ? 1.0 - exp(-dot(vWorld - uCamera, vWorld - uCamera) * 0.0000035) : 0.0;
             oColor = vec4(mix(result, vec3(0.72, 0.55, 0.40), clamp(haze, 0.0, 1.0)), 1.0);
             return;
         }
@@ -422,11 +440,14 @@ void main()
         vec3 toCamera = normalize(uCamera - vWorld);
         vec3 reflected = reflect(-toCamera, n);
         float fresnel = 0.08 + 0.62 * pow(1.0 - max(dot(n, toCamera), 0.0), 4.0);
-        color = mix(color, mirrored(reflected), gloss * fresnel);
+        vec3 seen = mirrored(reflected);
+        if (material == 5 && vLayer > 69.5 && vLayer < 70.5) // l'eau reflete le ciel
+            seen = mix(vec3(0.85, 0.62, 0.42), vec3(0.10, 0.24, 0.55), pow(max(reflected.y, 0.02), 0.42));
+        color = mix(color, seen, gloss * fresnel);
     }
     if (uEffects.y > 0.5) {
         float distance = length(vWorld - uCamera);
-        float fog = 1.0 - exp(-distance * distance * 0.0000022);
+        float fog = 1.0 - exp(-distance * distance * 0.0000035);
         color = mix(color, vec3(0.72, 0.55, 0.40), clamp(fog, 0.0, 1.0));
     }
     oColor = vec4(color, 1.0);

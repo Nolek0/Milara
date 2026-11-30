@@ -28,12 +28,24 @@ struct ModelData {
     bool load(const std::string& path); // faux si le fichier est absent ou abime
 };
 
+// Carte du sol d'un carre de ville : rues, marquages, herbe et eau.
+struct GroundData {
+    int size = 0;
+    float x = 0.0f; // coin, en metres
+    float z = 0.0f;
+    float span = 0.0f;
+    std::vector<unsigned char> bytes; // rvba
+
+    bool load(const std::string& path);
+};
+
 // Un modele sur la carte graphique, dessine une ou plusieurs fois.
 class StaticModel {
 public:
     void init(const ModelData& data);
     void shutdown();
     void draw(const std::vector<BoxInstance>& instances) const;
+    float height() const { return center_.y; }
 
     glm::vec3 center() const { return center_; }
     float radius() const { return radius_; }

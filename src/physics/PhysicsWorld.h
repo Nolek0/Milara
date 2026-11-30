@@ -24,6 +24,8 @@ struct BoxInstance {
 };
 
 // Le monde physique. Rien de Jolt ne sort de PhysicsWorld.cpp.
+struct PreparedMesh; // triangles de collision prets a poser
+
 class PhysicsWorld {
 public:
     PhysicsWorld();
@@ -32,7 +34,11 @@ public:
     void addStatic(glm::vec3 center, glm::vec3 halfSize, glm::vec3 color,
         Material material = Material::Plain, Solidity solidity = Solidity::Solid);
     // Decor fixe en triangles, sans dessin.
-    bool addMesh(const std::vector<glm::vec3>& points, const std::vector<std::uint32_t>& indices, Solidity solidity);
+    // La preparation est lourde et peut se faire dans un autre fil.
+    static std::shared_ptr<PreparedMesh> prepareMesh(
+        const std::vector<glm::vec3>& points, const std::vector<std::uint32_t>& indices); // vide si rien
+    bool addPrepared(const PreparedMesh& mesh, Solidity solidity, std::uint32_t& body);
+    void removePrepared(std::uint32_t body);
     bool addBox(glm::vec3 center, glm::vec3 halfSize, glm::vec3 color); // false si le monde est plein
     void removeBoxes();
     void explode(glm::vec3 center, float radius, float speed);

@@ -12,28 +12,38 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 
 namespace milara {
 
 bool StreetScene::init(const Gameplay& gameplay)
 {
     gameplay_ = gameplay;
-    if (!level_.load(paths::asset("levels/centro.json"), world_))
+    // La ville se refabrique avec tools/make_ville.py ; sans elle, la rue de test.
+    const std::string city = paths::asset("levels/ville.json");
+    const bool hasCity = std::ifstream(city).good();
+    if (!level_.load(hasCity ? city : paths::asset("levels/street.json"), world_, &collisions_))
         return false;
+    collisions_.update(world_, level_.spawn(), true);
     world_.createCharacter(level_.spawn(), gameplay.player.radius, gameplay.player.height);
     player_.init(gameplay.player, level_.spawnYaw());
     camera_.init(gameplay.camera, level_.spawnYaw());
     if (!renderer_.init(gameplay.player.radius, gameplay.player.height))
         return false;
     for (const Level::Prop& prop : level_.props()) {
+        if (prop.high != prop.low) {
+            if (!renderer_.addSector(prop.file, prop.range, prop.ground, prop.low, prop.high))
+                log::error("Morceau absent : %s", prop.file.c_str());
+            continue;
+        }
         const glm::mat4 place = glm::rotate(
             glm::translate(glm::mat4(1.0f), prop.position), prop.yaw, glm::vec3(0, 1, 0));
         if (!renderer_.addModel(prop.file, place, prop.range))
             log::error("Modele absent : %s", prop.file.c_str());
     }
+    if (!level_.propFile().empty() && !renderer_.loadProps(level_.propModels(), level_.propFile()))
+        log::error("Objets de la ville absents");
     renderer_.stream(level_.spawn(), true);
-    if (!level_.ground().empty())
-        renderer_.setGround(paths::asset(level_.ground()));
     return true;
 }
 
@@ -45,6 +55,7 @@ void StreetScene::shutdown()
 void StreetScene::restart()
 {
     level_.resetCrates(world_);
+    collisions_.update(world_, level_.spawn(), true);
     world_.placeCharacter(level_.spawn());
     player_.init(gameplay_.player, level_.spawnYaw());
     camera_.init(gameplay_.camera, level_.spawnYaw());
@@ -96,12 +107,14 @@ void StreetScene::update(const Input& input, float seconds, Control control)
         sprint = input.held(Button::B);
     }
 
+    collisions_.update(world_, world_.characterPosition(), false);
     player_.update(world_, stick, sprint, camera_.yaw(), seconds);
     world_.update(seconds);
     physicsMs_ += (world_.lastMs() - physicsMs_) * 0.05f;
 
     if (world_.characterPosition().y < -10.0f) {
         log::error("Luca est tombe hors du decor : retour au depart");
+        collisions_.update(world_, level_.spawn(), true);
         world_.placeCharacter(level_.spawn());
     }
     camera_.update(world_, world_.characterPosition(), seconds);

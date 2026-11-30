@@ -31,20 +31,30 @@ int ModelStreamer::entry(void* self)
     return 0;
 }
 
-void ModelStreamer::request(std::size_t index, const std::string& path)
+ModelStreamer::Result ModelStreamer::read(const Job& job)
+{
+    Result result;
+    result.index = job.index;
+    result.data = std::make_unique<ModelData>();
+    if (!result.data->load(job.path))
+        result.data.reset();
+    if (result.data && !job.ground.empty()) {
+        result.ground = std::make_unique<GroundData>();
+        if (!result.ground->load(job.ground))
+            result.ground.reset();
+    }
+    return result;
+}
+
+void ModelStreamer::request(std::size_t index, const std::string& path, const std::string& ground)
 {
     if (!thread_) { // sans fil separe : tout de suite
-        Result result;
-        result.index = index;
-        result.data = std::make_unique<ModelData>();
-        if (!result.data->load(path))
-            result.data.reset();
-        done_.push_back(std::move(result));
+        done_.push_back(read({index, path, ground}));
         return;
     }
     {
         const std::lock_guard<std::mutex> lock(mutex_);
-        jobs_.push_back({index, path});
+        jobs_.push_back({index, path, ground});
     }
     wake_.notify_one();
 }
@@ -76,11 +86,7 @@ void ModelStreamer::run()
             job = std::move(jobs_.front());
             jobs_.pop_front();
         }
-        Result result;
-        result.index = job.index;
-        result.data = std::make_unique<ModelData>();
-        if (!result.data->load(job.path))
-            result.data.reset();
+        Result result = read(job);
         const std::lock_guard<std::mutex> lock(mutex_);
         done_.push_back(std::move(result));
     }

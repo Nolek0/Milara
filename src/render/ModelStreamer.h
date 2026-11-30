@@ -18,6 +18,7 @@ public:
     struct Result {
         std::size_t index = 0;
         std::unique_ptr<ModelData> data; // vide si le fichier est illisible
+        std::unique_ptr<GroundData> ground;
     };
 
     ModelStreamer();
@@ -25,15 +26,17 @@ public:
     ModelStreamer(const ModelStreamer&) = delete;
     ModelStreamer& operator=(const ModelStreamer&) = delete;
 
-    void request(std::size_t index, const std::string& path);
+    void request(std::size_t index, const std::string& path, const std::string& ground);
     bool take(Result& out); // faux s'il n'y a rien de pret
 
 private:
     struct Job {
         std::size_t index;
         std::string path;
+        std::string ground;
     };
 
+    static Result read(const Job& job);
     static int entry(void* self);
     void run();
 

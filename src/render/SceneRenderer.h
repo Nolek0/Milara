@@ -31,9 +31,12 @@ public:
     // Pose un modele de assets/models. Chaque fichier n'est charge qu'une fois.
     // range : distance d'affichage en metres, 0 = sans limite.
     bool addModel(const std::string& file, const glm::mat4& transform, float range = 0.0f);
+    // Morceau de ville, limites connues d'avance. ground : carte du sol, vide sinon.
+    bool addSector(const std::string& file, float range, const std::string& ground, const glm::vec3& low, const glm::vec3& high);
+    // Objets repetes (arbres, lampadaires), tous en memoire, dessines pres de la camera.
+    bool loadProps(const std::vector<std::string>& models, const std::string& file);
     // Charge et libere les morceaux autour de ce point. wait : attend que tout soit la.
     void stream(const glm::vec3& position, bool wait);
-    bool setGround(const std::string& path); // carte du sol de la ville
     void draw(const View& view, const std::vector<BoxInstance>& boxes,
         const std::vector<BoxInstance>& characters, const Graphics& graphics,
         int outputWidth, int outputHeight, float scale);
@@ -54,11 +57,22 @@ private:
         glm::vec3 center{0.0f};
         float radius = 0.0f;
         float range = 0.0f;
+        std::string ground;
+        GLuint map = 0;          // texture du sol
+        glm::vec3 rect{0.0f};    // coin x, coin z, taille
         bool asked = false; // en cours de chargement
         bool broken = false;
         float distance = 0.0f; // du plus proche exemplaire visible
     };
 
+    // Objets d'un carre de 64 m.
+    struct PropCell {
+        glm::vec2 center{0.0f};
+        std::vector<std::pair<int, BoxInstance>> items; // modele, place
+    };
+
+    void unload(Placed& placed);
+    void gatherProps(const View& view);
     void cull(const View& view, const std::vector<BoxInstance>& boxes);
 
     Shader surface_;
@@ -70,8 +84,12 @@ private:
     std::vector<Placed> models_;
     std::vector<const Placed*> ordered_;
     std::vector<std::pair<float, std::size_t>> wanted_;
-    GLuint ground_ = 0;
-    float groundHalf_ = 0.0f;
+    Shader groundShader_;
+    std::vector<StaticModel> propModels_;
+    std::vector<std::vector<BoxInstance>> propVisible_;
+    std::vector<std::vector<BoxInstance>> propCasters_;
+    std::vector<PropCell> propCells_;
+    float time_ = 0.0f;
     int triangles_ = 0;
     int drawn_ = 0;
     int loaded_ = 0;
