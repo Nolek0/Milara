@@ -115,6 +115,14 @@ public:
     bool hostileToPlayer(const PedAgent& p) const;
     const std::vector<Squad>& squads() const { return squads_; }
 
+    // ---- Outils ----
+    // Empreinte de l'état complet (positions, vitesses, actions, mémoire) : deux simulations
+    // identiques donnent la même empreinte (rejeu, déterminisme).
+    uint64_t stateHash() const;
+    // Mémoire réservée par l'IA (hors graphe), en octets.
+    size_t memoryBytes() const;
+    std::string describeCar(int i) const;
+
     // ---- Conduite avancée ----
     bool setDriveStyle(int car, const std::string& name);
     void carChase(int car, EntityId target, bool ram = true);

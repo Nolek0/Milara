@@ -15,9 +15,21 @@ Branche `mac/ia-pnj`, faite sur le MacBook. Consigne : `docs/reprise-mac.md`.
 | 7. Réactions | fait |
 | 8. Police et clans | fait |
 | 9. Conduite avancée | fait |
-| 10. Outils | à faire |
+| 10. Outils | fait |
 
-Les images vues du dessus de chaque étape sont dans `ai/images/`.
+Les images vues du dessus de chaque étape sont dans `ai/images/`. **52 tests automatiques**, tous verts sur le Mac.
+
+## Ce que l'IA sait faire (résumé)
+
+- **Se déplacer** : piétons sur les trottoirs, traversées aux passages piétons et aux feux, évitement ; voitures sur leurs voies avec distance de sécurité, feux, priorités, changements de voie, dépassements, sens uniques ; aucune collision en 10 minutes de simulation dense.
+- **Percevoir** : vue (cône, distance, nuit, brouillard, murs), ouïe (tirs, explosions, cris, klaxons, coups), mémoire qui s'efface, témoins qui retiennent la tenue de Luca.
+- **Décider** : 14 réactions de passant choisies selon la peur, la colère, la curiosité, le caractère et ce qu'il a perçu ; pas d'hésitation ; panique contagieuse.
+- **Réagir comme dans les grands jeux du genre** : fuir un coup de feu, se cacher, se recroqueviller, lever les mains si on le braque, insulter puis pousser puis se battre si on le bouscule, riposter ou fuir si on le frappe, filmer, regarder, aller voir, appeler la police, aider un blessé, plonger devant une voiture, s'excuser ou protester, klaxonner, sortir de sa voiture après un accrochage, abandonner sa voiture sous les balles, reconnaître Luca plus tard.
+- **Vivre en ville** : 10 types de passants, emplois du temps (travail, cafés, terrasses, bars, fêtes, jogging, livraisons, vendeurs, dealers la nuit), groupes et couples, météo, densité par heure et par quartier, apparition et disparition hors caméra.
+- **Police** : 1 à 5 étoiles, témoins qui appellent, signalement, zone de recherche, renforts, barrages, poursuite en voiture, arrestation sans tirer sur un homme désarmé, police qu'on peut semer (et qu'on trompe en changeant de tenue).
+- **Combat et clans** : couvertures (murs et voitures), se pencher pour tirer, contourner, se replier, se rendre, tirs équitables, radio d'équipe, clans avec territoires et relations, guerres de clans, alliés.
+- **Conduite avancée** : 7 styles, sirènes, poursuite avec percussion, fuite, dégagement.
+- **Outils** : rejeu exact, explication de chaque décision, test de charge, rapport de performances.
 
 ## Compiler et tester
 
@@ -53,11 +65,34 @@ Le jeu implémente `mai::WorldView` (`ai/include/milara_ai/world_view.h`) :
 
 `mai::EventQueue<N>` est une file prête à l'emploi pour ces événements.
 
+**Dans le jeu, chaque image :**
+
+```cpp
+// Au chargement
+mai::NavGraph graph;  graph.load("assets/ai/graphe.bin");
+mai::AiConfig cfg;    // puis lire les JSON de assets/ai : loadPerceptionSettings, loadDecisionSettings,
+                      // loadPopulationSettings, loadCombatSettings, loadDrivingSettings
+cfg.population.enabled = true;  cfg.gangsEnabled = true;
+mai::AiWorld ai;      ai.init(&graph, &monWorldView, cfg);
+
+// Chaque image
+ai.setTimeOfDay(heure, jour);
+ai.update(dt);                                   // dt en secondes réelles
+for (const mai::PedAgent& p : ai.peds())  if (p.active) { /* placer le modèle : p.pos, p.height, p.heading, jouer p.anim,
+                                                            tourner la tête vers p.lookAt, dire p.bark */ }
+for (const mai::CarAgent& c : ai.cars())  if (c.active) { /* c.pos, c.heading, c.speed, c.brakeLights, c.indicator,
+                                                            c.horn, c.siren */ }
+mai::GameEvent out[64];  int n = ai.drainOutgoing(out, 64); // coups, tirs (custom=1 : touché), arrestation (Custom n° 1)
+const mai::WantedState& w = ai.wanted();         // étoiles, zone de recherche pour la minicarte
+```
+
+Pour les missions : `spawnCombatant`, `createSquad`, `setRelation`, `setWantedLevel`, `clearWanted`, `addCrime`, `carChase`, `carFlee`, `setDriveStyle`, `pedGoTo`, `forceAction`.
+
 Repère : celui du jeu (X = x de la carte, Z = -y, Y = hauteur). Une journée dure 48 minutes réelles (`mai::WorldClock`).
 
 ## Le graphe de la ville (étape 2)
 
-`ai_graph` lit `data/ville.json` et `assets/ai/graphe_regles.json`, puis écrit `assets/ai/graphe.bin` (2,3 Mo, chargé en une fois). **À relancer à chaque changement de `ville.json`** : le test `graphe_fichier_a_jour` échoue sinon.
+`ai_graph` lit `data/ville.json` et `assets/ai/graphe_regles.json`, puis écrit `assets/ai/graphe.bin` (2,8 Mo, chargé en une fois). **À relancer à chaque changement de `ville.json`** : le test `graphe_fichier_a_jour` échoue sinon.
 
 Ce qu'il reconstitue à partir des lignes brutes :
 
@@ -66,7 +101,9 @@ Ce qu'il reconstitue à partir des lignes brutes :
 - les culs-de-sac à moins de 9 m d'une rue droit devant sont raccordés ;
 - les tronçons sont coupés tous les 60 m au plus, rangés par secteurs de 100 m ;
 - voies par sens, vitesse, priorité (autoroute > bretelle > secondaire > tertiaire > résidentielle > ruelle), trottoirs ;
-- 590 carrefours à feux (deux groupes de feux, décalage pour l'onde verte), 5 740 passages piétons ;
+- 590 carrefours à feux (deux groupes de feux, décalage pour l'onde verte), 4 621 passages piétons (reculés aux carrefours en biais) ;
+- 43 075 points de couverture pour les fusillades ;
+- les doubles chaussées (deux voies parallèles collées) passées en sens unique, et les « pièges » à sens unique marqués isolés ;
 - 14 069 lieux : maisons, magasins, cafés, restaurants, bars, bureaux, entrepôts, églises, clubs, hôtels, écoles, marchés, garages, parcs, bancs, places, arrêts de bus, taxis, places de parking, belvédères, quais ;
 - 4 zones : Centro, I Canali, Porto Varrone, Le Colline (centres réglables dans le JSON).
 
@@ -173,6 +210,16 @@ Réglée dans `assets/ai/conduite.json`.
 - **Fuite** (`carFlee`) : style « fuite », nouveau trajet toujours à l'opposé du poursuivant. Test : l'écart passe de 34 m à 213 m.
 - **Se dégager** : bloquée plus de 10 s derrière un obstacle qui ne bougera pas (rue barrée, voiture abandonnée), la voiture fait marche arrière et demi-tour en plusieurs manœuvres, puis repart par un autre chemin qui évite la rue bloquée. Si la manœuvre s'éternise et que personne ne regarde, la voiture est retournée d'un coup.
 
+## Outils (étape 10)
+
+- **Rejeu** (`replay.h`) : `RecordingView` s'intercale entre le WorldView du jeu et l'IA et enregistre, image par image, Luca, la météo, l'heure et les événements ; `Recording::save` écrit un fichier `.mair`. `ReplayView` rejoue ce fichier : avec la même graine, l'IA refait **exactement** la même partie (test : même empreinte `stateHash()` après 900 images). Idéal pour reproduire un bug vu sur la Switch.
+- **Déterminisme** : même graine et mêmes entrées, même résultat (test sur 40 s avec population, clans, coup de poing et coup de feu).
+- **Explication** : `explainPed(i)` (émotions, caractère, perception, souvenirs, combat, 5 meilleures notes) et `describeCar(i)` (mode, raison d'arrêt, style, émotions du conducteur). À brancher sur le menu de debug.
+- **Test de charge** : 256 piétons, 140 voitures et une fusillade pendant 60 s.
+- **Rapport de performances** : `ai_demo 10` écrit `ai/out/rapport-performances.txt` et l'image `ai/images/etape-10.jpg`.
+
+**Mesures (Mac M5)** : 0,085 ms par image en moyenne, 0,13 ms au 99e centile, 0,17 ms au pire. Estimation Switch (×10, prudente) : **0,85 ms en moyenne, 1,3 ms au 99e centile, 1,7 ms au pire**, pour un budget de 1,5 ms et 3 ms. **Mémoire : 4,7 Mo** (graphe 3,1 Mo + IA 1,7 Mo) pour un budget de 24 Mo. Le coefficient ×10 doit être vérifié sur la vraie console.
+
 ## Réglages
 
 Tout est dans `assets/ai/` :
@@ -189,12 +236,22 @@ Tout est dans `assets/ai/` :
 
 ## Limites connues
 
+- **Jamais lancée dans le vrai jeu** : le rendu ne tourne pas sur le Mac. Tout est testé dans un faux monde (`DemoWorld`) qui ignore le relief, les ponts et les voitures pour les rayons. Les animations, les sons et les répliques sont des noms : le jeu doit les fournir.
 - Pas de CMake sur le Mac : `ai/CMakeLists.txt` n'a pas encore été essayé. À lancer une fois sur la tour.
-- Le faux monde du Mac (`DemoWorld`) ignore le relief et les ponts pour les rayons : seul le vrai jeu les aura.
+- Les temps Switch sont **estimés** (×10 par rapport au Mac) : à mesurer sur la Switch Lite.
+- La carte ne dit pas le sens des rues : les doubles chaussées sont devinées. Quelques carrefours aux tracés qui se chevauchent peuvent encore bloquer deux voitures ; elles en sortent en « fantôme » (voir demandes à la tour).
+- Pas de passagers dans les voitures du trafic, pas de bus ni de tram, pas de piétons qui montent dans une voiture (sauf les policiers).
+- Pas d'hélicoptère de police. Les alliés ne montent pas encore en voiture avec Luca.
+- La conduite libre (fin de poursuite, demi-tour) ne connaît que les murs et les autres agents : la physique Jolt du jeu doit gérer les vrais chocs.
 
 ## Demandes à la tour
 
-0. Pendant qu'une voiture de l'IA a `ghostTimer > 0`, couper ses collisions avec les autres voitures de l'IA.
-1. Pour les tirs de l'IA (`Gunshot` dans `drainOutgoing`) : appliquer les dégâts à Luca si `custom == 1` (ou refaire le rayon côté physique), jouer le son et l'éclair.
-2. Pour l'arrestation (`Custom` n° 1) : cinématique ou écran « Arrêté », puis `clearWanted()`.
-3. Ajouter `add_subdirectory(ai)` dans le `CMakeLists.txt` de la racine (avec `MAI_BUILD_TOOLS OFF` pour la Switch) et relier `milara_ai` à `milara`, quand on branchera l'IA.
+1. **Compiler une fois** `ai/` avec CMake (`cmake -S ai -B ai/build`, puis `ctest`) : le Mac n'a pas CMake, ce fichier n'a jamais été lancé.
+2. Écrire le vrai `WorldView` du jeu : rayons Jolt, hauteur du sol, lumière (soleil + lampadaires), caméra, météo, et pousser dans la file les événements (tirs de Luca, coups, bousculades, chocs de voiture, vols de voiture, arme pointée).
+3. Pendant qu'une voiture de l'IA a `ghostTimer > 0`, couper ses collisions avec les autres voitures de l'IA.
+4. Pour les tirs de l'IA (`Gunshot` dans `drainOutgoing`) : appliquer les dégâts à Luca si `custom == 1` (ou refaire le rayon côté physique), jouer le son et l'éclair.
+5. Pour l'arrestation (`Custom` n° 1) : cinématique ou écran « Arrêté », puis `clearWanted()`.
+6. Ajouter `add_subdirectory(ai)` dans le `CMakeLists.txt` de la racine (avec `MAI_BUILD_TOOLS OFF` pour la Switch) et relier `milara_ai` à `milara`, quand on branchera l'IA.
+7. Animations à prévoir (noms dans `pedAnimName`) : marche, course, sprint, attente, assis, téléphone, discussion, cigarette, boire, manger, lire, achats, filmer, signe de la main, parapluie, porter, jogging, vendre, regarder autour, montrer du doigt, se disputer, insulter, pousser, coup de poing, parer, trébucher, tomber, se relever, se recroqueviller, mains en l'air, se cacher, appeler, viser, tirer, recharger, à couvert, blessé, mort, aider, encourager, plongeon, sortir de voiture.
+8. Répliques de voix à prévoir (`barkName`) : cri, insulte, menace, au secours, appel police, douleur, surprise, excuse, supplication, plainte, encouragement, avertissement.
+9. Mesurer sur la Switch Lite le temps de `AiWorld::update` (profileur intégré : `ai.profiler()`) pour remplacer l'estimation ×10.

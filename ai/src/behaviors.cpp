@@ -556,6 +556,15 @@ std::string AiWorld::explainPed(int i) const {
                           r.confidence * 100, r.threat);
             s += buf;
         }
+    if (p.combat.role != CombatRole::None) {
+        const Combatant& cb = p.combat;
+        std::snprintf(buf, sizeof buf, "\n  combat : %s (%s), %s, cible %s a %.0f m (%s), %s, munitions %d, moral %.2f, tirs %u dont %u touches%s",
+                      factionName(cb.faction), cb.role == CombatRole::Cop ? "policier" : cb.role == CombatRole::Ally ? "allie" : "membre de clan",
+                      combatActionName(cb.act), cb.target == kPlayerId ? "Luca" : (cb.target == kNoEntity ? "aucune" : "un PNJ"),
+                      dist(p.pos, cb.targetPos), cb.targetVisible ? "visible" : "cachee", cb.inCover ? "a couvert" : "a decouvert", cb.ammo,
+                      cb.morale, cb.shotsFired, cb.hits, cb.token ? ", A LE DROIT DE TIRER" : "");
+        s += buf;
+    }
     s += "\n  notes :";
     int order[int(Action::Count)];
     for (int k = 0; k < int(Action::Count); ++k) order[k] = k;
