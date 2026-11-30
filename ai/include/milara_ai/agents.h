@@ -15,7 +15,7 @@ enum class PedAnim : uint8_t {
     Idle, Walk, Run, Sprint, Wait,      // déplacement
     Sit, Phone, Talk, Smoke, Drink, Eat, Read, Shop, Work, Film, Wave, Umbrella, Carry, Jog, Sweep, Sell,
     LookAround, Point, Argue, Insult, Shove, Punch, Block, Stumble, Fall, GetUp, Cower, HandsUp,
-    Hide, CallPhone, Aim, Shoot, Reload, TakeCover, Injured, Dead, Help, Cheer, Count
+    Hide, CallPhone, Aim, Shoot, Reload, TakeCover, Injured, Dead, Help, Cheer, Dive, ExitCar, Count
 };
 const char* pedAnimName(PedAnim a);
 
@@ -168,6 +168,14 @@ struct CarAgent {
     uint8_t pathFails = 0;        // échecs de chemin d'affilée (la population la retire)            // temps passé arrêté devant des piétons         // > 0 : sort d'un interblocage (ignore les autres voitures)
     EntityId driver = kNoEntity;
     bool populated = false;       // créée par la population (elle la gère et la retire)
+    // Réactions du conducteur.
+    Personality driverPers;
+    float driverFear = 0, driverAnger = 0;
+    bool panicking = false;       // fuit en voiture (coups de feu...)
+    Vec2 panicFrom;
+    float reactTimer = 0;
+    bool overtakeActive = false;  // en train de doubler une voiture arrêtée
+    EntityId overtaking_ = kNoEntity;
 };
 
 } // namespace mai

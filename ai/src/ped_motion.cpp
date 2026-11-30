@@ -512,7 +512,9 @@ void AiWorld::updatePeds(float dt) {
         bool shouldMove = !hold && lengthSq(desired) > 0.04f;
         if (shouldMove && sp < 0.1f) p.stuckTime += dt; else p.stuckTime = 0;
         bool special = p.anim > PedAnim::Wait; // animation choisie par le comportement (s'accroupir, filmer...)
-        if (special && sp < 0.6f) { /* on garde l'animation du comportement */ }
+        if (p.anim == PedAnim::Dive && p.move == PedMove::GoTo && !hold) { /* plongeon en cours */ }
+        else if (p.anim == PedAnim::Dive && p.move == PedMove::GoTo && hold) { p.move = PedMove::None; p.anim = PedAnim::GetUp; }
+        else if (special && sp < 0.6f) { /* on garde l'animation du comportement */ }
         else if (p.route.waitingToCross && hold) p.anim = PedAnim::Wait;
         else if (sp < 0.15f) p.anim = PedAnim::Idle;
         else if (p.umbrella && sp < 2.2f && p.action == Action::Routine) p.anim = PedAnim::Umbrella;

@@ -1,5 +1,6 @@
 #include "milara_ai/pathfinder.h"
 #include <chrono>
+#include <cmath>
 
 namespace mai {
 
@@ -331,6 +332,24 @@ void Pathfinder::update(int budget, Profiler* prof) {
             r.phase = corridor ? 1 : 2;
         }
         Request& r = queue_[size_t(active_)];
+        // Cas simple : l'arrivée est sur la même route, droit devant.
+        if (r.phase != 3 && r.from.edge == r.to.edge) {
+            bool fw = r.to.along >= r.from.along;
+            bool allowedDir = r.from.dir < 0 || r.from.dir == (fw ? 1 : 0);
+            if (allowedDir && usable(r.mode, r.from.edge, fw)) {
+                Path& p = r.result;
+                p.count = 1;
+                p.steps[0] = {r.from.edge, uint8_t(fw ? 1 : 0), {0, 0, 0}};
+                p.startAlong = r.from.along;
+                p.goalAlong = r.to.along;
+                p.partial = false;
+                p.valid = true;
+                p.cost = std::fabs(r.to.along - r.from.along);
+                r.status = Status::Done;
+                active_ = -1;
+                continue;
+            }
+        }
         int res = step(r, budget);
         if (res == 1) {
             r.status = Status::Done;

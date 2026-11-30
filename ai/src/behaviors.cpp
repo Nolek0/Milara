@@ -406,7 +406,8 @@ void AiWorld::runBehavior(int i, float dt) {
             face(p.focusPos);
             break;
         case Action::CallPolice:
-            if (p.phase == 0 && (p.move != PedMove::Route || p.route.arrived || d > 30.f)) {
+            // On s'éloigne un peu, puis on appelle (au plus tard au bout de 6 s, en marchant s'il le faut).
+            if (p.phase == 0 && (p.move != PedMove::Route || p.route.arrived || d > 30.f || p.timer > 6.f)) {
                 pedStop(i);
                 p.phase = 1;
                 p.timer = 0;

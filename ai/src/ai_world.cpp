@@ -8,7 +8,7 @@ const char* pedAnimName(PedAnim a) {
                               "shop", "work", "film", "wave", "umbrella", "carry", "jog", "sweep", "sell", "look_around",
                               "point", "argue", "insult", "shove", "punch", "block", "stumble", "fall", "get_up", "cower",
                               "hands_up", "hide", "call_phone", "aim", "shoot", "reload", "take_cover", "injured", "dead",
-                              "help", "cheer"};
+                              "help", "cheer", "dive", "exit_car"};
     static_assert(sizeof(n) / sizeof(n[0]) == size_t(PedAnim::Count), "noms des animations");
     return int(a) < int(PedAnim::Count) ? n[int(a)] : "?";
 }
@@ -127,6 +127,11 @@ int AiWorld::spawnCar(uint32_t edge, float along, bool forward, int lane) {
         c.lane = lane < lanes ? lane : lanes - 1;
         c.lateral = c.targetLateral = g_->laneOffset(edge, forward, c.lane);
         c.arrived = true;
+        c.driverPers.bravery = clampf(0.5f + rng_.gaussian() * 0.2f, 0.f, 1.f);
+        c.driverPers.aggression = clampf(0.35f + rng_.gaussian() * 0.2f, 0.f, 1.f);
+        c.driverPers.nervousness = clampf(0.4f + rng_.gaussian() * 0.2f, 0.f, 1.f);
+        c.driverPers.civic = clampf(0.5f + rng_.gaussian() * 0.2f, 0.f, 1.f);
+        c.style.hornPatience = lerpf(7.f, 2.5f, c.driverPers.aggression);
         placeCar(c);
         return int(i);
     }
@@ -272,6 +277,8 @@ void AiWorld::update(float dt) {
     rebuildPedGrid();
     ingestEvents();
     updatePerception(dt);
+    updateReactions(dt);
+    dodgeCars(dt);
     // Comportements (ordres de déplacement, animations) avant le déplacement.
     for (int i = 0; i < int(peds_.size()); ++i)
         if (peds_[size_t(i)].active) runBehavior(i, dt);

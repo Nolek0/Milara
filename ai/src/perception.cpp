@@ -51,6 +51,10 @@ void AiWorld::pushEvent(const GameEvent& e) {
     if (e.target != kNoEntity && e.target != kPlayerId) {
         int pi = findPed(e.target);
         if (pi >= 0) feelEvent(pi, e);
+        else {
+            int ci = findCar(e.target);
+            if (ci >= 0) feelCarEvent(ci, e);
+        }
     }
 }
 
@@ -104,6 +108,9 @@ void AiWorld::feelEvent(int i, const GameEvent& e) {
             // Chaque nouvelle bousculade énerve un peu plus.
             m.emo.anger += 0.12f + 0.25f * pe.aggression + 0.08f * float(r.count - 1);
             m.emo.fear += 0.04f * pe.nervousness;
+            // Le timide s'excuse presque, le râleur proteste.
+            if (r.count == 1) sayBark(p, pe.aggression < 0.3f && pe.bravery < 0.5f ? Bark::Apology : Bark::Complain, 2.f);
+            if (p.action == Action::Routine && length(p.vel) > 0.5f) p.anim = PedAnim::Stumble;
             break;
         }
         case EventType::Punch: {
@@ -193,10 +200,20 @@ void AiWorld::perceive(int i, float /*dt*/) {
         if (!aimedAtMe) r.flags &= uint16_t(~MemAimedAtMe);
         if (aimedAtMe) m.emo.fear += 0.9f * (1.f - 0.4f * pe.bravery);
         else if (pl.weaponDrawn) m.emo.fear += el * 0.35f * (0.4f + pe.nervousness) * (1.f - 0.6f * pe.bravery);
-        // Un témoin qui voyait déjà Luca met à jour son signalement.
-        if (m.witness.valid && !pl.masked) {
-            m.witness.outfitId = pl.outfitId;
-            if (pl.inVehicle) { m.witness.vehicleLookId = pl.vehicleLookId; m.witness.sawVehicle = true; }
+        // Un témoin reconnaît Luca s'il porte la même tenue (ou conduit la même voiture) :
+        // il a peur et rappelle la police avec la nouvelle position.
+        if (m.witness.valid && !pl.masked && m.witness.reported && time_ - m.witness.when > 5.0) {
+            bool sameOutfit = !m.witness.masked && pl.outfitId == m.witness.outfitId && !pl.inVehicle;
+            bool sameCar = m.witness.sawVehicle && pl.inVehicle && pl.vehicleLookId == m.witness.vehicleLookId;
+            if (sameOutfit || sameCar) {
+                m.witness.where = flat(pl.position);
+                m.witness.when = time_;
+                m.witness.reported = false;
+                m.emo.fear = saturate(m.emo.fear + 0.3f * (1.f - pe.bravery));
+                stats.recognitions++;
+                r.flags |= MemCrime;
+                r.threat = maxf(r.threat, 0.5f);
+            }
         }
     }
 

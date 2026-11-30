@@ -12,7 +12,7 @@ Branche `mac/ia-pnj`, faite sur le MacBook. Consigne : `docs/reprise-mac.md`.
 | 4. Perception | fait |
 | 5. Décision | fait |
 | 6. Vie en ville | fait |
-| 7. Réactions | à faire |
+| 7. Réactions | fait |
 | 8. Police et clans | à faire |
 | 9. Conduite avancée | à faire |
 | 10. Outils | à faire |
@@ -124,6 +124,21 @@ La population (`population.h`, réglée dans `assets/ai/population.json`) s'acti
 - **Niveau de détail** : les 40 piétons et 25 voitures les plus proches sont simulés en détail ; au-delà, ils réfléchissent une fois par seconde.
 
 Test `une_journee_de_jeu_complete` : 48 minutes réelles (une journée de jeu), Luca qui se promène dans Centro. Résultat : environ 920 apparitions de piétons et 840 de voitures, **aucune vue par la caméra**, aucun blocage ni plantage, de 5 passants à 3h jusqu'à 68 à 18h, des fêtards et dealers la nuit, et moins de 0,25 ms par image sur le Mac.
+
+## Réactions (étape 7)
+
+En plus des réactions des passants de l'étape 5 (fuir, se cacher, appeler la police, filmer, aider, insulter, pousser, se battre) :
+
+- **Klaxon** : une voiture bloquée (pas par un feu rouge) klaxonne, plus vite si le conducteur est agressif. Les piétons et conducteurs proches l'entendent.
+- **Dépassement** : une voiture en double file ou abandonnée est doublée par la voie d'en face, seulement si celle-ci est libre.
+- **Coups de feu au volant** : le conducteur a peur ; il fonce dans la direction opposée (vitesse +50 %, il grille les feux), ou, s'il est coincé tout près, il **abandonne sa voiture** et s'enfuit à pied.
+- **Accrochage** (`VehicleHit` sur une voiture) : le conducteur agressif et courageux **sort de sa voiture** et vient se battre ou insulter ; le timide klaxonne et repart.
+- **Vol de voiture** (`VehicleJacked`) : le conducteur est éjecté (animation de chute), il fuit ou se bat, et c'est un témoin qui retient la tenue de Luca. La voiture sort de l'IA : le jeu la prend.
+- **Plongeon** : quand Luca fonce en voiture sur des piétons qui le voient venir, ils plongent sur le côté, puis ont peur ou s'énervent.
+- **Bousculade** : le timide s'excuse, le râleur proteste, le passant trébuche.
+- **Reconnaissance** : un témoin qui revoit Luca avec la **même tenue** (ou la même voiture) le reconnaît, a peur et rappelle la police avec la nouvelle position. Avec une autre tenue, il ne le reconnaît pas.
+
+Nouvelles animations pour le jeu : `dive` (plongeon), `exit_car` (sortir de voiture). Sortie pour le jeu : `CarAgent::horn` (klaxon en cours), `parked` (voiture abandonnée), `driver` (id du conducteur sorti).
 
 ## Réglages
 

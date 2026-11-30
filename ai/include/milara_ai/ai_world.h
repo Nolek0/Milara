@@ -109,6 +109,7 @@ public:
         uint64_t decisions = 0, actionChanges = 0, policeCalls = 0, punchesThrown = 0;
         uint64_t pedSpawns = 0, pedDespawns = 0, carSpawns = 0, carDespawns = 0;
         uint64_t spawnsInView = 0, despawnsInView = 0, groupsSpawned = 0;
+        uint64_t horns = 0, overtakes = 0, roadRages = 0, carsAbandoned = 0, dives = 0, recognitions = 0, carsJacked = 0;
     } stats;
 
     // Rayon autour des carrefours (m) : où les piétons se rangent et où les voitures s'arrêtent.
@@ -163,6 +164,11 @@ private:
     bool pickFleeTarget(int i, Vec2 threat, Vec2& out);
     void sayBark(PedAgent& p, Bark b, float cooldown);
     void wander(int i);
+    // Réactions (voitures, conducteurs, esquives, reconnaissance)
+    void feelCarEvent(int ci, const GameEvent& e);
+    void updateReactions(float dt);
+    int ejectDriver(int ci, bool removeCar);
+    void dodgeCars(float dt);
     // Population
     float popTimer_ = 0, spawnBudget_ = 0;
     void updatePopulation(float dt);
