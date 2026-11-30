@@ -16,7 +16,7 @@ void Player::init(const Gameplay::Player& settings, float yaw)
     sprintLeft_ = 0.0f;
 }
 
-void Player::update(PhysicsWorld& world, glm::vec2 stick, bool sprintHeld, float cameraYaw, float seconds)
+void Player::update(PhysicsWorld& world, glm::vec2 stick, bool sprintHeld, float cameraYaw, float seconds, bool crouched)
 {
     const glm::vec3 forward(std::sin(cameraYaw), 0, std::cos(cameraYaw));
     const glm::vec3 right(-forward.z, 0, forward.x);
@@ -40,6 +40,9 @@ void Player::update(PhysicsWorld& world, glm::vec2 stick, bool sprintHeld, float
         speed = settings_.jogSpeed;
     else if (gait_ == Gait::Walk)
         speed = settings_.walkSpeed * std::min(strength / 0.35f, 1.0f);
+
+    if (crouched)
+        speed = std::min(speed, 1.5f);
 
     glm::vec3 wanted(0.0f);
     if (strength > 0.0f) {

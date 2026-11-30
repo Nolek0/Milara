@@ -138,6 +138,8 @@ struct PhysicsWorld::Impl {
 
     ~Impl() { remove(false); }
 
+    float jump = 0.0f; // saut demande, en m/s
+
     void moveCharacter()
     {
         if (!character)
@@ -151,6 +153,10 @@ struct PhysicsWorld::Impl {
         if (character->GetGroundState() == JPH::CharacterVirtual::EGroundState::OnGround
             && vertical - ground.GetY() < 0.1f)
             velocity = ground;
+        if (jump > 0.0f) {
+            velocity = ground + JPH::Vec3(0, jump, 0);
+            jump = 0.0f;
+        }
         character->SetLinearVelocity(velocity + gravity * kStep + wanted);
         JPH::CharacterVirtual::ExtendedUpdateSettings settings;
         character->ExtendedUpdate(kStep, gravity, settings,
@@ -308,6 +314,14 @@ void PhysicsWorld::placeCharacter(glm::vec3 feet)
 void PhysicsWorld::setCharacterVelocity(glm::vec3 horizontal)
 {
     impl_->wanted = JPH::Vec3(horizontal.x, 0, horizontal.z);
+}
+
+bool PhysicsWorld::jumpCharacter(float speed)
+{
+    if (!characterOnGround())
+        return false;
+    impl_->jump = speed;
+    return true;
 }
 
 glm::vec3 PhysicsWorld::characterPosition() const

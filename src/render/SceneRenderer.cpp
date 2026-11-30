@@ -27,6 +27,7 @@ bool SceneRenderer::init(float characterRadius, float characterHeight)
     if (!ready_)
         return false;
     shadowsReady_ = shadows_.init();
+    peopleReady_ = person_.load("person.vert", "person.frag") && personShadow_.load("person_shadow.vert", "shadow.frag");
     materials_.init(paths::asset("textures/materials.mta"));
     cube_.init(InstancedMesh::cube());
     capsule_.init(InstancedMesh::capsule(characterRadius, characterHeight));
@@ -40,6 +41,8 @@ void SceneRenderer::shutdown()
     surface_.destroy();
     groundShader_.destroy();
     sky_.destroy();
+    person_.destroy();
+    personShadow_.destroy();
     cube_.shutdown();
     capsule_.shutdown();
     for (Placed& placed : models_)
@@ -322,13 +325,15 @@ void SceneRenderer::cull(const View& view, const std::vector<BoxInstance>& boxes
 }
 
 void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes,
-    const std::vector<BoxInstance>& characters, const Graphics& graphics,
+    const std::vector<BoxInstance>& characters, const std::vector<CharacterInstance*>& people, const Graphics& graphics,
     int outputWidth, int outputHeight, float scale)
 {
     if (!ready_)
         return;
     const bool shadows = graphics.shadows && shadowsReady_;
     gatherProps(view);
+    for (CharacterInstance* who : people)
+        who->update(view.position);
     time_ = static_cast<float>(SDL_GetTicks() % 600000u) / 1000.0f;
     if (shadows)
         shadows_.render(view.position, view.forward, kSun, boxes, characters, cube_, capsule_, [this](const glm::vec3& center, float radius) {
@@ -341,6 +346,15 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
             }
             for (std::size_t i = 0; i < propModels_.size(); ++i)
                 propModels_[i].draw(propCasters_[i]);
+        }, [&](const glm::mat4& matrix) {
+            if (!peopleReady_)
+                return;
+            personShadow_.use();
+            personShadow_.set("uViewProjection", matrix);
+            for (const CharacterInstance* who : people) {
+                if (glm::length(who->center() - view.position) < 45.0f)
+                    who->draw(personShadow_, CharacterInstance::Pass::Shadow);
+            }
         });
     cull(view, boxes);
 
@@ -390,6 +404,24 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     cube_.draw(visible_);
     capsule_.draw(characters);
 
+    if (peopleReady_ && !people.empty()) {
+        person_.use();
+        person_.set("uViewProjection", view.projection * view.view);
+        person_.set("uSunDirection", kSun);
+        person_.set("uCamera", view.position);
+        person_.set("uEffects", glm::vec3(shadows ? 1.0f : 0.0f, graphics.fog ? 1.0f : 0.0f, 0.0f));
+        person_.set("uSkin", 4);
+        shadows_.bind(person_);
+        for (const auto pass : {CharacterInstance::Pass::Solid, CharacterInstance::Pass::Cut}) {
+            for (const CharacterInstance* who : people) {
+                who->draw(person_, pass);
+                if (pass == CharacterInstance::Pass::Solid && who->visible())
+                    triangles_ += who->model()->triangles(who->level());
+            }
+        }
+        glEnable(GL_CULL_FACE);
+    }
+
     // Le ciel en dernier : seulement la ou rien n'est dessine.
     glDisable(GL_CULL_FACE);
     glm::mat4 rotation = view.view;
@@ -400,6 +432,23 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     glBindVertexArray(emptyArray_);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
+
+    if (peopleReady_ && !people.empty()) { // degrades, sourcils et cils, fondus par-dessus la peau
+        person_.use();
+        glEnable(GL_BLEND);
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+        glDepthMask(GL_FALSE);
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(-1.0f, -2.0f);
+        for (const CharacterInstance* who : people) {
+            if (who->level() < 2)
+                who->draw(person_, CharacterInstance::Pass::Blend);
+        }
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
+        glDisable(GL_CULL_FACE);
+    }
 
     post_.finish(graphics);
 }

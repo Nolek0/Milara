@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/Animator.h"
 #include "game/CityCollisions.h"
 #include "game/FollowCamera.h"
 #include "game/Gameplay.h"
@@ -8,6 +9,8 @@
 #include "physics/PhysicsWorld.h"
 #include "render/SceneRenderer.h"
 
+#include <memory>
+#include <string>
 #include <vector>
 
 namespace milara {
@@ -39,6 +42,18 @@ public:
     void drawOverlay(const Window& window, const FrameStats& stats, const HudInfo& info) const;
 
 private:
+    // Un personnage du decor : modele, animation et place.
+    struct Person {
+        std::string name;
+        std::unique_ptr<CharacterModel> model;
+        CharacterInstance body;
+        Animator animator;
+        glm::vec3 place{0.0f};
+        float yaw = 0.0f;
+    };
+
+    void loadPeople();
+    float groundAt(glm::vec3 from) const;
     void followPath(float seconds, glm::vec2& stick, bool& sprint);
 
     Gameplay gameplay_;
@@ -50,6 +65,11 @@ private:
     SceneRenderer renderer_;
     std::vector<BoxInstance> boxes_;
     std::vector<BoxInstance> characters_;
+    ClipSet clips_;
+    std::vector<std::unique_ptr<Person>> people_; // Luca en premier
+    std::vector<CharacterInstance*> drawn_;
+    bool crouched_ = false;
+    float lastSeconds_ = 0.0f;
     std::size_t pathIndex_ = 0;
     float pathTime_ = 0.0f; // depuis le depart du trajet
     float pointTime_ = 0.0f; // sur le point en cours

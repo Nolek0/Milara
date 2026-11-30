@@ -17,7 +17,7 @@ public:
 
     // stick : x a droite, y vers l'avant, par rapport a la camera.
     // Peu incline : marche. A fond : trot. Bouton maintenu ou martele : sprint.
-    void update(PhysicsWorld& world, glm::vec2 stick, bool sprintHeld, float cameraYaw, float seconds);
+    void update(PhysicsWorld& world, glm::vec2 stick, bool sprintHeld, float cameraYaw, float seconds, bool crouched = false);
 
     float yaw() const { return yaw_; }
     Gait gait() const { return gait_; }

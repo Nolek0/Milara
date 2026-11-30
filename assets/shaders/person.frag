@@ -1,0 +1,79 @@
+in vec3 vWorld;
+in vec3 vNormal;
+in vec2 vUv;
+
+uniform vec3 uSunDirection;
+uniform vec3 uCamera;
+uniform vec3 uEffects; // ombres, brume, reflets : 1 ou 0
+uniform sampler2DArrayShadow uShadow;
+uniform mat4 uShadowMatrix[2];
+uniform sampler2D uSkin;
+uniform int uFlags; // 1 decoupe, 2 fondu, 4 peau, 8 metal, 16 deux faces, 32 cheveux, 64 oeil
+uniform float uRough;
+
+out vec4 oColor;
+
+float sunlight(vec3 n)
+{
+    for (int i = 0; i < 2; ++i) {
+        float texel = i == 0 ? 0.0195 : 0.0703;
+        vec3 p = vWorld + n * texel * 1.6;
+        vec3 c = (uShadowMatrix[i] * vec4(p, 1.0)).xyz * 0.5 + 0.5;
+        vec2 edge = abs(c.xy - 0.5);
+        float border = max(edge.x, edge.y);
+        if (border > 0.485)
+            continue;
+        const float o = 0.75 / 1024.0;
+        float lit = 0.25 * (texture(uShadow, vec4(c.xy + vec2(-o, -o * 0.4), i, c.z))
+                          + texture(uShadow, vec4(c.xy + vec2(o * 0.4, -o), i, c.z))
+                          + texture(uShadow, vec4(c.xy + vec2(o, o * 0.4), i, c.z))
+                          + texture(uShadow, vec4(c.xy + vec2(-o * 0.4, o), i, c.z)));
+        return i == 1 ? mix(lit, 1.0, smoothstep(0.38, 0.485, border)) : lit;
+    }
+    return 1.0;
+}
+
+void main()
+{
+    vec4 texel = texture(uSkin, vUv);
+    if ((uFlags & 1) != 0 && texel.a < 0.4)
+        discard;
+    vec3 n = normalize(vNormal);
+    vec3 eye = normalize(uCamera - vWorld);
+    if ((uFlags & 16) != 0 && !gl_FrontFacing)
+        n = -n;
+    vec3 albedo = texel.rgb;
+    float facing = dot(n, uSunDirection);
+    float shade = uEffects.x > 0.5 ? sunlight(n) : 1.0;
+    vec3 sun = vec3(max(facing, 0.0));
+    if ((uFlags & 4) != 0) // la peau : la lumiere passe un peu de l'autre cote, en rouge
+        sun = max((vec3(facing) + vec3(0.30, 0.12, 0.08)) / vec3(1.30, 1.12, 1.08), vec3(0.0));
+    sun *= shade;
+    vec3 bounce = vec3(0.36, 0.27, 0.20);
+    vec3 skyLight = vec3(0.66, 0.72, 0.84);
+    vec3 ambient = mix(bounce, skyLight, n.y * 0.5 + 0.5);
+    vec3 light = vec3(3.1, 2.56, 2.0);
+    vec3 middle = normalize(uSunDirection + eye);
+    float gloss = clamp(1.0 - uRough, 0.0, 1.0);
+    float power = exp2(2.0 + 8.0 * gloss);
+    float strength = (uFlags & 8) != 0 ? 0.6 : (uFlags & 32) != 0 ? 0.012 : (uFlags & 4) != 0 ? 0.028 : 0.010;
+    float shine = (power * 0.125 + 1.0) * pow(max(dot(n, middle), 0.0), power);
+    vec3 color;
+    if ((uFlags & 8) != 0) { // or : surtout des reflets
+        vec3 r = reflect(-eye, n);
+        vec3 seen = mix(bounce, vec3(0.75, 0.72, 0.70), r.y * 0.5 + 0.5);
+        color = albedo * (seen * 1.2 + sun * light * strength * shine);
+    } else {
+        color = albedo * (ambient + sun * light);
+        color += sun * light * strength * shine * gloss * 1.6;
+        color += albedo * ambient * pow(1.0 - max(dot(n, eye), 0.0), 4.0) * 0.20;
+    }
+    if ((uFlags & 64) != 0) // reflet de l'oeil
+        color += vec3(0.9) * pow(max(dot(reflect(-eye, n), normalize(vec3(0.3, 0.8, 0.5))), 0.0), 90.0);
+    if (uEffects.y > 0.5) {
+        float distance = length(vWorld - uCamera);
+        float fog = 1.0 - exp(-distance * distance * 0.0000035);
+        color = mix(color, vec3(0.72, 0.55, 0.40), clamp(fog, 0.0, 1.0));
+    }
+    oColor = vec4(color, (uFlags & 2) != 0 ? texel.a : 1.0);
+}

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "render/Character.h"
 #include "render/Graphics.h"
 #include "render/InstancedMesh.h"
 #include "render/Materials.h"
@@ -38,7 +39,7 @@ public:
     // Charge et libere les morceaux autour de ce point. wait : attend que tout soit la.
     void stream(const glm::vec3& position, bool wait);
     void draw(const View& view, const std::vector<BoxInstance>& boxes,
-        const std::vector<BoxInstance>& characters, const Graphics& graphics,
+        const std::vector<BoxInstance>& characters, const std::vector<CharacterInstance*>& people, const Graphics& graphics,
         int outputWidth, int outputHeight, float scale);
 
     int visibleBoxes() const { return static_cast<int>(visible_.size()); }
@@ -85,6 +86,9 @@ private:
     std::vector<const Placed*> ordered_;
     std::vector<std::pair<float, std::size_t>> wanted_;
     Shader groundShader_;
+    Shader person_;
+    Shader personShadow_;
+    bool peopleReady_ = false;
     std::vector<StaticModel> propModels_;
     std::vector<float> propRanges_;
     float propFar_ = 0.0f;

@@ -63,7 +63,8 @@ void ShadowMap::shutdown()
 
 void ShadowMap::render(const glm::vec3& camera, const glm::vec3& forward, const glm::vec3& sun,
     const std::vector<BoxInstance>& boxes, const std::vector<BoxInstance>& characters,
-    InstancedMesh& cube, InstancedMesh& capsule, const std::function<void(const glm::vec3&, float)>& drawModels)
+    InstancedMesh& cube, InstancedMesh& capsule, const std::function<void(const glm::vec3&, float)>& drawModels,
+    const std::function<void(const glm::mat4&)>& drawPeople)
 {
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
@@ -106,6 +107,8 @@ void ShadowMap::render(const glm::vec3& camera, const glm::vec3& forward, const 
         capsule.draw(characters);
         // Ce qui fait de l'ombre ici : autour du niveau, et vers le soleil.
         drawModels(camera + forward * kLayout[i].ahead + sun * (kDepth * 0.35f), radius + kDepth * 0.4f);
+        drawPeople(matrices_[static_cast<std::size_t>(i)]);
+        shader_.use();
     }
     glDisable(GL_POLYGON_OFFSET_FILL);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);

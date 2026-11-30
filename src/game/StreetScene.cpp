@@ -44,11 +44,70 @@ bool StreetScene::init(const Gameplay& gameplay)
     if (!level_.propFile().empty() && !renderer_.loadProps(level_.propModels(), level_.propRanges(), level_.propFile()))
         log::error("Objets de la ville absents");
     renderer_.stream(level_.spawn(), true);
+    loadPeople();
     return true;
+}
+
+float StreetScene::groundAt(glm::vec3 from) const
+{
+    const glm::vec3 high = from + glm::vec3(0.0f, 1.6f, 0.0f);
+    const glm::vec3 low = from - glm::vec3(0.0f, 3.0f, 0.0f);
+    const float free = world_.castSphere(high, low, 0.10f);
+    return free < 1.0f ? glm::mix(high.y, low.y, free) - 0.10f : from.y;
+}
+
+void StreetScene::loadPeople()
+{
+    if (!clips_.load(paths::asset("models/persos/mixamo.anm")))
+        log::error("Animations absentes : tools/make_anims.py");
+    else
+        log::info("Animations : %d", static_cast<int>(clips_.clips().size()));
+    struct Place {
+        const char* name;
+        float ahead;
+        float side;
+        float turn; // par rapport a Luca
+        const char* idle;
+        bool talks;
+        const char* mood;
+    };
+    const Place places[] = {{"luca", 0.0f, 0.0f, 0.0f, "breathing idle", false, ""},
+        {"sofia", 4.2f, -2.4f, 2.6f, "texting while standing", false, ""}, {"don", 5.4f, 1.9f, 3.3f, "talking", true, "mefiance"},
+        {"enzo", 5.9f, 3.1f, 3.9f, "neutral idle", false, ""}, {"marco", 8.5f, -3.0f, 2.7f, "happy idle", false, "joie"},
+        {"dante", 9.5f, 0.4f, 3.14f, "talking on phone", true, ""}, {"giulia", 7.0f, -0.6f, 3.0f, "homme idle", false, "mefiance"}};
+    unsigned seed = 1;
+    for (const Place& place : places) {
+        auto person = std::make_unique<Person>();
+        person->name = place.name;
+        person->model = std::make_unique<CharacterModel>();
+        if (!person->model->load(paths::asset(std::string("models/persos/") + place.name + ".prs"))) {
+            if (people_.empty())
+                return; // sans Luca, on garde la capsule
+            continue;
+        }
+        person->body.init(person->model.get());
+        person->animator.init(&clips_, person->model.get(), seed++);
+        person->animator.idle(place.idle);
+        person->animator.talk(place.talks);
+        person->animator.emotion(place.mood);
+        const float yaw = level_.spawnYaw();
+        const glm::vec3 forward(std::sin(yaw), 0, std::cos(yaw));
+        const glm::vec3 right(-forward.z, 0, forward.x);
+        person->place = level_.spawn() + forward * place.ahead + right * place.side;
+        person->place.y = groundAt(person->place);
+        person->yaw = yaw + place.turn;
+        people_.push_back(std::move(person));
+    }
+    log::info("Personnages : %d", static_cast<int>(people_.size()));
 }
 
 void StreetScene::shutdown()
 {
+    for (const auto& person : people_) {
+        person->body.shutdown();
+        person->model->shutdown();
+    }
+    people_.clear();
     renderer_.shutdown();
 }
 
@@ -105,10 +164,18 @@ void StreetScene::update(const Input& input, float seconds, Control control)
             level_.resetCrates(world_);
         stick = {input.left().x, input.left().y};
         sprint = input.held(Button::B);
+        if (input.pressed(Button::A) && world_.jumpCharacter(4.6f))
+            crouched_ = false;
+        if (input.pressed(Button::LeftStick))
+            crouched_ = !crouched_;
+        if (input.pressed(Button::ZR) && !people_.empty() && !people_.front()->animator.busy())
+            people_.front()->animator.play("punching");
     }
+    if (sprint)
+        crouched_ = false;
 
     collisions_.update(world_, world_.characterPosition(), false);
-    player_.update(world_, stick, sprint, camera_.yaw(), seconds);
+    player_.update(world_, stick, sprint, camera_.yaw(), seconds, crouched_);
     world_.update(seconds);
     physicsMs_ += (world_.lastMs() - physicsMs_) * 0.05f;
 
@@ -118,6 +185,21 @@ void StreetScene::update(const Input& input, float seconds, Control control)
         world_.placeCharacter(level_.spawn());
     }
     camera_.update(world_, world_.characterPosition(), seconds);
+
+    for (std::size_t i = 0; i < people_.size(); ++i) {
+        Person& person = *people_[i];
+        glm::vec3 place = person.place;
+        float yaw = person.yaw;
+        if (i == 0) { // Luca
+            const glm::vec3 v = world_.characterVelocity();
+            place = world_.characterPosition();
+            yaw = player_.yaw();
+            person.animator.move(std::min(std::hypot(v.x, v.z), player_.speed() + 0.3f), world_.characterOnGround(), crouched_);
+        }
+        const glm::mat4 body = glm::rotate(glm::translate(glm::mat4(1.0f), place), yaw, glm::vec3(0, 1, 0));
+        const bool close = glm::length(place - camera_.view(1.0f).position) < 18.0f;
+        person.animator.update(seconds, body, person.body, close);
+    }
 }
 
 void StreetScene::draw(const Window& window, const Graphics& graphics, float scale)
@@ -125,19 +207,25 @@ void StreetScene::draw(const Window& window, const Graphics& graphics, float sca
     world_.collect(boxes_);
     renderer_.stream(world_.characterPosition(), false);
 
-    const glm::mat4 body = glm::rotate(
-        glm::translate(glm::mat4(1.0f), world_.characterPosition()), player_.yaw(), glm::vec3(0, 1, 0));
-    characters_ = {{body, {0.20f, 0.22f, 0.30f, 0.3f}}}; // 0.3 : uni, mais pas une boite
-    // Repere du regard et chemise, en attendant le vrai personnage.
-    const auto piece = [&](glm::vec3 center, glm::vec3 half, glm::vec3 color) {
-        boxes_.push_back({glm::scale(glm::translate(body, center), half), glm::vec4(color, 0.0f)});
-    };
-    piece({0, 1.56f, 0.24f}, {0.17f, 0.05f, 0.08f}, {0.95f, 0.75f, 0.30f});
-    piece({0, 1.15f, 0.25f}, {0.07f, 0.20f, 0.06f}, {0.85f, 0.85f, 0.88f});
-    piece({0, 1.13f, 0.29f}, {0.025f, 0.17f, 0.03f}, {0.62f, 0.10f, 0.12f});
+    characters_.clear();
+    drawn_.clear();
+    for (const auto& person : people_)
+        drawn_.push_back(&person->body);
+    if (people_.empty()) { // sans modele : la capsule et ses reperes
+        const glm::mat4 body = glm::rotate(
+            glm::translate(glm::mat4(1.0f), world_.characterPosition()), player_.yaw(), glm::vec3(0, 1, 0));
+        characters_ = {{body, {0.20f, 0.22f, 0.30f, 0.3f}}}; // 0.3 : uni, mais pas une boite
+        // Repere du regard et chemise, en attendant le vrai personnage.
+        const auto piece = [&](glm::vec3 center, glm::vec3 half, glm::vec3 color) {
+            boxes_.push_back({glm::scale(glm::translate(body, center), half), glm::vec4(color, 0.0f)});
+        };
+        piece({0, 1.56f, 0.24f}, {0.17f, 0.05f, 0.08f}, {0.95f, 0.75f, 0.30f});
+        piece({0, 1.15f, 0.25f}, {0.07f, 0.20f, 0.06f}, {0.85f, 0.85f, 0.88f});
+        piece({0, 1.13f, 0.29f}, {0.025f, 0.17f, 0.03f}, {0.62f, 0.10f, 0.12f});
+    }
 
     const float aspect = static_cast<float>(window.width()) / static_cast<float>(std::max(window.height(), 1));
-    renderer_.draw(camera_.view(aspect), boxes_, characters_, graphics, window.width(), window.height(), scale);
+    renderer_.draw(camera_.view(aspect), boxes_, characters_, drawn_, graphics, window.width(), window.height(), scale);
 }
 
 void StreetScene::drawOverlay(const Window& window, const FrameStats& stats, const HudInfo& info) const
@@ -171,7 +259,7 @@ void StreetScene::drawOverlay(const Window& window, const FrameStats& stats, con
         static_cast<int>(info.scale * 100.0f + 0.5f));
     text(136, 17, IM_COL32_WHITE, line);
 #ifdef __SWITCH__
-    const char* help = "Stick G : marche / trot   B : sprint   Stick D : caméra (clic : recentrer)   X : caisses   Y : 30/60   - : menu   + et - : quitter";
+    const char* help = "Stick G : marche / trot   B : sprint   A : sauter   clic G : accroupi   ZR : coup   Stick D : caméra   Y : 30/60   - : menu   + et - : quitter";
 #else
     const char* help = "ZQSD : trot   Ctrl : marche   Maj : sprint   Flèches : caméra   C : recentrer   F3 : caisses   F2 : 30/60   F1 : menu   Échap : quitter";
 #endif

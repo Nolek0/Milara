@@ -95,6 +95,7 @@ add_executable(milara
     src/core/FrameStats.cpp
     src/core/OptionsMenu.cpp
     src/core/DebugMenu.cpp
+    src/game/Animator.cpp
     src/game/Calibration.cpp
     src/game/CityCollisions.cpp
     src/game/FollowCamera.cpp
@@ -104,6 +105,7 @@ add_executable(milara
     src/game/StreetScene.cpp
     src/physics/PhysicsWorld.cpp
     src/physics/WorkerPool.cpp
+    src/render/Character.cpp
     src/render/Graphics.cpp
     src/render/GpuTimer.cpp
     src/render/InstancedMesh.cpp

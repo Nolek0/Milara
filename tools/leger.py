@@ -192,3 +192,26 @@ for obj in list(objects):
             put_keys(obj, moves_)
 after_ = {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objects}
 print(f"LEGER {PERSO} niveau {LEVEL} : {before_} -> {sum(after_.values())} triangles", after_)
+# --- Textures : une taille par role, divisee par 2 a mi-distance et par 4 de loin ---
+SIZES = {"peau": 2048, "rides": 1024, "peau_mat": 512, "costume": 1024, "haut": 1024, "bas": 1024, "chaussures": 512, "cheveux": 1024,
+         "degrade": 1024, "yeux": 256, "sourcils": 256, "cils": 256, "dents": 256, "langue": 128, "manteau": 512}
+seen_, memory, was_ = {}, 0.0, 0.0
+for obj in objects:
+    for mat_ in obj.data.materials:
+        for node in mat_.node_tree.nodes:
+            if node.type != "TEX_IMAGE" or node.image is None or node.image.name in seen_:
+                continue
+            image = node.image
+            seen_[image.name] = True
+            w_i, h_i = image.size
+            role = pathlib.Path(image.filepath).stem if pathlib.Path(image.filepath).stem in SIZES else obj.name.split(".")[0]
+            limit = max(SIZES.get(role, 512) >> LEVEL, 64)
+            if image.colorspace_settings.name == "Non-Color" and role not in ("rides", "peau_mat"):
+                limit = min(limit, 512 >> LEVEL)  # relief des tissus
+            was_ += w_i * h_i * 4 / 3
+            ratio = min(1.0, limit / max(w_i, h_i))
+            if ratio < 1.0:
+                image.scale(max(int(w_i * ratio), 4), max(int(h_i * ratio), 4))
+                image.pack()
+            memory += image.size[0] * image.size[1] * 4 / 3  # BC3/BC7 : un octet par point, avec les mipmaps
+print(f"TEXTURES {PERSO} niveau {LEVEL} : {len(seen_)} images, {was_ / 1e6:.1f} -> {memory / 1e6:.1f} Mo en memoire video")

@@ -1610,6 +1610,9 @@ extra("cadran", [disc, disc[::-1]], "hand_l", dark_)
 if os.environ.get("LEGER"):
     light_file = pathlib.Path(__file__).parent / "leger.py"
     exec(compile(light_file.read_text(encoding="utf-8"), light_file.name, "exec"))
+    if os.environ.get("JEU"):
+        game_file = pathlib.Path(__file__).parent / "export_jeu.py"
+        exec(compile(game_file.read_text(encoding="utf-8"), game_file.name, "exec"))
 bpy.context.view_layer.update()
 top = max((o.matrix_world @ v.co).z for o in objects for v in o.data.vertices)
 span = [f(v.co.x for o in objects for v in o.data.vertices) for f in (min, max)]

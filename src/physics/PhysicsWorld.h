@@ -47,6 +47,7 @@ public:
     void createCharacter(glm::vec3 feet, float radius, float height);
     void placeCharacter(glm::vec3 feet);
     void setCharacterVelocity(glm::vec3 horizontal);
+    bool jumpCharacter(float speed); // faux si Luca est deja en l'air
     glm::vec3 characterPosition() const; // lissee entre deux pas de physique
     glm::vec3 characterVelocity() const;
     bool characterOnGround() const;
