@@ -173,6 +173,7 @@ void Input::update()
     key(SDL_SCANCODE_RIGHT, Button::Right);
     key(SDL_SCANCODE_F1, Button::Minus);
     key(SDL_SCANCODE_F2, Button::Y);
+    key(SDL_SCANCODE_F3, Button::X);
 #endif
 }
 
@@ -197,9 +198,9 @@ std::string Input::heldNames() const
 const char* Input::helpText() const
 {
 #ifdef __SWITCH__
-    return "Y : 30 / 60 FPS    X : vibration    B (sticks relâchés) : mesurer le repos    - : cacher    + et - : quitter";
+    return "Y : 30 / 60 FPS    X : vibration    B (sticks relâchés) : mesurer le repos    - : retour    + et - : quitter";
 #else
-    return "Y ou F2 : 30 / 60 FPS    X : vibration    B : mesurer le repos    F1 : cacher    Échap : quitter";
+    return "Y ou F2 : 30 / 60 FPS    X : vibration    B : mesurer le repos    F1 : retour    Échap : quitter";
 #endif
 }
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Milara VERSION 0.1.0 LANGUAGES C CXX)
+project(Milara VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,7 +18,29 @@ FetchContent_Declare(imgui
     GIT_REPOSITORY https://github.com/ocornut/imgui.git
     GIT_TAG v1.91.5 GIT_SHALLOW TRUE)
 set(JSON_BuildTests OFF CACHE INTERNAL "")
-FetchContent_MakeAvailable(json imgui)
+FetchContent_Declare(glm
+    GIT_REPOSITORY https://github.com/g-truc/glm.git
+    GIT_TAG 1.0.1 GIT_SHALLOW TRUE)
+FetchContent_Declare(jolt
+    GIT_REPOSITORY https://github.com/jrouwe/JoltPhysics.git
+    GIT_TAG v5.7.0 GIT_SHALLOW TRUE
+    SOURCE_SUBDIR Build)
+set(OVERRIDE_CXX_FLAGS OFF CACHE INTERNAL "")
+set(ENABLE_ALL_WARNINGS OFF CACHE INTERNAL "")
+set(INTERPROCEDURAL_OPTIMIZATION OFF CACHE INTERNAL "")
+set(FLOATING_POINT_EXCEPTIONS_ENABLED OFF CACHE INTERNAL "")
+set(CPP_EXCEPTIONS_ENABLED ON CACHE INTERNAL "")
+set(CPP_RTTI_ENABLED ON CACHE INTERNAL "")
+set(GENERATE_DEBUG_SYMBOLS OFF CACHE INTERNAL "")
+set(DEBUG_RENDERER_IN_DEBUG_AND_RELEASE OFF CACHE INTERNAL "")
+set(PROFILER_IN_DEBUG_AND_RELEASE OFF CACHE INTERNAL "")
+set(ENABLE_OBJECT_STREAM OFF CACHE INTERNAL "")
+set(ENABLE_INSTALL OFF CACHE INTERNAL "")
+set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE INTERNAL "")
+foreach(option JPH_USE_DX12 JPH_USE_VK JPH_USE_MTL JPH_USE_CPU_COMPUTE)
+    set(${option} OFF CACHE INTERNAL "")
+endforeach()
+FetchContent_MakeAvailable(json imgui glm jolt)
 
 # --- SDL2 et glad selon la cible : MilaraPlatform les regroupe ---
 add_library(MilaraPlatform INTERFACE)
@@ -67,12 +89,17 @@ add_executable(milara
     src/core/FrameStats.cpp
     src/core/DebugMenu.cpp
     src/game/Calibration.cpp
+    src/game/PhysicsScene.cpp
+    src/physics/PhysicsWorld.cpp
+    src/physics/WorkerPool.cpp
+    src/render/BoxRenderer.cpp
+    src/render/Shader.cpp
     src/platform/Console.cpp
     src/platform/Paths.cpp
     src/platform/Window.cpp
     src/platform/Input.cpp)
 target_include_directories(milara PRIVATE src)
-target_link_libraries(milara PRIVATE imgui_lib MilaraPlatform nlohmann_json::nlohmann_json)
+target_link_libraries(milara PRIVATE imgui_lib MilaraPlatform nlohmann_json::nlohmann_json glm::glm Jolt)
 target_compile_definitions(milara PRIVATE
     SDL_MAIN_HANDLED
     JSON_HAS_FILESYSTEM=0
@@ -86,7 +113,7 @@ else()
 endif()
 
 if(NINTENDO_SWITCH)
-    nx_generate_nacp(OUTPUT milara.nacp NAME "Milara Calibration" AUTHOR "Yrn" VERSION "${PROJECT_VERSION}")
+    nx_generate_nacp(OUTPUT milara.nacp NAME "Milara" AUTHOR "Yrn" VERSION "${PROJECT_VERSION}")
     nx_create_nro(milara NACP milara.nacp ICON ${CMAKE_CURRENT_SOURCE_DIR}/platform/switch/icon.jpg
         ROMFS ${CMAKE_CURRENT_SOURCE_DIR}/assets)
     # main et main.npdm, a partir desquels tools/make_nsp.sh fabrique le NSP.

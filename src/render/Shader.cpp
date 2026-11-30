@@ -1,0 +1,83 @@
+#include "render/Shader.h"
+
+#include "core/Log.h"
+#include "platform/Paths.h"
+
+#include <glm/gtc/type_ptr.hpp>
+
+#include <fstream>
+#include <sstream>
+
+namespace milara {
+
+namespace {
+
+GLuint compile(GLenum type, const std::string& file)
+{
+    std::ifstream stream(paths::asset("shaders/" + file));
+    if (!stream) {
+        log::error("Shader introuvable : %s", file.c_str());
+        return 0;
+    }
+    std::stringstream text;
+    text << "#version 430 core\n" << stream.rdbuf();
+    const std::string source = text.str();
+    const char* pointer = source.c_str();
+
+    const GLuint shader = glCreateShader(type);
+    glShaderSource(shader, 1, &pointer, nullptr);
+    glCompileShader(shader);
+    GLint ok = 0;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        char message[1024] = {};
+        glGetShaderInfoLog(shader, sizeof(message), nullptr, message);
+        log::error("Shader %s : %s", file.c_str(), message);
+        glDeleteShader(shader);
+        return 0;
+    }
+    return shader;
+}
+
+}
+
+bool Shader::load(const std::string& vertexFile, const std::string& fragmentFile)
+{
+    const GLuint vertex = compile(GL_VERTEX_SHADER, vertexFile);
+    const GLuint fragment = compile(GL_FRAGMENT_SHADER, fragmentFile);
+    GLint ok = 0;
+    if (vertex && fragment) {
+        program_ = glCreateProgram();
+        glAttachShader(program_, vertex);
+        glAttachShader(program_, fragment);
+        glLinkProgram(program_);
+        glGetProgramiv(program_, GL_LINK_STATUS, &ok);
+        if (!ok) {
+            char message[1024] = {};
+            glGetProgramInfoLog(program_, sizeof(message), nullptr, message);
+            log::error("Assemblage %s : %s", fragmentFile.c_str(), message);
+            destroy();
+        }
+    }
+    glDeleteShader(vertex);
+    glDeleteShader(fragment);
+    return ok != 0;
+}
+
+void Shader::destroy()
+{
+    glDeleteProgram(program_);
+    program_ = 0;
+}
+
+void Shader::set(const char* name, const glm::mat4& value) const
+{
+    glUniformMatrix4fv(glGetUniformLocation(program_, name), 1, GL_FALSE, glm::value_ptr(value));
+}
+
+void Shader::set(const char* name, const glm::vec3& value) const
+{
+    glUniform3fv(glGetUniformLocation(program_, name), 1, glm::value_ptr(value));
+}
+
+}

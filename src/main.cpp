@@ -3,6 +3,7 @@
 #include "core/Log.h"
 #include "core/Settings.h"
 #include "game/Calibration.h"
+#include "game/PhysicsScene.h"
 #include "platform/Console.h"
 #include "platform/Input.h"
 #include "platform/Paths.h"
@@ -11,7 +12,9 @@
 #include <glad/glad.h>
 #include <SDL.h>
 
+#include <algorithm>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -51,14 +54,20 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& menu, co
     const Calibration calibration;
     int targetFps = settings.targetFps;
     int frame = 0;
-    bool overlay = settings.overlay;
+    const glm::vec3 sky(settings.clearColor[0], settings.clearColor[1], settings.clearColor[2]);
+    auto scene = std::make_unique<PhysicsScene>();
+    if (!scene->init())
+        log::error("Scene 3D indisponible");
+    bool calibrating = false;
+    float seconds = 0.0f;
     bool running = true;
     Uint64 previousStart = SDL_GetPerformanceCounter();
     float workMs = 0.0f;
 
     while (running) {
         const Uint64 start = SDL_GetPerformanceCounter();
-        stats.add(elapsedMs(previousStart, start), workMs);
+        seconds = elapsedMs(previousStart, start) / 1000.0f;
+        stats.add(seconds * 1000.0f, workMs);
         previousStart = start;
 
         SDL_Event event;
@@ -74,23 +83,32 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& menu, co
         if (input.quitRequested())
             running = false;
         if (input.pressed(Button::Minus))
-            overlay = !overlay;
+            calibrating = !calibrating;
         if (input.pressed(Button::Y)) {
             targetFps = targetFps == 30 ? 60 : 30;
             window.setTargetFps(targetFps);
             stats = FrameStats{};
         }
-        if (input.pressed(Button::X))
-            input.rumble();
-        if (input.pressed(Button::B))
-            input.resetDrift();
+        if (calibrating) {
+            if (input.pressed(Button::X))
+                input.rumble();
+            if (input.pressed(Button::B))
+                input.resetDrift();
+        } else {
+            scene->update(input, seconds);
+        }
 
         window.updateSize();
         glViewport(0, 0, window.width(), window.height());
         glClearColor(settings.clearColor[0], settings.clearColor[1], settings.clearColor[2], 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        if (overlay && menu.beginFrame()) {
-            calibration.draw(window, console, stats, input, targetFps);
+        if (!calibrating)
+            scene->draw(window, sky);
+        if (menu.beginFrame()) {
+            if (calibrating)
+                calibration.draw(window, console, stats, input, targetFps);
+            else if (settings.overlay)
+                scene->drawOverlay(window, stats, targetFps);
             menu.endFrame();
         }
 
@@ -109,6 +127,52 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& menu, co
         if (spent + 1.0f < frameMs)
             SDL_Delay(static_cast<Uint32>(frameMs - spent));
     }
+    scene->shutdown();
+}
+
+// Verification sans fenetre : les caisses doivent tomber, rester sur le sol,
+// s'arreter, puis le monde doit se vider. Renvoie 0 si tout va bien.
+int physicsTest()
+{
+    int failures = 0;
+    const auto check = [&](bool ok, const char* what) {
+        log::info("%s : %s", ok ? "OK" : "ECHEC", what);
+        failures += ok ? 0 : 1;
+    };
+    for (const int count : {100, 500}) {
+        auto world = std::make_unique<PhysicsWorld>();
+        world->addStatic({0, -0.5f, 0}, {40, 0.5f, 40}, glm::vec4(1));
+        for (int i = 0; i < count; ++i)
+            world->addBox({static_cast<float>(i % 5) * 1.3f, 2.0f + static_cast<float>(i / 25) * 1.2f,
+                static_cast<float>(i / 5 % 5) * 1.3f}, glm::vec3(0.5f), glm::vec4(1));
+        check(world->boxCount() == count, "toutes les caisses sont creees");
+        float total = 0.0f;
+        float worst = 0.0f;
+        int steps = 0;
+        const int frames = 900; // 30 secondes de jeu a 30 FPS
+        for (int i = 0; i < frames; ++i) {
+            steps += world->update(1.0f / 30.0f);
+            total += world->lastMs();
+            worst = std::max(worst, world->lastMs());
+        }
+        check(steps >= frames * 2 - 1 && steps <= frames * 2, "2 pas de physique par image");
+        std::vector<BoxInstance> boxes;
+        world->collect(boxes);
+        bool onGround = true;
+        for (const BoxInstance& box : boxes)
+            onGround = onGround && box.transform[3].y > -0.51f && box.transform[3].y < 60.0f;
+        check(onGround, "aucune caisse ne traverse le sol");
+        check(world->activeCount() == 0, "toutes les caisses finissent immobiles");
+        world->explode({2.6f, -0.5f, 2.6f}, 9.0f, 16.0f);
+        world->update(1.0f / 30.0f);
+        check(world->activeCount() > 0, "l'explosion les remet en mouvement");
+        world->removeBoxes();
+        check(world->boxCount() == 0 && world->update(1.0f / 30.0f) == 2, "le monde se vide");
+        log::info("%d caisses, %d coeurs : %.2f ms par image, pire %.2f ms", count, world->threadCount(),
+            static_cast<double>(total / static_cast<float>(frames)), static_cast<double>(worst));
+    }
+    log::info("Physique : %d echec(s)", failures);
+    return failures == 0 ? 0 : 1;
 }
 
 }
@@ -122,6 +186,12 @@ int main(int argc, char** argv)
     const bool pathsReady = paths::init();
     log::open();
     log::info("Milara demarre");
+    if (argc >= 2 && std::strcmp(argv[1], "--physics-test") == 0) {
+        const int failures = physicsTest();
+        log::close();
+        paths::shutdown();
+        return failures;
+    }
     if (!pathsReady)
         log::error("Dossier des fichiers du jeu inaccessible");
 
