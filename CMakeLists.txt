@@ -106,6 +106,7 @@ add_executable(milara
     src/render/Graphics.cpp
     src/render/GpuTimer.cpp
     src/render/InstancedMesh.cpp
+    src/render/Materials.cpp
     src/render/Model.cpp
     src/render/PostProcess.cpp
     src/render/SceneRenderer.cpp

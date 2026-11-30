@@ -8,3 +8,10 @@
 | nlohmann/json | 3.11.3 | MIT | https://github.com/nlohmann/json |
 | Jolt Physics | 5.7.0 | MIT | https://github.com/jrouwe/JoltPhysics |
 | GLM | 1.0.1 | MIT | https://github.com/g-truc/glm |
+| Photo de matière painted_plaster_wall | 1k | CC0 | https://polyhaven.com/a/painted_plaster_wall |
+| Photo de matière sandstone_blocks_08 | 1k | CC0 | https://polyhaven.com/a/sandstone_blocks_08 |
+| Photo de matière clay_roof_tiles_02 | 1k | CC0 | https://polyhaven.com/a/clay_roof_tiles_02 |
+| Photo de matière asphalt_02 | 1k | CC0 | https://polyhaven.com/a/asphalt_02 |
+| Photo de matière concrete_pavement | 1k | CC0 | https://polyhaven.com/a/concrete_pavement |
+| Photo de matière wood_cabinet_worn_long | 1k | CC0 | https://polyhaven.com/a/wood_cabinet_worn_long |
+| Photo de matière beige_wall_001 | 1k | CC0 | https://polyhaven.com/a/beige_wall_001 |

@@ -12,6 +12,7 @@ out vec3 vNormal;
 out vec4 vColor;
 out vec2 vUv;
 out vec3 vShade;
+flat out float vLayer;
 
 void main()
 {
@@ -25,5 +26,6 @@ void main()
     vColor = iColor;
     vUv = aUv;
     vShade = aShade.rgb;
+    vLayer = floor(aShade.a * 255.0 + 0.5);
     gl_Position = uViewProjection * world;
 }

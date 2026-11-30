@@ -1,6 +1,6 @@
 # Milara — Plan de la phase 2 (ville)
 
-Statut : **validé par Yrn le 30/11/2026**. Étape 1 écrite : un immeuble texturé (2 608 triangles, texture BC3 de 1024) s'affiche dans la rue, 46 vérifications réussies sur PC, **pas encore essayée sur Switch Lite**. Pour refaire le modèle : `tools/make_building.py` puis `tools/convert_model.py` dans Blender.
+Statut : **validé par Yrn le 30/11/2026**. Étape 1 écrite : un immeuble (5 008 triangles) s'affiche dans la rue, 46 vérifications réussies sur PC, **pas encore essayée sur Switch Lite**. À la demande de Yrn, les textures sont de vraies photos (Poly Haven, CC0) : `tools/make_materials.py` les assemble dans `assets/textures/materials.mta` (31 Mo, couleur + relief + poli). Pour refaire le modèle : `tools/make_building.py` puis `tools/convert_model.py` dans Blender.
 
 ## But
 
@@ -37,7 +37,7 @@ OpenStreetMap -> Blender + Blosm -> script Python Blender -> secteurs glTF -> co
 | Secteurs | 100 m x 100 m, chargés et déchargés autour de Luca dans un fil séparé |
 | LOD | 3 niveaux : détaillé, simple, boîte avec couleur de façade au loin |
 | Modèles | glTF lu par `tools/convert_model.py`, format binaire compact `.mdl` côté jeu |
-| Textures | Atlas par type de façade, BC3 sur PC et Switch (à confirmer sur console), mipmaps |
+| Textures | Photos de matières répétées en mètres, dans un tableau commun : BC3 et BC5 sur PC et Switch (à confirmer sur console), mipmaps |
 | Collisions | Formes simples par secteur, préparées à l'avance pour Jolt |
 | Lumière | Soleil + ombres existantes ; occlusion pré-calculée par sommet dans Blender, lightmaps plus tard |
 

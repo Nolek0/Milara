@@ -17,6 +17,7 @@ bool SceneRenderer::init(float characterRadius, float characterHeight)
     if (!ready_)
         return false;
     shadowsReady_ = shadows_.init();
+    materials_.init(paths::asset("textures/materials.mta"));
     cube_.init(InstancedMesh::cube());
     capsule_.init(InstancedMesh::capsule(characterRadius, characterHeight));
     glGenVertexArrays(1, &emptyArray_);
@@ -32,6 +33,7 @@ void SceneRenderer::shutdown()
     for (Placed& placed : models_)
         placed.model.shutdown();
     models_.clear();
+    materials_.shutdown();
     shadows_.shutdown();
     post_.shutdown();
     glDeleteVertexArrays(1, &emptyArray_);
@@ -48,10 +50,7 @@ bool SceneRenderer::addModel(const std::string& file, const glm::mat4& transform
         placed.file = file;
         if (!data.load(paths::asset("models/" + file)))
             return false;
-        if (!placed.model.init(data)) {
-            placed.model.shutdown();
-            return false;
-        }
+        placed.model.init(data);
         models_.push_back(std::move(placed));
         found = models_.end() - 1;
     }
@@ -111,7 +110,7 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     if (shadows)
         shadows_.render(view.position, view.forward, kSun, boxes, characters, cube_, capsule_, [this] {
             for (const Placed& placed : models_)
-                placed.model.draw(placed.all, false);
+                placed.model.draw(placed.all);
         });
     cull(view, boxes);
 
@@ -132,9 +131,9 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     surface_.set("uEffects", glm::vec3(shadows ? 1.0f : 0.0f, graphics.fog ? 1.0f : 0.0f,
         graphics.reflections ? 1.0f : 0.0f));
     shadows_.bind(surface_);
-    surface_.set("uAlbedo", 1);
+    materials_.bind(surface_);
     for (const Placed& placed : models_)
-        placed.model.draw(placed.visible, true);
+        placed.model.draw(placed.visible);
     cube_.draw(visible_);
     capsule_.draw(characters);
 

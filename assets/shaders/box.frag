@@ -3,12 +3,15 @@ in vec3 vNormal;
 in vec4 vColor;
 in vec2 vUv;
 in vec3 vShade;
+flat in float vLayer;
 
 uniform vec3 uSunDirection; // vers le soleil
 uniform vec3 uCamera;
 uniform vec3 uEffects; // ombres, brume, reflets : 1 ou 0
 uniform sampler2DArrayShadow uShadow;
-uniform sampler2D uAlbedo; // rvb : couleur, a : brillance
+uniform sampler2DArray uAlbedo; // rvb : couleur, a : poli
+uniform sampler2DArray uRelief;
+uniform float uPhotos; // 1 si les matieres sont chargees
 uniform mat4 uShadowMatrix[2];
 
 out vec4 oColor;
@@ -50,31 +53,67 @@ float lines(vec2 p, float width)
     return max(l.x, l.y) * fade;
 }
 
+// Relief d'une matiere, image avec le haut en premier.
+vec3 relief(vec3 at)
+{
+    vec2 m = texture(uRelief, at).rg * 2.0 - 1.0;
+    return vec3(m, sqrt(max(1.0 - dot(m, m), 0.0)));
+}
+
+// Sol a plat : la photo est posee en metres.
+void ground(float metres, float layer, float light, inout vec3 albedo, inout vec3 n, inout float polish)
+{
+    vec3 at = vec3(vWorld.xz / metres, layer);
+    vec4 texel = texture(uAlbedo, at);
+    albedo = texel.rgb * light * (0.94 + 0.12 * hash(floor(vWorld.xz / 7.0)));
+    polish = texel.a;
+    vec3 m = relief(at);
+    n = normalize(vec3(m.x, m.z, -m.y));
+}
+
 void main()
 {
     vec3 n = normalize(vNormal);
     vec3 albedo = pow(vColor.rgb, vec3(1.8)); // couleurs en lumiere lineaire
     int material = int(vColor.a + 0.5);
     float gloss = 0.0;
-    float occlusion = 1.0;
+    float polish = 0.0;
+    bool photos = uPhotos > 0.5;
 
     if (material == 4) { // lumiere : enseignes, lampadaires
         oColor = vec4(albedo * 2.6 + 0.02, 1.0);
         return;
     }
     if (material == 5) { // modele texture
-        vec4 texel = texture(uAlbedo, vUv);
-        albedo = texel.rgb * vColor.rgb;
-        gloss = texel.a;
-        occlusion = vShade.r;
+        albedo = vShade * 0.5;
+        if (photos) {
+            vec4 texel = texture(uAlbedo, vec3(vUv, vLayer));
+            albedo = texel.rgb * vShade;
+            polish = texel.a;
+            gloss = smoothstep(0.9, 0.98, texel.a);
+            vec3 side = dFdx(vWorld) * dFdy(vUv).y - dFdy(vWorld) * dFdx(vUv).y;
+            vec3 down = dFdy(vWorld) * dFdx(vUv).x - dFdx(vWorld) * dFdy(vUv).x;
+            float flip = dFdx(vUv).x * dFdy(vUv).y - dFdy(vUv).x * dFdx(vUv).y < 0.0 ? -1.0 : 1.0;
+            float size = max(dot(side, side), dot(down, down));
+            if (size > 1e-12) {
+                vec3 m = relief(vec3(vUv, vLayer));
+                float s = flip / sqrt(size);
+                n = normalize(side * s * m.x - down * s * m.y + n * m.z);
+            }
+        }
     } else if (material == 1 && n.y > 0.5) { // route : grain et plaques d'asphalte
-        float fade = clamp(1.0 - length(fwidth(vWorld.xz)) * 8.0, 0.0, 1.0);
-        albedo *= 1.0 + (hash(floor(vWorld.xz * 14.0)) - 0.5) * 0.10 * fade;
-        albedo *= 0.94 + 0.12 * hash(floor(vWorld.xz / 7.0));
+        if (photos)
+            ground(3.0, 3.0, 1.0, albedo, n, polish);
+        else
+            albedo *= 0.94 + 0.12 * hash(floor(vWorld.xz / 7.0));
     } else if (material == 3 && n.y > 0.5) { // dalles du trottoir
+        if (photos)
+            ground(1.8, 4.0, 1.25, albedo, n, polish);
+        else {
         vec2 tile = vWorld.xz * 1.25;
         albedo *= 0.92 + 0.14 * hash(floor(tile));
         albedo *= 1.0 - 0.38 * lines(tile, 0.015);
+        }
     } else if (material == 2 && abs(n.y) < 0.5) { // facade : etages et fenetres
         float along = abs(n.x) > 0.5 ? vWorld.z : vWorld.x;
         vec2 cell = vec2(along / 2.4, (vWorld.y - 1.1) / 3.1);
@@ -90,7 +129,8 @@ void main()
         float floorLine = 1.0 - smoothstep(0.03, 0.03 + edge.y, f.y);
         float alive = step(0.0, vWorld.y - 1.1);
         vec3 glass = mix(vec3(0.010, 0.016, 0.026), vec3(0.045, 0.060, 0.085), hash(floor(cell)));
-        albedo *= 0.96 + 0.06 * hash(floor(cell * 3.0));
+        if (photos) // crepi, ramene autour de 1
+            albedo *= texture(uAlbedo, vec3(along * 0.5, -vWorld.y * 0.5, 0.0)).rgb / 0.53;
         albedo = mix(albedo, albedo * 0.78, floorLine * alive);
         albedo = mix(albedo, albedo * 1.22, border * alive);
         albedo = mix(albedo, glass, window * alive);
@@ -102,8 +142,13 @@ void main()
         sun *= sunlight(n);
     vec3 bounce = vec3(0.30, 0.22, 0.16);
     vec3 skyLight = vec3(0.56, 0.62, 0.74);
-    vec3 color = albedo * (mix(bounce, skyLight, n.y * 0.5 + 0.5) * occlusion + sun * vec3(3.8, 3.15, 2.45));
+    vec3 color = albedo * (mix(bounce, skyLight, n.y * 0.5 + 0.5) + sun * vec3(3.8, 3.15, 2.45));
 
+    if (polish > 0.05 && sun > 0.0) { // eclat du soleil sur les matieres polies
+        vec3 middle = normalize(uSunDirection + normalize(uCamera - vWorld));
+        float power = exp2(1.0 + 8.0 * polish);
+        color += sun * vec3(3.8, 3.15, 2.45) * 0.04 * (power * 0.125 + 1.0) * pow(max(dot(n, middle), 0.0), power);
+    }
     if (gloss > 0.0 && uEffects.z > 0.5) { // le ciel se reflete dans les vitres
         vec3 toCamera = normalize(uCamera - vWorld);
         vec3 reflected = reflect(-toCamera, n);

@@ -2,6 +2,7 @@
 
 #include "render/Graphics.h"
 #include "render/InstancedMesh.h"
+#include "render/Materials.h"
 #include "render/Model.h"
 #include "render/PostProcess.h"
 #include "render/Shader.h"
@@ -51,6 +52,7 @@ private:
     InstancedMesh cube_;
     InstancedMesh capsule_;
     ShadowMap shadows_;
+    Materials materials_;
     std::vector<Placed> models_;
     int triangles_ = 0;
     PostProcess post_;

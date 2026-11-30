@@ -1,146 +1,47 @@
-"""Fabrique un immeuble texture de test, en glTF.
+"""Fabrique un immeuble de test, en glTF.
 
 Usage : blender -b --factory-startup -P tools/make_building.py -- sortie.glb largeur hauteur profondeur
 Repere Blender : facade vers -y, origine au pied de la facade, au milieu. Metres.
-Les textures sont dessinees ici par calcul, rien n'est telecharge.
+Les matieres (tools/materials.py) sont appliquees en metres ; la 2e carte UV porte le numero de matiere.
 """
-import math
+import pathlib
 import sys
 
 import bpy
 import numpy as np
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from materials import LAYERS  # noqa: E402
+
 args = sys.argv[sys.argv.index("--") + 1:]
 OUT, WIDTH, HEIGHT, DEPTH = args[0], float(args[1]), float(args[2]), float(args[3])
-SIZE = 1024
-rng = np.random.default_rng(11)
 
+# Teintes (lumiere lineaire) des matieres neutres et peintes.
+TINT = {"plaster": (0.98, 0.62, 0.30), "trim": (0.98, 0.90, 0.76), "shutter": (0.13, 0.30, 0.20),
+        "stone": (1.0, 0.95, 0.9), "wood": (0.85, 0.75, 0.65)}
+NUMBER = {name: i for i, name in enumerate(LAYERS)}
 
-# --- Texture : 16 cases de 256 pixels. Alpha = brillance (vitres). ---
-
-def noise(h, w, cell):
-    grid = rng.random((h // cell + 2, w // cell + 2))
-    y, x = np.mgrid[0:h, 0:w] / cell
-    iy, ix = y.astype(int), x.astype(int)
-    fy, fx = y - iy, x - ix
-    fy, fx = fy * fy * (3 - 2 * fy), fx * fx * (3 - 2 * fx)
-    return ((grid[iy, ix] * (1 - fx) + grid[iy, ix + 1] * fx) * (1 - fy)
-            + (grid[iy + 1, ix] * (1 - fx) + grid[iy + 1, ix + 1] * fx) * fy)
-
-
-def flat(color, grain, h=256, w=256):
-    n = (noise(h, w, 4) - 0.5) * grain + (noise(h, w, 32) - 0.5) * grain * 1.4
-    out = np.empty((h, w, 4))
-    out[..., :3] = np.array(color) * (1 + n[..., None])
-    out[..., 3] = 0.0
-    return out
-
-
-def plaster():
-    return flat((0.80, 0.63, 0.44), 0.12)
-
-
-def stone():
-    t = flat((0.62, 0.57, 0.50), 0.18)
-    for row in range(4):
-        y = row * 64
-        t[y:y + 3, :, :3] *= 0.62
-        for x in range((row % 2) * 64, 256, 128):
-            t[y:y + 64, x:x + 3, :3] *= 0.62
-    return t
-
-
-def window():
-    t = flat((0.30, 0.22, 0.15), 0.10)  # cadre en bois
-    glass = flat((0.10, 0.14, 0.19), 0.25)
-    glass[..., :3] *= np.linspace(1.5, 0.7, 256)[:, None, None]
-    glass[..., 3] = 1.0
-    for y0, y1 in ((14, 82), (90, 162), (170, 242)):
-        for x0, x1 in ((16, 121), (135, 240)):
-            t[y0:y1, x0:x1] = glass[y0:y1, x0:x1]
-    return t
-
-
-def shutter():
-    t = flat((0.16, 0.30, 0.24), 0.10)
-    for y in range(20, 236, 12):
-        t[y:y + 4, 24:232, :3] *= 0.5
-        t[y + 4:y + 6, 24:232, :3] *= 1.35
-    return t
-
-
-def door():
-    t = flat((0.30, 0.17, 0.10), 0.16)
-    for x0, x1 in ((18, 120), (136, 238)):
-        for y0, y1 in ((20, 110), (126, 236)):
-            t[y0:y1, x0:x1, :3] *= 0.8
-            t[y0:y0 + 4, x0:x1, :3] *= 0.5
-            t[y1 - 4:y1, x0:x1, :3] *= 1.5
-    t[:, 126:130, :3] *= 0.3
-    t[124:134, 110:118, :3] = (0.75, 0.60, 0.25)
-    return t
-
-
-def shop():
-    t = flat((0.10, 0.10, 0.11), 0.10)
-    glass = flat((0.16, 0.17, 0.18), 0.3)
-    glass[150:, :, :3] = flat((0.42, 0.30, 0.18), 0.5)[150:, :, :3]  # etageres
-    glass[..., 3] = 0.9
-    t[14:244, 12:244] = glass[14:244, 12:244]
-    t[:, 125:131, :] = (0.10, 0.10, 0.11, 0.0)
-    return t
-
-
-def roof():
-    t = flat((0.50, 0.26, 0.17), 0.22)
-    for y in range(0, 256, 32):
-        t[y:y + 5, :, :3] *= 0.5
-    for x in range(0, 256, 16):
-        t[:, x:x + 3, :3] *= 0.75
-    return t
-
-
-def awning():
-    t = flat((0.62, 0.15, 0.13), 0.08)
-    for x in range(0, 256, 64):
-        t[:, x:x + 32, :3] = flat((0.86, 0.82, 0.74), 0.08)[:, x:x + 32, :3]
-    return t
-
-
-TILES = {"plaster": plaster(), "stone": stone(), "window": window(), "shutter": shutter(),
-         "door": door(), "shop": shop(), "roof": roof(), "awning": awning(),
-         "metal": flat((0.13, 0.14, 0.15), 0.15), "trim": flat((0.74, 0.69, 0.60), 0.10)}
-atlas = np.full((SIZE, SIZE, 4), 0.5)
-place = {}
-for i, (name, tile) in enumerate(TILES.items()):
-    row, col = divmod(i, 4)
-    atlas[row * 256:row * 256 + 256, col * 256:col * 256 + 256] = np.clip(tile, 0, 1)
-    place[name] = (col, row)
-
-image = bpy.data.images.new("facade", SIZE, SIZE, alpha=True)
-image.alpha_mode = "CHANNEL_PACKED"
-image.pixels.foreach_set(np.flipud(atlas).astype(np.float32).ravel())
-image.file_format = "PNG"
-image.pack()
-
-# --- Geometrie ---
-
-verts, faces, uvs, shades = [], [], [], []
+verts, faces, uvs, layers, shades = [], [], [], [], []
 
 
 def quad(points, tile, shade=1.0, repeat=None):
-    """4 points dans le sens inverse des aiguilles vus de dehors. La case remplit la face."""
+    """4 points dans le sens inverse des aiguilles vus de dehors."""
     start = len(verts)
     verts.extend(points)
     faces.append((start, start + 1, start + 2, start + 3))
-    col, row = place[tile]
-    u1, v1 = repeat or (1.0, 1.0)
-    m = 6 / 256  # marge contre le melange des cases au loin
-    for (u, v), z in zip(((0, 0), (u1, 0), (u1, v1), (0, v1)), points):
-        u, v = m + u * (1 - 2 * m), m + v * (1 - 2 * m)
-        uvs.append(((col + u) / 4, 1 - (row + 1 - v) / 4))
+    scale = LAYERS[tile]["scale"]
+    p = np.array(points)
+    side = p[1] - p[0]
+    side = side / (np.linalg.norm(side) or 1)
+    up = p[3] - p[0]
+    up = up - side * up.dot(side)
+    up = up / (np.linalg.norm(up) or 1)
+    tint = np.array(TINT.get(tile, (1, 1, 1)))
+    for corner, point in zip(((0, 0), (1, 0), (1, 1), (0, 1)), p):
+        uvs.append((point.dot(side) / scale, point.dot(up) / scale) if scale else corner)
+        layers.append((NUMBER[tile] / 255.0, 0.0))
         # plus sombre au pied du mur : lumiere pre-calculee tres simple
-        shades.append(shade * (0.72 + 0.28 * min(z[2] / 2.0, 1.0)))
+        shades.append(tint * shade * (0.72 + 0.28 * min(point[2] / 2.0, 1.0)))
 
 
 def front(x0, x1, z0, z1, y, tile, shade=1.0, part=None):
@@ -148,25 +49,47 @@ def front(x0, x1, z0, z1, y, tile, shade=1.0, part=None):
 
 
 def box(x0, x1, y0, y1, z0, z1, tile, shade=1.0):
-    front(x0, x1, z0, z1, y0, tile, shade, (min((x1 - x0) / 2, 1), min((z1 - z0) / 2, 1)))
-    quad([(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)], tile, shade * 0.95, (0.2, 1))
-    quad([(x0, y1, z0), (x0, y0, z0), (x0, y0, z1), (x0, y1, z1)], tile, shade * 0.95, (0.2, 1))
-    quad([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], tile, shade, (1, 0.2))
-    quad([(x0, y1, z0), (x1, y1, z0), (x1, y0, z0), (x0, y0, z0)], tile, shade * 0.55, (1, 0.2))
+    front(x0, x1, z0, z1, y0, tile, shade)
+    quad([(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)], tile, shade * 0.95)
+    quad([(x0, y1, z0), (x0, y0, z0), (x0, y0, z1), (x0, y1, z1)], tile, shade * 0.95)
+    quad([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], tile, shade)
+    quad([(x0, y1, z0), (x1, y1, z0), (x1, y0, z0), (x0, y0, z0)], tile, shade * 0.55)
+
+
+def glazing(x0, x1, z0, z1, y, columns, rows, tile="wood"):
+    """Une fenetre : vitre unique, cadre et croisillons en relief."""
+    front(x0, x1, z0, z1, y, "glass")
+    bar, out = 0.055, y - 0.05
+    for i in range(columns + 1):
+        x = x0 + (x1 - x0 - bar) * i / columns
+        box(x, x + bar, out, y, z0, z1, tile)
+    for i in range(rows + 1):
+        z = z0 + (z1 - z0 - bar) * i / rows
+        box(x0, x1, out + 0.01, y, z, z + bar, tile)
 
 
 def opening(x0, x1, z0, z1, ox0, ox1, oz0, oz1, wall, fill, depth):
     """Un pan de mur avec une ouverture en retrait."""
-    front(x0, ox0, z0, z1, 0, wall, 1, (0.3, 1))
-    front(ox1, x1, z0, z1, 0, wall, 1, (0.3, 1))
+    front(x0, ox0, z0, z1, 0, wall)
+    front(ox1, x1, z0, z1, 0, wall)
     if oz0 > z0:
-        front(ox0, ox1, z0, oz0, 0, wall, 1, (0.5, 0.4))
-    front(ox0, ox1, oz1, z1, 0, wall, 1, (0.5, 0.4))
-    quad([(ox0, 0, oz0), (ox0, depth, oz0), (ox0, depth, oz1), (ox0, 0, oz1)], wall, 0.75, (0.2, 1))
-    quad([(ox1, depth, oz0), (ox1, 0, oz0), (ox1, 0, oz1), (ox1, depth, oz1)], wall, 0.75, (0.2, 1))
-    quad([(ox0, 0, oz0), (ox1, 0, oz0), (ox1, depth, oz0), (ox0, depth, oz0)], wall, 0.85, (1, 0.2))
-    quad([(ox0, depth, oz1), (ox1, depth, oz1), (ox1, 0, oz1), (ox0, 0, oz1)], wall, 0.5, (1, 0.2))
-    front(ox0, ox1, oz0, oz1, depth, fill, 0.95)
+        front(ox0, ox1, z0, oz0, 0, wall)
+    front(ox0, ox1, oz1, z1, 0, wall)
+    quad([(ox0, 0, oz0), (ox0, depth, oz0), (ox0, depth, oz1), (ox0, 0, oz1)], wall, 0.75)
+    quad([(ox1, depth, oz0), (ox1, 0, oz0), (ox1, 0, oz1), (ox1, depth, oz1)], wall, 0.75)
+    quad([(ox0, 0, oz0), (ox1, 0, oz0), (ox1, depth, oz0), (ox0, depth, oz0)], wall, 0.85)
+    quad([(ox0, depth, oz1), (ox1, depth, oz1), (ox1, 0, oz1), (ox0, 0, oz1)], wall, 0.5)
+    if fill == "window":
+        glazing(ox0, ox1, oz0, oz1, depth, 2, 3)
+    elif fill == "shop":
+        glazing(ox0, ox1, oz0, oz1, depth, 2, 1, "metal")
+    else:  # porte a panneaux
+        front(ox0, ox1, oz0, oz1, depth, "wood", 0.8)
+        mid = (ox0 + ox1) / 2
+        for a, b in ((ox0 + 0.1, mid - 0.08), (mid + 0.08, ox1 - 0.1)):
+            for c, d in ((0.2, 1.0), (1.2, 2.7)):
+                box(a, b, depth - 0.05, depth, oz0 + c, oz0 + d, "wood")
+        box(mid - 0.03, mid + 0.03, depth - 0.07, depth, oz0, oz1, "wood", 0.6)
 
 
 half = WIDTH / 2
@@ -244,24 +167,15 @@ for x in (-half * 0.5, half * 0.4):
 
 mesh = bpy.data.meshes.new("immeuble")
 mesh.from_pydata(verts, [], faces)
-layer = mesh.uv_layers.new(name="UVMap")
-layer.data.foreach_set("uv", np.array(uvs, dtype=np.float32).ravel())
+for name, values in (("UVMap", uvs), ("Matiere", layers)):
+    mesh.uv_layers.new(name=name).data.foreach_set("uv", np.array(values, dtype=np.float32).ravel())
 color = mesh.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
 rgba = np.ones((len(shades), 4), dtype=np.float32)
-rgba[:, :3] = np.array(shades, dtype=np.float32)[:, None]
+rgba[:, :3] = np.clip(shades, 0, 1)
 color.data.foreach_set("color", rgba.ravel())
-
-material = bpy.data.materials.new("facade")
-material.use_nodes = True
-nodes, links = material.node_tree.nodes, material.node_tree.links
-texture = nodes.new("ShaderNodeTexImage")
-texture.image = image
-shader = nodes["Principled BSDF"]
-links.new(texture.outputs["Color"], shader.inputs["Base Color"])
-mesh.materials.append(material)
+mesh.materials.append(bpy.data.materials.new("matieres"))
 for item in list(bpy.data.objects):
     bpy.data.objects.remove(item)
 bpy.context.scene.collection.objects.link(bpy.data.objects.new("immeuble", mesh))
-bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_yup=True,
-                          export_vertex_color="ACTIVE", export_image_format="AUTO")
+bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_yup=True, export_vertex_color="ACTIVE")
 print("IMMEUBLE", len(faces) * 2, "triangles", bays, "travees", floors, "etages")
