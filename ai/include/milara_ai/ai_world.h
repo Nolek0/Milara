@@ -6,6 +6,7 @@
 #include "pathfinder.h"
 #include "profiler.h"
 #include "rng.h"
+#include "settings.h"
 #include "traffic.h"
 #include "world_view.h"
 #include <vector>
@@ -17,6 +18,13 @@ struct AiConfig {
     int maxCars = 160;
     int pathBudget = 2500;     // nœuds explorés par image pour les chemins
     uint64_t seed = 0x4d696c617261ull;
+    PerceptionSettings perception;
+};
+
+// Un événement du jeu gardé quelques secondes (les PNJ réfléchissent chacun à leur rythme).
+struct TimedEvent {
+    GameEvent e;
+    double time;
 };
 
 // Un piéton en train de traverser (lu par les voitures).
@@ -55,6 +63,14 @@ public:
     WorldView* view() const { return view_; }
     const std::vector<ActiveCrossing>& crossings() const { return crossings_; }
     LightState lightFor(uint32_t node, int group) const;
+    int findPed(EntityId id) const;
+    int findCar(EntityId id) const;
+    // Perception : facteur de visibilité 0..1 d'un point pour ce piéton (cône, distance, lumière, murs).
+    float seeFactor(int ped, Vec3 target, float salience) const;
+    const std::vector<TimedEvent>& recentEvents() const { return events_; }
+    const AiConfig& config() const { return cfg_; }
+    // Pousse un événement directement (tests, missions) en plus de ceux du WorldView.
+    void pushEvent(const GameEvent& e);
     // Groupe de feu des voitures qui arrivent au nœud par ce tronçon (0xff si pas de feu).
     int signalGroupFor(uint32_t node, uint32_t edge) const;
 
@@ -65,6 +81,7 @@ public:
     // Statistiques (tests et rapport).
     struct Stats {
         uint64_t pedArrivals = 0, carArrivals = 0, pathFailures = 0, crossings = 0, deadlocks = 0;
+        uint64_t thinks = 0, rays = 0, eventsHeard = 0, eventsSeen = 0;
     } stats;
 
     // Rayon autour des carrefours (m) : où les piétons se rangent et où les voitures s'arrêtent.
@@ -101,6 +118,12 @@ private:
     char why_[256] = {0};
     void noteWhy(int car, const char* fmt, ...) const;
 
+    // Perception
+    std::vector<TimedEvent> events_;
+    void ingestEvents();
+    void updatePerception(float dt);
+    void perceive(int i, float dt);
+    void feelEvent(int i, const GameEvent& e); // événement qui touche directement ce piéton
     // Piétons
     void updatePeds(float dt);
     void pedRouteTarget(int i, float dt, Vec2& target, float& speed, bool& hold);

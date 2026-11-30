@@ -2,6 +2,7 @@
 // Le jeu lit ces structures pour placer les modèles et choisir les animations.
 #pragma once
 #include "math.h"
+#include "mind.h"
 #include "pathfinder.h"
 #include "world_view.h"
 #include <cstdint>
@@ -70,6 +71,7 @@ struct PedAgent {
     uint32_t crossingEdge = 0xffffffffu, crossingNode = 0xffffffffu;
     bool detailed = true;       // simulé en détail (près de Luca)
     int16_t carSeat = -1;       // >= 0 : dans une voiture
+    PedMind mind;               // perception, mémoire, émotions
 };
 
 // Style de conduite (étape 9 : prudent, pressé, taxi, police...).

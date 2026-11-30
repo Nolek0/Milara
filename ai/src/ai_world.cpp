@@ -30,6 +30,8 @@ bool AiWorld::init(const NavGraph* graph, WorldView* view, const AiConfig& cfg) 
     carGridNext_.assign(size_t(cfg.maxCars), -1);
     crossings_.clear();
     crossings_.reserve(size_t(cfg.maxPeds));
+    events_.clear();
+    events_.reserve(256);
     nodeMaxWidth_.assign(graph->nodes.size(), 0);
     for (uint32_t n = 0; n < graph->nodes.size(); ++n) {
         const NavLink* l = graph->linksOf(n);
@@ -88,6 +90,16 @@ int AiWorld::spawnPed(Vec2 pos, float walkSpeed) {
         p.walkSpeed = walkSpeed;
         p.route.lateral = rng_.range(-0.45f, 0.45f);
         p.heading = rng_.range(-kPi, kPi);
+        // Personnalité au hasard (la population la remplacera selon le type de passant).
+        Personality& pe = p.mind.pers;
+        pe.bravery = clampf(0.45f + rng_.gaussian() * 0.2f, 0.f, 1.f);
+        pe.aggression = clampf(0.3f + rng_.gaussian() * 0.18f, 0.f, 1.f);
+        pe.curiosity = clampf(0.5f + rng_.gaussian() * 0.2f, 0.f, 1.f);
+        pe.civic = clampf(0.5f + rng_.gaussian() * 0.2f, 0.f, 1.f);
+        pe.nervousness = clampf(0.4f + rng_.gaussian() * 0.2f, 0.f, 1.f);
+        pe.sociability = clampf(0.5f + rng_.gaussian() * 0.2f, 0.f, 1.f);
+        p.mind.thinkTimer = rng_.range(0.f, 0.25f); // réflexions étalées dans le temps
+        p.mind.lastThink = time_;
         return int(i);
     }
     return -1;
@@ -124,6 +136,18 @@ void AiWorld::despawnPed(int i) {
 void AiWorld::despawnCar(int i) {
     if (cars_[size_t(i)].ticket) pf_.cancel(cars_[size_t(i)].ticket);
     cars_[size_t(i)].active = false;
+}
+
+int AiWorld::findPed(EntityId id) const {
+    for (int i = 0; i < int(peds_.size()); ++i)
+        if (peds_[size_t(i)].active && peds_[size_t(i)].id == id) return i;
+    return -1;
+}
+
+int AiWorld::findCar(EntityId id) const {
+    for (int i = 0; i < int(cars_.size()); ++i)
+        if (cars_[size_t(i)].active && cars_[size_t(i)].id == id) return i;
+    return -1;
 }
 
 bool AiWorld::pedGoTo(int i, Vec2 dest, bool urgent) {
@@ -240,6 +264,8 @@ void AiWorld::update(float dt) {
     }
     rebuildCarLists();
     rebuildPedGrid();
+    ingestEvents();
+    updatePerception(dt);
     updateCars(dt);
     updatePeds(dt);
     prof_.addTime(AiSystem::Total, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());

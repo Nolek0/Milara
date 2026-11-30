@@ -1,4 +1,5 @@
 #include "sim_harness.h"
+#include "milara_ai/json.h"
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -44,6 +45,9 @@ bool SimHarness::init(const std::string& root, Vec2 c, float r, uint64_t seed, i
     cfg.maxPeds = maxPeds;
     cfg.maxCars = maxCars;
     cfg.seed = seed;
+    std::string err;
+    Json pj = Json::loadFile(root + "/assets/ai/perception.json", &err);
+    loadPerceptionSettings(pj, cfg.perception);
     ai.init(graph, world, cfg);
     world->playerMut().position = lift(c);
     carEdges.clear();

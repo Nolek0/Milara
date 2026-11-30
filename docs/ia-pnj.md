@@ -9,7 +9,7 @@ Branche `mac/ia-pnj`, faite sur le MacBook. Consigne : `docs/reprise-mac.md`.
 | 1. Socle | fait |
 | 2. Graphe | fait |
 | 3. Déplacement | fait |
-| 4. Perception | à faire |
+| 4. Perception | fait |
 | 5. Décision | à faire |
 | 6. Vie en ville | à faire |
 | 7. Réactions | à faire |
@@ -86,6 +86,17 @@ Contrôle de connexité : 99,4 % du réseau routier et 96,7 % des trottoirs form
 
 **Test** `circulation_10_minutes_sans_collision` : Centro, 140 piétons et 60 voitures, 10 minutes. Résultat : 0 choc voiture/voiture, 0 voiture/piéton, aucune voiture bloquée plus de 2 minutes (attente maximum 45 s), environ 3 sorties d'interblocage.
 
+## Perception (étape 4)
+
+Chaque piéton a un **esprit** (`mind.h`) : personnalité (courage, agressivité, curiosité, civisme, nervosité, sociabilité), émotions (peur, colère, curiosité, stress), **mémoire de 8 souvenirs** qui s'effacent, et le **signalement de Luca** s'il a été témoin.
+
+- **Vue** : cône de 120° (net) et 200° (vision du coin de l'œil, moins bonne), portée 45 m réduite la nuit dans le noir (jusqu'à 35 %) et par le brouillard, murs (rayon du jeu). On remarque Luca plus vite s'il court, a une arme, vise, ou est en voiture ; moins vite s'il est accroupi. Quelqu'un collé derrière soi est senti.
+- **Ouïe** : coup de feu 130 m, explosion 220 m, cri 35 m, klaxon 45 m, accident 40 m, coup de poing 12 m... Au-delà de la moitié de la portée, un mur étouffe le son. Un son entendu sans être vu donne une **position approximative**.
+- **Mémoire** : un souvenir normal s'efface en 60 s, un danger en 3 min, le signalement de Luca en 10 min. Un PNJ garde la **dernière position où il a vu** Luca, pas la vraie.
+- **Ressenti direct** : bousculade (la colère monte à chaque fois), coup, balle, voiture, arme pointée, voiture volée : réaction immédiate.
+- **Témoins** : un PNJ qui voit Luca commettre un crime retient sa tenue (`outfitId`), sa voiture (`vehicleLookId`), le crime, le lieu et l'heure ; avec une cagoule (`masked`), le signalement ne vaut presque rien.
+- Chaque PNJ réfléchit 4 fois par seconde au calme, 10 fois en alerte, 1 fois loin de Luca, à des moments décalés.
+
 ## Réglages
 
 Tout est dans `assets/ai/` :
@@ -93,6 +104,7 @@ Tout est dans `assets/ai/` :
 | Fichier | Ce qu'on y règle |
 | --- | --- |
 | `graphe_regles.json` | Zones, voies et vitesses par type de rue, feux, proportion de lieux par zone |
+| `perception.json` | Portée et angles de vue, portée de chaque bruit, durée des souvenirs, fréquence de réflexion |
 
 ## Limites connues
 
