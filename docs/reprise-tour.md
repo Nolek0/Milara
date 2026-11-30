@@ -30,6 +30,6 @@ Phase 2 (ville) : proposer un plan à Yrn avant d'installer Blender et Blosm.
 ## Personnages (à ne pas oublier)
 
 - Têtes validées : Luca, Sofia (en talons), Don Aurelio (version 2). Suivants : Enzo, Marco, Dante, Giulia Sarti.
-- **Visages animés, demandé par Yrn** : clignement des yeux, bouche qui s'ouvre (parole), dents et langue, expressions. Barbe, moustache, sourcils et cils doivent suivre.
+- **Visages animés, demandé par Yrn** : clignement des yeux, bouche qui s'ouvre (parole), dents et langue, expressions (peur, choc, colère, tristesse, joie, dégoût…). Barbe, moustache, sourcils et cils doivent suivre.
 - Cheveux à alléger pour la Switch, mouvement des cheveux par leurs os.
 - Les costumes actuels sont provisoires : chaque personnage aura sa tenue.

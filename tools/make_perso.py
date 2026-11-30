@@ -88,6 +88,23 @@ if PERSO == "sofia":  # Sofia Ferrante, 25 ans : elegante, froide, pommettes hau
                       "mouth/mouth-cupidsbow-incr": 0.35, "eyebrows/eyebrows-angle-up": 0.15},
             "brows": "eyebrow002", "iris": (0.26, 0.40, 0.24), "beard": 0.0, "lift": 0.3, "locks": 0, "long": 1.0}
     HEIGHT = 1.79  # 1,71 m plus les talons
+if PERSO == "enzo":  # Enzo Carvelli, 45 ans : bras droit, costaud, regard clair et froid, cicatrice
+    BODY = {
+        "macrodetails/caucasian-male-young": 0.72, "macrodetails/caucasian-male-old": 0.28,
+        "macrodetails/universal-male-young-maxmuscle-averageweight": 0.42, "macrodetails/universal-male-young-averagemuscle-averageweight": 0.20,
+        "macrodetails/universal-male-young-averagemuscle-maxweight": 0.13, "macrodetails/universal-male-old-averagemuscle-averageweight": 0.25,
+        "macrodetails/height/male-young-averagemuscle-averageweight-maxheight": 0.30,
+        "torso/torso-vshape-incr": 0.35, "neck/neck-scale-horiz-incr": 0.40, "neck/neck-scale-depth-incr": 0.20,
+    }
+    TETE = {"shape": {**both("eyes/eye-height2-decr", 0.50), **both("eyes/eye-eyefold-down", 0.55), **both("eyes/eye-bag-incr", 0.30),
+                      **both("eyes/eye-scale-incr", 0.15), **both("cheek/cheek-bones-incr", 0.45), **both("cheek/cheek-volume-decr", 0.30),
+                      "head/head-square": 0.45, "head/head-scale-vert-incr": 0.10, "chin/chin-width-incr": 0.35, "chin/chin-bones-incr": 0.50,
+                      "chin/chin-prominent-incr": 0.20, "nose/nose-hump-incr": 0.30, "nose/nose-width2-incr": 0.15, "nose/nose-trans-in": 0.12,
+                      "nose/nose-scale-horiz-incr": 0.10, "mouth/mouth-angles-down": 0.10, "mouth/mouth-upperlip-volume-decr": 0.25,
+                      "eyebrows/eyebrows-trans-down": 0.50, "eyebrows/eyebrows-angle-down": 0.40, "eyebrows/eyebrows-trans-forward": 0.6,
+                      "forehead/forehead-nubian-incr": 0.15},
+            "brows": "eyebrow012", "iris": (0.42, 0.52, 0.56), "beard": 2.2, "lift": 0.2, "locks": 0, "long": 1.0, "poils": 0.45}
+    HEIGHT = 1.87
 if PERSO == "don":  # Don Aurelio Ferrante, 65 ans : gros baron, visage lourd, cou epais, paupieres tombantes
     BODY = {
         "macrodetails/caucasian-male-young": 0.40, "macrodetails/caucasian-male-old": 0.60,
@@ -175,6 +192,7 @@ if PERSO == "sofia":
     parts["cils"] = Part("eyelashes", "eyelashes02")
     del parts["chaussures"]  # escarpins modelises dans talons_sofia.py
 
+parts["dents"], parts["langue"] = Part("teeth", "teeth_base"), Part("tongue", "tongue01")
 # --- Squelette et poids ---
 skel = json.loads((DATA / "rigs" / "game_engine.mhskel").read_text(encoding="utf-8"))
 raw = json.loads((DATA / "rigs" / "default_weights.mhw").read_text(encoding="utf-8"))["weights"]
@@ -313,6 +331,9 @@ ANGLES = [0.0, 0.35, 0.62, 0.85, 1.05, 1.22, 1.36, 1.50, 1.85, 2.05, 2.3, 2.7, 3
 LOW = [0.59, 0.60, 0.66, 0.54, 0.16, -0.22, -0.32, -0.10, -0.15, -0.62, -0.95, -1.15, -1.18]
 FULL = [0.76, 0.78, 0.86, 0.82, 0.60, 0.22, 0.12, 0.10, 0.06, -0.36, -0.66, -0.86, -0.88]
 WAVE = 0.42
+if PERSO == "enzo":  # degrade bas, net, cheveux courts
+    LOW = [0.60, 0.62, 0.60, 0.42, 0.10, -0.34, -0.40, -0.28, -0.32, -0.60, -0.84, -0.98, -1.00]
+    FULL = [0.74, 0.77, 0.78, 0.72, 0.70, 0.68, 0.66, 0.66, 0.64, 0.56, 0.40, 0.24, 0.20]
 if PERSO == "don":  # tempes degarnies, nuque courte
     LOW = [0.64, 0.70, 0.86, 0.66, 0.16, -0.22, -0.32, 0.02, 0.00, -0.35, -0.60, -0.78, -0.80]
     FULL = [0.82, 0.88, 1.06, 1.00, 0.78, 0.46, 0.40, 0.42, 0.36, 0.10, -0.16, -0.36, -0.40]
@@ -349,7 +370,7 @@ roots, areas = [], []
 for f in skull_faces:
     quad = body_t[f]
     m = quad.mean(0)
-    if PERSO == "don" and abs(m[0] - CENTRE[0]) > 0.66 and m[1] - EYE[1] < 0.26 and azimuth(m) < 2.0:
+    if PERSO in ("don", "enzo") and abs(m[0] - CENTRE[0]) > 0.66 and m[1] - EYE[1] < 0.26 and azimuth(m) < 2.0:
         continue  # rien sur l'oreille
     if density(m) > 0.02 and (abs(m[0] - CENTRE[0]) < 0.76 or m[1] - EYE[1] > 0.30):
         roots.append(quad)
@@ -605,13 +626,15 @@ for f_ in skull_faces:
         sizes.append(np.linalg.norm(np.cross(quad[2] - quad[0], quad[3] - quad[1])))
 if spots and TETE.get("poils"):  # seulement pour une barbe en volume
     sizes = np.array(sizes) / sum(sizes)
-    for pick in dice.choice(len(spots), 2700, p=sizes):
+    for pick in dice.choice(len(spots), 2700 if PERSO == "luca" else 9000, p=sizes):
         quad = spots[pick]
         u, v = dice.random(2)
         root = (quad[0] * (1 - u) + quad[1] * u) * (1 - v) + (quad[3] * (1 - u) + quad[2] * u) * v
         q, n = surface(root)
         if dice.random() > beard_at(q)[0]:
             continue
+        if PERSO != "luca" and dice.random() > max(float(np.clip((EYE[1] - q[1] - 0.62) / 0.30, 0.0, 1)), 0.75 * (abs(q[0]) < 0.34 and EYE[1] - q[1] > 0.58)):
+            continue  # sur les joues, la barbe est peinte et se fond
         r_ = q - EYE
         down, side = -r_[1], abs(r_[0])
         flow = np.array([np.sign(r_[0]) * 0.10, -1.0, 0.05])
@@ -622,12 +645,12 @@ if spots and TETE.get("poils"):  # seulement pour une barbe en volume
         flow = flow + dice.normal(0, 0.16, 3)
         flow -= n * flow.dot(n) * 0.75
         flow /= np.linalg.norm(flow)
-        long_ = (0.085 + 0.050 * (down > 0.95 and side < 0.34) - 0.025 * (side > 0.58) - 0.02 * (down < 0.76)) * dice.uniform(0.75, 1.25)
-        width = dice.uniform(0.026, 0.044)
+        long_ = (0.085 + 0.050 * (down > 0.95 and side < 0.34) - 0.025 * (side > 0.58) - 0.02 * (down < 0.76)) * dice.uniform(0.75, 1.25) * (TETE["poils"] if TETE["poils"] < 1 else 1)
+        width = dice.uniform(0.026, 0.044) * (1 if PERSO == "luca" else 0.36 if down > 0.8 else 0.26)
         column = int(dice.integers(4))
         across = np.cross(flow, n)
         across /= np.linalg.norm(across)
-        tip = q + flow * long_ + n * 0.020
+        tip = q + flow * long_ + n * (0.020 if PERSO == "luca" else 0.012)
         mid_ = q + flow * long_ * 0.5 + n * 0.018
         first = len(BEARD["v"])
         for c_, half_, t_ in ((q - n * 0.004, width, 1.0), (mid_, width * 0.9, 0.5), (tip, width * 0.8, 0.0)):
@@ -716,14 +739,18 @@ def material(name, image=None, color=(1, 1, 1), rough=0.6, alpha=False, skin=Fal
     else:
         b.inputs["Base Color"].default_value = (*color, 1)
     if skin:
-        b.inputs["Subsurface Weight"].default_value = 0.22 if PERSO == "don" else 0.12
+        b.inputs["Subsurface Weight"].default_value = 0.22 if PERSO in ("don", "enzo") else 0.12
         b.inputs["Subsurface Radius"].default_value = (0.01, 0.004, 0.002)
     b.inputs["Sheen Weight"].default_value = sheen
     return m
 
 
+USED = {}
+
+
 def build(name, coords, faces, uv, uvs, skin, mat, names=None, normals=None):
     used = np.unique(faces)
+    USED[name] = used
     remap = np.full(len(coords), -1)
     remap[used] = np.arange(len(used))
     polys, loops = [], []
@@ -802,10 +829,13 @@ def suit_paint(a):
     stripe = np.where(lying, np.abs((Y % 26) - 13) < 1.0, np.abs((X % 26) - 13) < 1.0)[..., None]
     cloth = cloth + stripe * 0.070
     black = np.array((0.055, 0.055, 0.060)) * (0.35 + 1.1 * light)
+    if PERSO == "enzo":  # provisoire : tout en noir, sans rayures
+        cloth = np.array((0.026, 0.026, 0.029)) * np.clip(grain, 0.2, 1.6) * 1.6
+        black = np.array((0.035, 0.034, 0.036)) * (0.4 + 1.0 * light)
     if PERSO == "don":  # chemise blanche
         black = np.array((0.045, 0.042, 0.045)) * (0.4 + 1.0 * light)
         cloth = np.array((0.60, 0.55, 0.46)) * (0.80 + 0.20 * np.clip(grain, 0.2, 1.6))
-    wine = np.array((0.42, 0.28, 0.09) if PERSO == "don" else (0.36, 0.030, 0.055)) * (0.75 + 0.25 * np.clip(light, 0.25, 0.7))
+    wine = np.array((0.42, 0.28, 0.09) if PERSO == "don" else (0.045, 0.045, 0.050) if PERSO == "enzo" else (0.36, 0.030, 0.055)) * (0.75 + 0.25 * np.clip(light, 0.25, 0.7))
     out = np.where(shirt, black, cloth)
     out = np.where(tie, wine, out)
     a[..., :3] = np.where(shoes, c, out)
@@ -913,6 +943,10 @@ def fade_texture():
     alpha = np.clip(dots * (0.45 + 0.5 * d) * np.clip(d / 0.06, 0, 1) + 0.80 * d ** 1.1, 0, 1)
     alpha = np.maximum(alpha, np.clip((d - 0.55) / 0.2, 0, 1))
     tone = (0.6 + 0.8 * r.random((h, w)))[..., None]
+    if PERSO == "enzo":  # tempes grises
+        temple = np.exp(-((turn - 1.40) / 0.55) ** 4) * np.clip((0.62 - high) / 0.25, 0, 1)
+        salt = (r.random((h, w)) < 0.12 + 0.55 * temple)[..., None]
+        return save_image("degrade", np.where(salt, np.array((0.24, 0.225, 0.21)), np.array((0.0150, 0.0115, 0.0095))) * tone, alpha)
     return save_image("degrade", np.array((0.150, 0.115, 0.092) if PERSO == "don" else (0.0420, 0.0185, 0.0090) if PERSO == "sofia" else (0.0125, 0.0080, 0.0058)) * tone, alpha)
 
 
@@ -996,24 +1030,37 @@ def old_skin(a, crease, beard):
     fine_ = soft_noise(r, h, w, 5)
     pores = np.clip((soft_noise(r, h, w, 3) - 0.66) * 4, 0, 1)
     c = a[..., :3] * np.array((0.93, 0.90, 0.88))
-    red = np.clip((0.48 * nose_ + 0.42 * cheeks + 0.25 * ears) * (0.35 + 1.1 * blotch) + 0.22 * (blotch - 0.45), 0, 0.85)[..., None]
+    worn = 1.0 if PERSO == "don" else 0.35
+    red = worn * np.clip((0.48 * nose_ + 0.42 * cheeks + 0.25 * ears) * (0.35 + 1.1 * blotch) + 0.22 * (blotch - 0.45), 0, 0.85)[..., None]
     c = c * (1 - red) + c * np.array((1.02, 0.72, 0.66)) * red
     veins = np.exp(-((soft_noise(r, h, w, 22) - 0.5) / 0.012) ** 2) * np.clip(nose_ + 0.8 * cheeks, 0, 1)  # petites veines
-    c = c * (1 - 0.14 * veins[..., None] * np.array((0.25, 1, 0.9)))
+    c = c * (1 - 0.14 * worn * veins[..., None] * np.array((0.25, 1, 0.9)))
     spots = np.clip((soft_noise(r, h, w, 9) - 0.90) * 12, 0, 1) * (soft_noise(r, h, w, 90) > 0.45)
-    c = c * (1 - 0.22 * spots[..., None] * np.array((0.7, 1, 1.15)))
-    c = c * (1 - 0.30 * under[..., None] * np.array((0.8, 1.0, 0.85)))  # cernes
+    c = c * (1 - 0.22 * worn * spots[..., None] * np.array((0.7, 1, 1.15)))
+    c = c * (1 - (0.30 if worn == 1 else 0.18) * under[..., None] * np.array((0.8, 1.0, 0.85)))  # cernes
     c = c * (0.96 + 0.08 * fine_)[..., None] * (1 - 0.05 * pores[..., None])
     zone = np.clip(beard * 1.25, 0, 1)
+    if PERSO == "enzo":  # les pattes rejoignent la barbe
+        zone = np.clip(zone + raster(np.exp(-((side - 0.72) / 0.13) ** 4 - ((high + 0.35) / 0.38) ** 4) * (p[:, 2] < -0.42) * (p[:, 2] > -0.95), h, w) * 0.75, 0, 1)
     c = c * (1 - 0.20 * zone[..., None] * np.array((1.0, 0.95, 0.85)))  # ombre de la barbe
     stub = r.random((h, w))
     stub = np.maximum(stub, np.roll(stub, 1, 0) * 0.99)
     tone = r.random((h, w))
     thick_ = 0.16 * TETE["beard"]
     hairs = (stub > 1 - thick_ * zone) & (zone > 0.05)
-    grey = np.where(tone > 0.42, 0.62 + 0.25 * r.random((h, w)), 0.10)
+    grey = np.where(tone > (0.42 if PERSO == "don" else 0.80), 0.62 + 0.25 * r.random((h, w)), 0.10)
     m = (hairs * (0.62 if TETE["beard"] < 1.5 else 0.72))[..., None]
     c = c * (1 - m) + grey[..., None] * m
+    if PERSO == "enzo":  # cicatrice : du sourcil gauche a la joue
+        X, Y = raster(np.where(front, p[:, 0] + 5, 0), h, w) - 5, raster(np.where(front, p[:, 1] + 5, 0), h, w) - 5
+        path_x = 0.40 + 0.16 * (0.22 - Y) - 0.035 * np.sin((Y + 0.1) * 4)
+        away = np.abs(X - path_x)
+        along_ = np.clip((0.33 - Y) / 0.10, 0, 1) * np.clip((Y + 0.52) / 0.22, 0, 1) * (1 - np.exp(-((Y + 0.02) / 0.10) ** 4))
+        scar = np.exp(-(away / (0.0105 + 0.0025 * np.sin(Y * 9))) ** 2) * along_ * (X > -4) * (Y > -4)
+        halo = np.exp(-(away / 0.034) ** 2) * along_ * (X > -4) * (Y > -4)
+        c = c * (1 - 0.10 * halo[..., None] * np.array((0.0, 1.0, 0.9)))
+        c = c * (1 - 0.62 * scar[..., None]) + np.array((0.80, 0.60, 0.54)) * 0.62 * scar[..., None]
+        crease = np.maximum(crease, 0.75 * np.exp(-(away / 0.011) ** 2) * along_ * (X > -4) * (Y > -4))
     a[..., :3] = c
     relief = 0.72 - 0.55 * crease - 0.025 * pores + 0.06 * (fine_ - 0.5) + 0.05 * (blotch - 0.5) + 0.035 * hairs
     save_image("rides", np.repeat(np.clip(relief, 0, 1)[..., None] ** 2.2, 3, -1), np.ones((h, w)))
@@ -1066,8 +1113,8 @@ def beard_paint(a):
     face = np.clip(face * (1 - 1.3 * lips), 0, 1)
     value = raster(face, h, w)
     a[..., :3] *= np.array((0.90, 0.80, 0.70))  # peau mate, mediterraneenne
-    if PERSO == "don":
-        crease = wrinkles(a) if os.environ.get("DON", "2") != "2" else np.clip(wrinkles(a) * 1.5, 0, 1)
+    if PERSO in ("don", "enzo"):
+        crease = wrinkles(a) * 0.55 if PERSO == "enzo" else wrinkles(a) if os.environ.get("DON", "2") != "2" else np.clip(wrinkles(a) * 1.5, 0, 1)
         above = np.clip(np.roll(crease, 3, 0) - crease, 0, 1)
         a[..., :3] = a[..., :3] * (1 - 0.12 * crease[..., None]) * (1 + 0.10 * above[..., None])
         a[..., :3] = a[..., :3].mean(-1, keepdims=True) * 0.12 + a[..., :3] * 0.88
@@ -1076,7 +1123,7 @@ def beard_paint(a):
             np.exp(-(((np.abs((body - parts["yeux"].coords.mean(0))[:, 0]) - 0.20) / 0.14) ** 4) - (((body - parts["yeux"].coords.mean(0))[:, 1] + 0.54) / 0.10) ** 4), h, w)
         a[..., :3] = a[..., :3] * (1 - pink[..., None]) + mid_tone * pink[..., None]
     grain = np.random.default_rng(1).random((h, w))
-    if PERSO == "don":
+    if PERSO in ("don", "enzo"):
         return old_skin(a, crease, value)
     mark = np.clip((np.clip(value * 1.35, 0, 1) * (0.20 + 0.30 * grain) * TETE["beard"])[..., None], 0, 0.85)
     a[..., :3] = a[..., :3] * (1 - mark) + np.array((0.16, 0.10, 0.075)) * mark
@@ -1092,9 +1139,9 @@ if PERSO == "sofia":  # les orteils sont dans l'escarpin
 skin_faces = np.array([groups[g] == "body" for g in base["group"]])
 skin_faces &= ~hidden[base["fvert"]].any(1)
 objects = [build("corps", body_t, base["fvert"][skin_faces], base["texco"], base["fuvs"][skin_faces], weights,
-                 material("peau", repaint(DATA / f"skins/textures/{'old' if PERSO == 'don' else 'young'}_lightskinned_{'female' if PERSO == 'sofia' else 'male'}_diffuse.png", "peau",
+                 material("peau", repaint(DATA / f"skins/textures/{'old' if PERSO == 'don' else 'middleage' if PERSO == 'enzo' else 'young'}_lightskinned_{'female' if PERSO == 'sofia' else 'male'}_diffuse.png", "peau",
                                           makeup_paint if PERSO == "sofia" else beard_paint), (1, 1, 1), 0.48, skin=True))]
-if PERSO == "don":  # relief des rides
+if PERSO in ("don", "enzo"):  # relief des rides
     nodes, links = objects[0].data.materials[0].node_tree.nodes, objects[0].data.materials[0].node_tree.links
     tex, bump = nodes.new("ShaderNodeTexImage"), nodes.new("ShaderNodeBump")
     tex.image = bpy.data.images.load(str(OUT / "rides.png"))
@@ -1105,16 +1152,19 @@ if PERSO == "don":  # relief des rides
 looks = {
     "costume": material("costume", repaint(DATA / f"clothes/{SUIT}/{SUIT}_diffuse.png", "costume", suit_paint), (1, 1, 1), 0.85),
     "yeux": material("yeux", repaint(DATA / f"eyes/materials/{EYES}_eye.png", "yeux", eye_paint), (1, 1, 1), 0.12),
-    "sourcils": material("sourcils", repaint(DATA / f"eyebrows/{BROWS}/{BROWS}.png", "sourcils", grey_brows) if PERSO == "don" else DATA / f"eyebrows/{BROWS}/{BROWS}.png", (1, 1, 1) if PERSO == "don" else (0.30, 0.22, 0.17), 0.7, True),
+    "sourcils": material("sourcils", repaint(DATA / f"eyebrows/{BROWS}/{BROWS}.png", "sourcils", grey_brows) if PERSO == "don" else DATA / f"eyebrows/{BROWS}/{BROWS}.png", (1, 1, 1) if PERSO == "don" else (0.16, 0.13, 0.11) if PERSO == "enzo" else (0.30, 0.22, 0.17), 0.7, True),
     "chaussures": material("chaussures", DATA / f"clothes/{SHOES}/{SHOES}_diffuse.png", (1, 1, 1), 0.35),
 }
+looks["dents"] = material("dents", DATA / "teeth/materials/teeth.png", (0.62, 0.56, 0.46), 0.35)
+looks["langue"] = material("langue", DATA / "tongue/tongue01/tongue01_diffuse.png", (1, 1, 1), 0.4)
 if "cils" in parts:
     looks["cils"] = material("cils", DATA / "eyelashes/eyelashes02/eyelashes02.png", (0.02, 0.015, 0.012), 0.8, True)
 for name, part in parts.items():
     objects.append(build(name, part.posed, part.faces, part.uv, part.uvs, part.skin, looks[name]))
 hair = build("cheveux", hv, hf, huv, np.array(hf), hw, material("cheveux", *((fine_texture(((0.044, 0.0185, 0.0085), (0.052, 0.0230, 0.0105), (0.064, 0.0295, 0.0135), (0.048, 0.0205, 0.0095))), (1, 1, 1), 0.50) if PERSO == "sofia"
         else (fine_texture(((0.030, 0.028, 0.027), (0.042, 0.040, 0.038), (0.055, 0.052, 0.050), (0.036, 0.034, 0.032)), (0.36, 0.35, 0.335) if os.environ.get("DON", "2") != "2" else (0.50, 0.485, 0.46), 0.58 if os.environ.get("DON", "2") != "2" else 0.76), (1, 1, 1), 0.52)
-        if PERSO == "don" else (hair_texture(), (0.85, 0.80, 0.78), 0.46)), True), ALL, hn)
+        if PERSO == "don" else (fine_texture(((0.016, 0.0115, 0.0085), (0.022, 0.0160, 0.0115), (0.030, 0.0220, 0.0160), (0.019, 0.0140, 0.0100)), (0.20, 0.19, 0.18), 0.13), (1, 1, 1), 0.52)
+        if PERSO == "enzo" else (hair_texture(), (0.85, 0.80, 0.78), 0.46)), True), ALL, hn)
 objects.append(hair)
 objects.append(build("degrade", fade_v, fade_f, fade_uv, fade_q, fade_w, material("degrade", fade_texture(), (1, 1, 1), 0.85, True), ALL, fade_n))
 if PERSO == "sofia":  # la raie : un fin trait de peau entre les deux cotes
@@ -1153,6 +1203,8 @@ def extra(name, polys, bone, mat):
     objects.append(obj)
 
 
+face_file = pathlib.Path(__file__).parent / "visages.py"
+exec(compile(face_file.read_text(encoding="utf-8"), face_file.name, "exec"))
 # Montre en or au poignet gauche.
 if PERSO == "sofia":
     shoe_ = pathlib.Path(__file__).parent / "talons_sofia.py"
@@ -1268,6 +1320,11 @@ if PICTURES:
         shot(f"tete_{who}_profil", (-1.25, -0.10, face_[2] + 0.02), (0, -0.07, face_[2] - 0.005), 700, 820, None, 100 / zoom)
         shot(f"tete_{who}_dos", (-0.55, 1.05, face_[2] + 0.04), (0, 0.05, face_[2] - 0.005), 700, 820, None, 100 / zoom)
         print("LUCA tete", who)
+        if "emotions" in args:
+            for mood in EMOTIONS:
+                feel(mood)
+                shot(f"emotion_{mood}", (-0.42, -1.10, face_[2] + 0.0), (0, -0.02, face_[2] - 0.012), 480, 560, None, 112 / zoom ** 0.5)
+            feel("neutre")
         if "pieds" in args:
             shot("pieds_cote", (1.3, -0.7, 0.35), (0, 0.02, 0.10), 800, 600, None, 70)
             shot("pieds_face", (-0.5, -1.4, 0.45), (0, 0.0, 0.12), 800, 600, None, 70)

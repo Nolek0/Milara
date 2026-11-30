@@ -12,6 +12,7 @@ def face_at(x, y):
     return np.array(hit), n_ if n_[2] > 0 else -n_
 
 
+MOUSTACHE_AT = len(hv)  # chaque poil (12 points) suit sa racine quand la bouche bouge
 for layer_, number in (("fond", 260), ("dessus", 330), ("fin", 150)):
     for _ in range(number):
         x_ = dice.uniform(-0.28, 0.28)
