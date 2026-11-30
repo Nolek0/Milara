@@ -43,8 +43,7 @@ foreach(option JPH_USE_DX12 JPH_USE_VK JPH_USE_MTL JPH_USE_CPU_COMPUTE)
 endforeach()
 FetchContent_MakeAvailable(json imgui glm jolt)
 if(NINTENDO_SWITCH)
-    # Jolt utilise alloca sans inclure son en-tete sur cette plateforme.
-    target_compile_options(Jolt PUBLIC "SHELL:-include alloca.h")
+    target_compile_options(Jolt PUBLIC "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/platform/switch/jolt_compat.h")
 endif()
 
 # --- SDL2 et glad selon la cible : MilaraPlatform les regroupe ---
