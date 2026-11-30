@@ -75,6 +75,53 @@ void ground(float metres, float layer, float light, inout vec3 albedo, inout vec
     n = normalize(vec3(m.x, m.z, -m.y));
 }
 
+// Ce qu'une vitre reflete : le ciel, ou les facades d'en face.
+vec3 mirrored(vec3 r)
+{
+    vec3 sky = mix(vec3(0.85, 0.62, 0.42), vec3(0.10, 0.24, 0.55), pow(max(r.y, 0.0), 0.42));
+    float roofs = 0.30 + 0.10 * hash(vec2(floor(atan(r.x, r.z) * 5.0), 3.0)); // ligne des toits
+    vec3 wall = vec3(0.30, 0.22, 0.15) * (0.8 + 0.4 * hash(vec2(floor(atan(r.x, r.z) * 5.0), 7.0)));
+    vec2 cell = fract(vec2(atan(r.x, r.z) * 30.0, r.y * 22.0));
+    wall *= 1.0 - 0.6 * step(0.3, cell.x) * step(cell.x, 0.7) * step(0.25, cell.y) * step(cell.y, 0.8);
+    vec3 street = vec3(0.12, 0.11, 0.10);
+    vec3 low = mix(street, wall, smoothstep(-0.08, 0.0, r.y));
+    return mix(low, sky, smoothstep(roofs - 0.02, roofs + 0.02, r.y));
+}
+
+// Une piece derriere la vitre, sans geometrie : on suit le regard jusqu'a ses murs.
+vec3 shopInside(vec2 uv, vec2 size, vec3 d, float seed)
+{
+    const float depth = 2.6;
+    vec3 room = vec3(size, depth);
+    vec3 p = vec3(uv * size, 0.0); // x a droite, y vers le bas, z vers le fond
+    vec3 t = (step(vec3(0.0), d) * room - p) / (d + vec3(1e-5));
+    float hit = min(t.x, min(t.y, t.z));
+    vec3 q = p + d * hit;
+    vec3 warm = mix(vec3(0.62, 0.50, 0.36), vec3(0.50, 0.54, 0.50), hash(vec2(seed, 1.0)));
+    vec3 color = warm * 0.55;
+    if (hit == t.y) {
+        if (d.y > 0.0) { // plancher
+            color = vec3(0.20, 0.12, 0.07) * (0.8 + 0.4 * hash(vec2(floor(q.x * 7.0), seed)));
+        } else { // plafond et lampes
+            vec2 lamp = abs(fract(vec2(q.x / 0.9, q.z / 1.2)) - 0.5);
+            color = warm * 0.5 + vec3(2.2, 1.8, 1.2) * (1.0 - smoothstep(0.12, 0.16, length(lamp)));
+        }
+    } else { // murs du fond et des cotes : etageres garnies
+        float along = hit == t.z ? q.x : q.z;
+        vec2 cell = vec2(along / 0.22, q.y / 0.42);
+        vec2 f = fract(cell);
+        vec2 id = floor(cell);
+        float height = 0.35 + 0.5 * hash(id + seed);
+        float item = step(0.10, f.x) * step(f.x, 0.90) * step(1.0 - height, f.y) * step(f.y, 0.92);
+        vec3 paint = mix(vec3(0.55, 0.16, 0.10), vec3(0.14, 0.28, 0.30), hash(id + seed + 4.0));
+        paint = mix(paint, vec3(0.75, 0.66, 0.45), step(0.6, hash(id + seed + 9.0)));
+        color = mix(warm * 0.30, paint * 0.6, item);
+        color = mix(color, vec3(0.16, 0.09, 0.05), step(0.92, f.y)); // planche
+    }
+    float light = 1.1 - 0.28 * q.z / depth - 0.25 * q.y / size.y; // plus sombre au fond et en bas
+    return color * light * 0.9;
+}
+
 void main()
 {
     vec3 n = normalize(vNormal);
@@ -100,6 +147,24 @@ void main()
     if (material == 5) { // modele texture
         albedo = vShade * 0.5;
         sky = vSky;
+        if (vLayer > 63.5) { // vitrine
+            float span = dFdx(vUv).x * dFdy(vUv).y - dFdy(vUv).x * dFdx(vUv).y;
+            vec3 across = (dFdx(vWorld) * dFdy(vUv).y - dFdy(vWorld) * dFdx(vUv).y) / span;
+            vec3 downward = (dFdy(vWorld) * dFdx(vUv).x - dFdx(vWorld) * dFdy(vUv).x) / span;
+            vec2 size = max(vec2(length(across), length(downward)), vec2(0.01));
+            vec3 look = normalize(vWorld - uCamera);
+            vec3 inside = vec3(dot(look, across) / size.x, dot(look, downward) / size.y, max(-dot(look, n), 0.02));
+            float seed = floor(dot(vWorld - across * vUv.x, vec3(1.7, 0.0, 2.3)) + 0.5);
+            vec3 seen = shopInside(clamp(vUv, 0.001, 0.999), size, inside, seed);
+            seen = mix(seen, vec3(0.16, 0.12, 0.09), 0.85 * smoothstep(14.0, 45.0, length(vWorld - uCamera))); // au loin, sans detail qui scintille
+            float fresnel = 0.06 + 0.94 * pow(1.0 - max(dot(n, -look), 0.0), 5.0);
+            vec3 result = uEffects.z > 0.5 ? mix(seen, mirrored(reflect(look, n)), clamp(fresnel + 0.10, 0.0, 1.0)) : seen;
+            float lit = max(dot(n, uSunDirection), 0.0) * (uEffects.x > 0.5 ? sunlight(n) : 1.0);
+            result += vec3(0.020, 0.017, 0.013) * lit; // voile de soleil sur le verre
+            float haze = uEffects.y > 0.5 ? 1.0 - exp(-dot(vWorld - uCamera, vWorld - uCamera) * 0.00006) : 0.0;
+            oColor = vec4(mix(result, vec3(0.72, 0.55, 0.40), clamp(haze, 0.0, 1.0)), 1.0);
+            return;
+        }
         if (photos) {
             vec4 texel = texture(uAlbedo, vec3(vUv, vLayer));
             albedo = texel.rgb * vShade;
@@ -167,9 +232,8 @@ void main()
     if (gloss > 0.0 && uEffects.z > 0.5) { // le ciel se reflete dans les vitres
         vec3 toCamera = normalize(uCamera - vWorld);
         vec3 reflected = reflect(-toCamera, n);
-        vec3 sky = mix(vec3(0.85, 0.62, 0.42), vec3(0.10, 0.24, 0.55), pow(max(reflected.y, 0.0), 0.42));
         float fresnel = 0.08 + 0.62 * pow(1.0 - max(dot(n, toCamera), 0.0), 4.0);
-        color = mix(color, sky, gloss * fresnel);
+        color = mix(color, mirrored(reflected), gloss * fresnel);
     }
     if (uEffects.y > 0.5) {
         float distance = length(vWorld - uCamera);

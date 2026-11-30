@@ -22,6 +22,7 @@ OUT, WIDTH, HEIGHT, DEPTH = args[0], float(args[1]), float(args[2]), float(args[
 TINT = {"plaster": (0.98, 0.62, 0.30), "trim": (0.98, 0.90, 0.76), "shutter": (0.13, 0.30, 0.20),
         "stone": (1.0, 0.95, 0.9), "wood": (0.85, 0.75, 0.65)}
 NUMBER = {name: i for i, name in enumerate(LAYERS)}
+NUMBER["shop"] = 64  # vitrine : faux interieur dessine par box.frag, sans photo
 
 verts, faces, uvs, layers, shades = [], [], [], [], []
 
@@ -52,7 +53,7 @@ def quad(points, tile, shade=1.0, repeat=None):
     start = len(verts)
     verts.extend(points)
     faces.append((start, start + 1, start + 2, start + 3))
-    scale = LAYERS[tile]["scale"]
+    scale = LAYERS[tile]["scale"] if tile in LAYERS else 0.0
     p = np.array(points)
     side = p[1] - p[0]
     side = side / (np.linalg.norm(side) or 1)
@@ -91,9 +92,9 @@ def box(x0, x1, y0, y1, z0, z1, tile, shade=1.0):
     quad([(x0, y1, z0), (x1, y1, z0), (x1, y0, z0), (x0, y0, z0)], tile, shade * 0.55)
 
 
-def glazing(x0, x1, z0, z1, y, columns, rows, tile="wood"):
+def glazing(x0, x1, z0, z1, y, columns, rows, tile="wood", pane="glass"):
     """Une fenetre : vitre unique, cadre et croisillons en relief."""
-    front(x0, x1, z0, z1, y, "glass")
+    front(x0, x1, z0, z1, y, pane)
     bar, out = 0.055, y - 0.05
     for i in range(columns + 1):
         x = x0 + (x1 - x0 - bar) * i / columns
@@ -128,7 +129,7 @@ def opening(x0, x1, z0, z1, ox0, ox1, oz0, oz1, wall, fill, depth):
     if fill == "window":
         glazing(ox0, ox1, oz0, oz1, depth, 2, 3)
     elif fill == "shop":
-        glazing(ox0, ox1, oz0, oz1, depth, 2, 1, "metal")
+        glazing(ox0, ox1, oz0, oz1, depth, 2, 1, "metal", "shop")
     else:  # porte a panneaux
         front(ox0, ox1, oz0, oz1, depth, "wood", 0.8)
         mid = (ox0 + ox1) / 2
