@@ -208,34 +208,3 @@ for k_ in range(420):
         path = rest_on_body(path)
     strand(q, n, 1, (0.035 if baby else 0.085) * dice.uniform(0.7, 1.3), swept, 0, int(dice.integers(4)), 6, 0,
            (even(path, 8 if baby else 18), even(outward(path), 8 if baby else 18)))
-
-
-def sofia_texture():
-    """Quatre rubans de cheveux tres fins, separes, aux bords transparents ; chatain chaud, pointes plus claires."""
-    h, w = 1024, 2048
-    r = np.random.default_rng(16)
-    color, alpha = np.zeros((h, w, 3)), np.zeros((h, w))
-    t = np.linspace(0, 1, h)[:, None]  # 0 pointe, 1 racine
-    tints = np.array(((0.044, 0.0185, 0.0085), (0.052, 0.0230, 0.0105), (0.064, 0.0295, 0.0135), (0.048, 0.0205, 0.0095)))
-    for k in range(4):
-        x0, span = k * w // 4, w // 4
-        x = (np.arange(span) / span)[None, :]
-        order = np.sort(r.random(230))  # du fond vers le dessus
-        groups_ = r.uniform(0.12, 0.88, 7)
-        for z in order:
-            g = groups_[int(r.integers(7))]
-            c = g * 0.55 + r.normal(0.5, 0.20) * 0.45
-            line = 0.5 + (c - 0.5) * (0.62 + 0.38 * t) + r.normal(0, 0.035) * np.sin(np.pi * t) + r.normal(0, 0.012) * np.sin(6 * t + r.uniform(0, 6))
-            half = r.uniform(0.0022, 0.0055) * (0.55 + 0.45 * np.clip(t * 2.5, 0, 1))
-            tip = abs(r.normal(0, 0.17))
-            body_ = np.clip(1.6 - np.abs(x - line) / half, 0, 1)
-            body_ = body_ * np.clip((t - tip) / 0.12, 0, 1) * np.clip((0.925 + r.normal(0, 0.022) - t) / 0.05, 0, 1) * np.clip(np.minimum(x, 1 - x) / 0.03, 0, 1)
-            tone = float(np.exp(r.normal(0, 0.60))) * (0.40 + 0.60 * z)
-            glow = 1 + 0.55 * (1 - t) + 0.45 * np.exp(-((t - 0.70) / 0.12) ** 2)
-            glow = glow * (1 - 0.35 * np.clip((t - 0.80) / 0.18, 0, 1))
-            m = body_[..., None]
-            color[:, x0:x0 + span] = color[:, x0:x0 + span] * (1 - m) + tints[k] * tone * glow[..., None] * m
-            alpha[:, x0:x0 + span] = np.maximum(alpha[:, x0:x0 + span], body_)
-    flat = np.repeat(tints, w // 4, 0)[None] * 0.5
-    color = np.where(alpha[..., None] > 0.02, color, flat)
-    return save_image("cheveux", color, alpha)
