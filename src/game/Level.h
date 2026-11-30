@@ -30,6 +30,7 @@ public:
     };
     const std::vector<Prop>& props() const { return props_; } // modeles a dessiner
     const std::vector<std::string>& propModels() const { return propModels_; } // objets repetes
+    const std::vector<float>& propRanges() const { return propRanges_; }
     const std::string& propFile() const { return propFile_; }
     int boxCount() const { return boxCount_; }
     int crateCount() const { return static_cast<int>(crates_.size()); }
@@ -44,6 +45,7 @@ private:
     std::vector<Crate> crates_;
     std::vector<Prop> props_;
     std::vector<std::string> propModels_;
+    std::vector<float> propRanges_;
     std::string propFile_;
     std::vector<glm::vec3> path_;
     glm::vec3 spawn_{0.0f};

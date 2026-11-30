@@ -74,6 +74,8 @@ bool Level::load(const std::string& path, PhysicsWorld& world, CityCollisions* c
         }
         for (const nlohmann::json& item : root.value("prop_models", nlohmann::json::array()))
             propModels_.push_back(item.get<std::string>());
+        for (const nlohmann::json& item : root.value("prop_ranges", nlohmann::json::array()))
+            propRanges_.push_back(item.get<float>());
         propFile_ = root.value("props", std::string());
         for (const nlohmann::json& item : root.at("crates"))
             crates_.push_back({vector(item, "center"), vector(item, "size") * 0.5f, vector(item, "color")});

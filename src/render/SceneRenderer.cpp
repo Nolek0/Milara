@@ -184,7 +184,8 @@ void SceneRenderer::unload(Placed& placed)
     placed.map = 0;
 }
 
-bool SceneRenderer::loadProps(const std::vector<std::string>& models, const std::string& file)
+bool SceneRenderer::loadProps(
+    const std::vector<std::string>& models, const std::vector<float>& ranges, const std::string& file)
 {
     constexpr float kCell = 64.0f;
     for (const std::string& name : models) {
@@ -195,6 +196,10 @@ bool SceneRenderer::loadProps(const std::vector<std::string>& models, const std:
         model.init(data);
         propModels_.push_back(model);
     }
+    propRanges_ = ranges;
+    propRanges_.resize(propModels_.size(), 150.0f);
+    for (const float range : propRanges_)
+        propFar_ = std::max(propFar_, range);
     propVisible_.resize(propModels_.size());
     propCasters_.resize(propModels_.size());
     std::ifstream stream(paths::asset("models/" + file), std::ios::binary);
@@ -210,10 +215,11 @@ bool SceneRenderer::loadProps(const std::vector<std::string>& models, const std:
         std::uint32_t count = 0;
         if (!stream.read(reinterpret_cast<char*>(&count), sizeof(count)) || count > 1000000u)
             return false;
+        std::vector<float> values(static_cast<std::size_t>(count) * 5); // x, y, z, angle, taille
+        if (count > 0 && !stream.read(reinterpret_cast<char*>(values.data()), static_cast<std::streamsize>(values.size() * sizeof(float))))
+            return false;
         for (std::uint32_t i = 0; i < count; ++i) {
-            float v[5] = {}; // x, y, z, angle, taille
-            if (!stream.read(reinterpret_cast<char*>(v), sizeof(v)))
-                return false;
+            const float* v = &values[static_cast<std::size_t>(i) * 5];
             const std::pair<int, int> key(static_cast<int>(std::floor(v[0] / kCell)), static_cast<int>(std::floor(v[2] / kCell)));
             const auto found = cells.emplace(key, propCells_.size());
             if (found.second) {
@@ -231,8 +237,8 @@ bool SceneRenderer::loadProps(const std::vector<std::string>& models, const std:
 // Les objets proches et devant la camera, et ceux qui font de l'ombre autour.
 void SceneRenderer::gatherProps(const View& view)
 {
-    constexpr float kSee = 150.0f;
-    constexpr float kShade = 48.0f;
+    constexpr float kShade = 40.0f;
+    constexpr float kShadeRange = 79.0f; // les tout petits objets ne font pas d'ombre
     for (std::vector<BoxInstance>& list : propVisible_)
         list.clear();
     for (std::vector<BoxInstance>& list : propCasters_)
@@ -242,15 +248,16 @@ void SceneRenderer::gatherProps(const View& view)
     for (const PropCell& propCell : propCells_) {
         const glm::vec2 to = propCell.center - eye;
         const float away = glm::length(to) - 46.0f;
-        if (away > kSee)
+        if (away > propFar_)
             continue;
         const bool ahead = glm::dot(to, forward) > -55.0f;
         for (const auto& item : propCell.items) {
             const glm::vec3 p(item.second.transform[3]);
             const float d = glm::length(glm::vec2(p.x, p.z) - eye);
-            if (ahead && d < kSee && glm::dot(glm::vec2(p.x, p.z) - eye, forward) > -6.0f)
+            const float range = propRanges_[static_cast<std::size_t>(item.first)];
+            if (ahead && d < range && glm::dot(glm::vec2(p.x, p.z) - eye, forward) > -6.0f)
                 propVisible_[static_cast<std::size_t>(item.first)].push_back(item.second);
-            if (d < kShade)
+            if (d < kShade && range > kShadeRange)
                 propCasters_[static_cast<std::size_t>(item.first)].push_back(item.second);
         }
     }

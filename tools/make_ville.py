@@ -18,7 +18,8 @@ from mathutils import Vector
 from mathutils.geometry import tessellate_polygon
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from citymesh import Mesh, Solid, bench, cathedral, circle, lamp, local, tower, tree, write_solids  # noqa: E402
+import streetprops  # noqa: E402
+from citymesh import Mesh, Solid, cathedral, circle, local, tower, write_solids  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets" / "models" / "ville"
@@ -207,6 +208,7 @@ shown = np.maximum(water, 0.3 - np.minimum(edge, foot))
 step("eau")
 
 built = np.zeros((SPAN, SPAN), bool)
+yards = np.zeros((SPAN, SPAN), bool)  # cours interieures
 grass = np.zeros((SPAN, SPAN), bool)
 for p in city["parks"]:
     mask(move(p), grass)
@@ -327,10 +329,36 @@ buildings = [b for b in buildings if not any(
 buildings = [b for b in buildings if min(water[cell(q)] for q in b["outline"]) > 0.5 or land_fill[cell(middle(b["outline"]))]]
 for b in buildings:
     mask(b["outline"], built)
+    for h in b["holes"]:
+        mask(h, yards)
 for t in towers:
     mask(circle(*t[0], t[3] + 1, 20), built)
 mask([frame(-93, -55), frame(83, -55), frame(83, 55), frame(-93, 55)], built)
+built &= ~yards
 keepout = spread(built, 2)
+
+
+def noise(size, seed):
+    """Bruit doux sur toute la carte, de 0 a 1."""
+    n = SPAN // size + 2
+    g = np.random.default_rng(seed).random((n, n), np.float32)
+    t = (np.arange(SPAN) % size / size).astype(np.float32)
+    t = t * t * (3 - 2 * t)
+    k = np.arange(SPAN) // size
+    rows = g[k][:, :] * (1 - t)[:, None] + g[k + 1][:, :] * t[:, None]
+    return rows[:, k] * (1 - t)[None] + rows[:, k + 1] * t[None]
+
+
+# Les terrains nus deviennent des jardins, et les cours aussi.
+bare = ~spread(built, 3) & (edge > 6.0) & (foot > 2.5) & (shown > 4) & ~land_fill & (lanes > 3)
+bare &= noise(56, 5) > 0.36
+for k in range(0, SPAN, 512):
+    bare[k:k + 512] &= limit(gx[None, :], gy[k:k + 512][:, None]) < 0
+square_mask = np.zeros((SPAN, SPAN), bool)
+mask([plain(0, -97), plain(272, -97), plain(272, 97), plain(0, 97)], square_mask)
+mask([frame(-106, -68), frame(96, -68), frame(96, 68), frame(-106, 68)], square_mask)
+bare &= ~square_mask
+grass |= bare | (yards & ~spread(built, 1))
 step(f"{len(buildings)} batiments, {len(towers)} tours")
 
 # --- Immeubles ---
@@ -343,6 +371,18 @@ def get(store, p, kind=Mesh):
 
 WALLS = [(0.80, 0.56, 0.30), (0.84, 0.68, 0.44), (0.72, 0.40, 0.26), (0.86, 0.78, 0.62), (0.66, 0.54, 0.42),
          (0.78, 0.50, 0.36), (0.70, 0.66, 0.58), (0.62, 0.32, 0.24), (0.82, 0.74, 0.52)]
+FACADE = []  # (objet, point, angle, hauteur absolue)
+deco = np.random.default_rng(12)
+
+
+def contains(poly, p):
+    odd = False
+    for (x0, y0), (x1, y1) in zip(poly, poly[1:] + poly[:1]):
+        if (y0 > p[1]) != (y1 > p[1]) and p[0] < (x1 - x0) * (p[1] - y0) / (y1 - y0) + x0:
+            odd = not odd
+    return odd
+
+
 for b in buildings:
     m = middle(b["outline"])
     mesh, extra, solid = get(base, m), get(detail, m), get(solids, m, Solid)
@@ -354,6 +394,8 @@ for b in buildings:
     tint = tuple(min(c * shade, 1.0) for c in tint)
     tall = b["height"] > 42
     quay = land_fill[cell(m)]
+    style, shops = deco.random(), deco.random() < 0.62
+    storeys = int((b["height"] - 4.6) / 3.4)
     for ring in [b["outline"]] + b["holes"]:
         run = 0.0
         for p, q in zip(ring, ring[1:] + ring[:1]):
@@ -362,6 +404,28 @@ for b in buildings:
             s0, s1 = run, run + bays * 2.7
             run = s1
             wall = "plaster" if quay else "curtain" if tall and not b["landmark"] else "facade" if w > 1.6 else "plaster"
+            if wall == "facade" and ring is b["outline"] and w > 2.6 and not b["landmark"]:
+                out = ((q[1] - p[1]) / w, -(q[0] - p[0]) / w)
+                centre_ = ((p[0] + q[0]) / 2 + out[0] * 2.5, (p[1] + q[1]) / 2 + out[1] * 2.5)
+                if not built[cell(centre_)]:
+                    turn = math.atan2(out[1], out[0])
+                    for k in range(bays):
+                        t = (k + 0.5) / bays
+                        c = (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
+                        dice = deco.random()
+                        if shops and b["height"] > 7:
+                            if dice < 0.24:
+                                FACADE.append((f"store_{int(style * 30) % 3}", c, turn, high + 3.62))
+                            elif dice < 0.30:
+                                FACADE.append((f"enseigne_{int(dice * 1000) % 3}", c, turn, high + 3.25))
+                            elif dice < 0.303:
+                                FACADE.append(("croix", c, turn, high + 3.3))
+                        if style < 0.42 and storeys > 0 and bays > 1:
+                            for fl in range(storeys):
+                                if (k + fl * (style < 0.2)) % 2 == 0 and deco.random() < 0.5:
+                                    FACADE.append((f"balcon_{int(deco.integers(3))}" if deco.random() < 0.55 else "balcon_nu", c, turn, high + 4.2 + 3.4 * fl + 0.72))
+                        elif storeys > 0 and deco.random() < 0.07:
+                            FACADE.append(("clim", c, turn, high + 4.2 + 3.4 * int(deco.integers(storeys)) + 0.05))
             # uv comptees depuis le haut du terrain, pour que la boutique soit au niveau de la rue
             rows = [(ground, 0.48), (min(high + 4.2, h), 0.95), (h, 1.0)]
             for (h0, k0), (h1, k1) in zip(rows, rows[1:]):
@@ -377,6 +441,16 @@ for b in buildings:
                 extra.face([(*p2, h - 0.35), (*q2, h - 0.35), (*q2, h + 0.05), (*p2, h + 0.05)], "trim", c)
                 extra.face([(*p2, h + 0.05), (*q2, h + 0.05), (*q, h + 0.05), (*p, h + 0.05)], "trim", c)
         solid.ring(ring, ground - 1, h)
+    if area(b["outline"]) > 70 and not quay and not b["landmark"] and b["height"] < 42:  # vie sur les toits
+        xs, ys = [v[0] for v in b["outline"]], [v[1] for v in b["outline"]]
+        garden = style > 0.90
+        for _ in range(12 if garden else int(deco.integers(1, 5))):
+            c = (deco.uniform(min(xs), max(xs)), deco.uniform(min(ys), max(ys)))
+            if contains(b["outline"], c) and not any(contains(v, c) for v in b["holes"]):
+                dice = deco.random()
+                name = (f"buisson_{int(dice * 100) % 3}" if dice < 0.45 else "pot" if dice < 0.75 else f"jardiniere_{int(dice * 100) % 3}") if garden \
+                    else "cheminee" if dice < 0.5 else "antenne" if dice < 0.82 else "parabole"
+                FACADE.append((name, c, dice * 6.28, h))
     loops = [b["outline"]] + b["holes"]
     flat = [q for ring in loops for q in ring]
     top, color = ("roof", (0.70, 0.60, 0.54)) if b["height"] < 24 and not b["landmark"] and not quay else ("trim", (0.42, 0.40, 0.38))
@@ -509,31 +583,7 @@ for c in city["canals"]:
 step(f"{walls} morceaux de quai")
 
 # --- Objets repetes ---
-prop_rng = np.random.default_rng(3)
-PROPS = {}
-for k in range(4):
-    PROPS[f"arbre_{k}"] = Mesh()
-    tree(PROPS[f"arbre_{k}"], 0, 0, 1.0, prop_rng)
-PROPS["lampe"] = Mesh()
-lamp(PROPS["lampe"], 0, 0, 1, 0)
-PROPS["banc"] = Mesh()
-bench(PROPS["banc"], 0, 0, 1, 0)
-for k, cloth in enumerate(((0.62, 0.10, 0.08), (0.90, 0.84, 0.70), (0.12, 0.30, 0.18), (0.85, 0.55, 0.15))):
-    m = PROPS[f"terrasse_{k}"] = Mesh()
-    m.prism(circle(0, 0, 0.04, 5), 0, 2.5, "metal", cap=False)
-    ring = circle(0, 0, 1.6, 8)
-    for a, b in zip(ring, ring[1:] + ring[:1]):
-        m.face([(*a, 2.15), (*b, 2.15), (0, 0, 2.75)], "plaster", cloth)
-        m.face([(*b, 2.14), (*a, 2.14), (0, 0, 2.72)], "plaster", cloth, sky=0.5)
-    m.prism(circle(0, 0, 0.45, 8), 0.70, 0.75, "wood")
-    for q in circle(0, 0, 0.95, 3, 0.4):
-        f = local(*q, 1, 0)
-        m.box(f, -0.2, 0.2, -0.2, 0.2, 0.40, 0.45, "wood", (0.7, 0.5, 0.4), bottom=True)
-        m.box(f, -0.03, 0.03, -0.2, 0.2, 0.0, 0.40, "metal")
-CRATE = [(0.70, 0.20, 0.15), (0.15, 0.32, 0.50), (0.80, 0.55, 0.15), (0.25, 0.42, 0.30)]
-for k, color in enumerate(CRATE):
-    m = PROPS[f"conteneur_{k}"] = Mesh()
-    m.box(local(0, 0, 1, 0), -3.0, 3.0, -1.2, 1.2, 0, 2.6, "plaster", color)
+PROPS = streetprops.build()
 placed = {name: [] for name in PROPS}
 taken = set()
 
@@ -543,6 +593,14 @@ def put(name, p, yaw=0.0, scale=1.0, height=0.0, trunk=0.0):
     placed[name].append((p[0], z, -p[1], yaw, scale))
     if trunk:
         get(thins, p, Solid).ring(circle(*p, trunk, 4), z - 0.5, z + 4)
+
+
+def put_at(name, p, yaw, z):
+    placed[name].append((p[0], z, -p[1], yaw, 1.0))
+
+
+for item in FACADE:
+    put_at(*item)
 
 
 def free(p, road=0.9):
@@ -595,10 +653,11 @@ inside = np.zeros((SPAN, SPAN), bool)
 for k in range(0, SPAN, 512):
     inside[k:k + 512] = limit(gx[None, :], gy[k:k + 512][:, None]) < 420
 wood = np.argwhere(grass[::3, ::3] & inside[::3, ::3] & ~keepout[::3, ::3] & (shown[::3, ::3] > 3)) * 3
-for j, i in wood[rng.choice(len(wood), min(7000, len(wood)), replace=False)]:
+for j, i in wood[rng.choice(len(wood), min(16000, len(wood)), replace=False)]:
     p = (float(gx[i]), float(gy[j]))
     if free(p, 2.0):
-        put(f"arbre_{int(rng.integers(4))}", p, rng.uniform(0, 6.28), rng.uniform(1.0, 2.0), trunk=0.25)
+        name = "cypres" if rng.random() < 0.16 else f"arbre_{int(rng.integers(4))}"
+        put(name, p, rng.uniform(0, 6.28), rng.uniform(0.8, 1.7), trunk=0.25)
 for u in np.arange(-80, 84, 16):
     for v in (-62, 62):
         if free(frame(u, v)):
@@ -629,9 +688,237 @@ border = np.argwhere(spread(built, 6) & ~spread(built, 4) & (edge > 4.0) & ~gras
 for j, i in border[rng.choice(len(border), min(30000, len(border)), replace=False)]:
     p = (float(gx[i]), float(gy[j]))
     far = math.hypot(p[0] - origin[0], p[1] - origin[1])
-    if cafes < 900 and (far < 420 or canal[j, i] < 8 or rng.random() < 0.05) and not in_cathedral(p, 6) and free(p, 3.5):
-        put(f"terrasse_{int(p[0] // 30 + p[1] // 30) % 4}", p, rng.uniform(0, 6.28), trunk=0.4)
+    if cafes < 1500 and (far < 520 or canal[j, i] < 8 or rng.random() < 0.10) and not in_cathedral(p, 6) and free(p, 3.5):
+        turn = rng.uniform(0, 6.28)
+        put(f"terrasse_{int(p[0] // 30 + p[1] // 30) % 4}", p, turn, trunk=0.4)
+        for seat in circle(p[0], p[1], 0.95, 3, 0.4 + turn):
+            if rng.random() < 0.6:
+                put(f"assis_{int(rng.integers(8))}", seat, math.atan2(p[1] - seat[1], p[0] - seat[0]))
         cafes += 1
+
+# --- Vie de rue : voitures garees, passages, mobilier, gens ---
+life = np.random.default_rng(31)
+nodes = {}
+for r in roads:
+    if r["kind"] in ("pedestrian", "service"):
+        continue
+    for a, b in zip(r["points"], r["points"][1:]):
+        if math.dist(a, b) < 0.1:
+            continue
+        for p, q in ((a, b), (b, a)):
+            nodes.setdefault((round(p[0], 1), round(p[1], 1)), []).append((q, r["width"], r["kind"]))
+cross_grid = {}
+for p, links in nodes.items():
+    if len(links) >= 3:
+        cross_grid.setdefault((int(p[0] // 24), int(p[1] // 24)), []).append(p)
+
+
+def near_crossing(p, reach):
+    gx_, gy_ = int(p[0] // 24), int(p[1] // 24)
+    return any(math.dist(p, q) < reach for i in (-1, 0, 1) for j in (-1, 0, 1) for q in cross_grid.get((gx_ + i, gy_ + j), ()))
+
+
+VARIANTS = (8, 10, 14, 18)
+striped = set()
+for p, links in nodes.items():
+    if len(links) < 3 or max(v[1] for v in links) < 8:
+        continue
+    for q, width, kind in links:
+        d = math.dist(p, q)
+        others = [v[1] for v in links if v[0] != q]
+        away = max(others) / 2 + 3.2
+        u = ((q[0] - p[0]) / d, (q[1] - p[1]) / d)
+        c = (p[0] + u[0] * away, p[1] + u[1] * away)
+        key = (int(c[0] // 7), int(c[1] // 7))
+        if width < 7.5 or key in striped or abs(edge[cell(c)] + width / 2) > 1.2 or lanes[cell(c)] < 0.5 or d + 6 < away:
+            continue
+        striped.add(key)
+        put(f"passage_{min(VARIANTS, key=lambda v: abs(v - width + 0.6))}", c, math.atan2(u[1], u[0]))
+        if kind in ("primary", "secondary") or max(others) > 12:
+            for s in (-1, 1):
+                e = (c[0] - u[1] * (width / 2 + 0.7) * s - u[0] * 1.9, c[1] + u[0] * (width / 2 + 0.7) * s - u[1] * 1.9)
+                if edge[cell(e)] > 0.2 and not built[cell(e)] and s > 0:
+                    put("feu", e, math.atan2(u[1], u[0]))
+        for s in (-1, 1):
+            for k in (-2, -1, 0, 1, 2):
+                e = (c[0] - u[1] * (width / 2 + 0.5) * s + u[0] * k * 1.1, c[1] + u[0] * (width / 2 + 0.5) * s + u[1] * k * 1.1)
+                if abs(k) == 2 and edge[cell(e)] > 0.1 and not built[cell(e)]:
+                    put("borne", e)
+
+CARS = [n for n in PROPS if n.startswith(("citadine", "berline"))]
+VANS = [n for n in PROPS if n.startswith("fourgon")]
+count = 0
+for r in roads:
+    if r["kind"] not in ("residential", "unclassified", "tertiary", "secondary") or r["width"] < 8 or r["level"] != 0:
+        continue
+    fill = 0.30 + 0.45 * life.random()
+    pos = life.uniform(2, 6)
+    travelled = 0.0
+    for a, b in zip(r["points"], r["points"][1:]):
+        length = math.dist(a, b)
+        if length < 0.1:
+            continue
+        dx, dy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+        while pos < travelled + length:
+            t = pos - travelled
+            pos += 5.7
+            for s in (-1, 1):
+                off = (r["width"] / 2 - 1.0) * s
+                p = (a[0] + dx * t - dy * off, a[1] + dy * t + dx * off)
+                if life.random() > fill or not -1.7 < edge[cell(p)] < -0.5 or near_crossing(p, 12) or lanes[cell(p)] < 1:
+                    continue
+                name = VANS[int(life.integers(len(VANS)))] if life.random() < 0.07 else CARS[int(life.integers(len(CARS)))]
+                turn = math.atan2(dy, dx) + (math.pi if s > 0 else 0)
+                put(name, p, turn)
+                f_ = local(p[0], p[1], dx, dy)
+                get(thins, p, Solid).ring([f_(-2.0, -0.85), f_(2.0, -0.85), f_(2.0, 0.85), f_(-2.0, 0.85)], float(altitude(*p)) - 0.2, float(altitude(*p)) + 1.4, True)
+                count += 1
+        travelled += length
+step(f"{count} voitures garees")
+
+AVENUE = [("poubelle", 10), ("panneau", 9), ("jardiniere", 12), ("scooters", 10), ("velos", 9), ("banc", 8), ("boite", 3), ("borne_eau", 3),
+          ("colonne", 3), ("kiosque", 2), ("fontaine", 2), ("bacs", 4), ("pot", 10)]
+STREET = [("poubelle", 9), ("panneau", 8), ("jardiniere", 8), ("scooters", 16), ("velos", 12), ("bacs", 9), ("pot", 14), ("borne_eau", 3), ("boite", 2), ("bornes", 8)]
+WALK = [("jardiniere", 18), ("pot", 14), ("banc", 14), ("velos", 10), ("poubelle", 8), ("fontaine", 3), ("colonne", 3), ("kiosque", 3), ("bornes", 6), ("scooters", 5)]
+people = 0
+for r in roads:
+    if r["kind"] == "service" or r["level"] != 0:
+        continue
+    walk, avenue = r["kind"] == "pedestrian", r["kind"] in ("primary", "secondary", "tertiary")
+    table = WALK if walk else AVENUE if avenue else STREET
+    weights = np.array([w for _, w in table], float)
+    weights /= weights.sum()
+    pos, travelled = 3.0, 0.0
+    for a, b in zip(r["points"], r["points"][1:]):
+        length = math.dist(a, b)
+        if length < 0.1:
+            continue
+        dx, dy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+        while pos < travelled + length:
+            t = pos - travelled
+            pos += 7.0
+            for s in (-1, 1):
+                off = (r["width"] / 2 + (0.9 if not walk else -0.9)) * s
+                p = (a[0] + dx * t - dy * off, a[1] + dy * t + dx * off)
+                c = cell(p)
+                toward = math.atan2(-dx * s, dy * s)  # vers la chaussee
+                central = math.hypot(*p) < 900
+                if life.random() < (0.30 if central else 0.16) and people < 9000:
+                    more = r["width"] / 2 + life.uniform(1.0, 2.4) if not walk else life.uniform(0, r["width"] / 2)
+                    e = (a[0] + dx * t - dy * more * s, a[1] + dy * t + dx * more * s)
+                    if not built[cell(e)] and (walk or edge[cell(e)] > 0.5) and shown[cell(e)] > 1.5:
+                        for k in range(2 if life.random() < 0.45 else 1):
+                            turn = life.uniform(0, 6.28)
+                            put(f"passant_{int(life.integers(8))}", (e[0] + 0.75 * k, e[1] + 0.2 * k), math.pi if k else 0.0 if life.random() < 0.5 else turn)
+                            people += 1
+                if life.random() > 0.46 or not free(p, 0.35):
+                    continue
+                name = table[int(life.choice(len(table), p=weights))][0]
+                if name == "scooters":
+                    for k in range(int(life.integers(2, 6))):
+                        e = (p[0] + dx * 0.85 * k, p[1] + dy * 0.85 * k)
+                        if edge[cell(e)] > 0.2 and not built[cell(e)]:
+                            put(f"scooter_{int(life.integers(4))}", e, toward + life.uniform(-0.15, 0.15))
+                elif name == "velos":
+                    put("arceau", p, toward)
+                    for k in (-0.9, 0.0, 0.9):
+                        if life.random() < 0.75:
+                            put(f"velo_{int(life.integers(3))}", (p[0] + dx * k, p[1] + dy * k), toward + life.uniform(-0.1, 0.1))
+                elif name == "bornes":
+                    for k in range(4):
+                        e = (p[0] + dx * 1.4 * k, p[1] + dy * 1.4 * k)
+                        if edge[cell(e)] > 0.1 and not built[cell(e)]:
+                            put("borne", e)
+                elif name in ("jardiniere", "panneau"):
+                    put(f"{name}_{int(life.integers(3))}", p, toward, trunk=0.3 if name == "jardiniere" else 0)
+                elif name == "banc":
+                    put("banc", p, toward + math.pi / 2)
+                else:
+                    put(name, p, toward, trunk={"kiosque": 1.5, "colonne": 0.6, "bacs": 0.6}.get(name, 0))
+        travelled += length
+
+# Jardins : buissons, haies, fleurs, bancs.
+inner = grass & inside & ~keepout & (shown > 2) & (edge > 1.5)
+rim = inner & ~(np.roll(inner, 2, 0) & np.roll(inner, -2, 0) & np.roll(inner, 2, 1) & np.roll(inner, -2, 1))
+near_town = np.zeros((SPAN, SPAN), bool)
+for k in range(0, SPAN, 512):
+    near_town[k:k + 512] = limit(gx[None, :], gy[k:k + 512][:, None]) < 0
+for spots, amount, choice in ((rim & near_town, 13000, "bord"), (inner & near_town, 9000, "milieu")):
+    where = np.argwhere(spots)
+    for j, i in where[life.choice(len(where), min(amount, len(where)), replace=False)]:
+        p, dice = (float(gx[i]), float(gy[j])), life.random()
+        if not free(p, 1.5):
+            continue
+        if choice == "bord":
+            vertical = bool(inner[j, max(i - 3, 0)] != inner[j, min(i + 3, SPAN - 1)])
+            name = "haie" if dice < 0.45 else f"buisson_{int(dice * 100) % 3}" if dice < 0.9 else "banc"
+            put(name, p, math.pi / 2 if vertical else 0.0, 1.0 if name == "banc" else life.uniform(0.8, 1.3))
+        else:
+            put(f"buisson_{int(dice * 100) % 3}" if dice < 0.6 else f"fleurs_{int(dice * 100) % 3}", p, dice * 6.28, life.uniform(0.8, 1.6))
+
+# La grande place : marche, passants, jardinieres, statues.
+for u in np.arange(70, 250, 8.0):
+    for v in (-70, -62):
+        p = plain(u, v)
+        if free(p, 1.0):
+            put(f"etal_{int(life.integers(4))}", p, math.atan2(uy, ux), trunk=0.8)
+for _ in range(420):
+    p = plain(life.uniform(125, 255), life.uniform(-80, 80))
+    if not built[cell(p)] and math.dist(p, frame(112, 0)) > 11 and edge[cell(p)] > 1:
+        put(f"passant_{int(life.integers(8))}", p, life.uniform(0, 6.28))
+open_ground = np.argwhere(~grass & ~spread(built, 8) & (edge > 10) & (shown > 10) & ~land_fill & (lanes > 8) & ~square_mask & near_town)
+for j, i in open_ground[life.choice(len(open_ground), min(260, len(open_ground)), replace=False)] if len(open_ground) else ():
+    p = (float(gx[i]), float(gy[j]))
+    if free(p, 8) and len(placed["statue"]) < 26 and all(math.dist(p, (q[0], -q[2])) > 70 for q in placed["statue"]):
+        put("statue", p, life.uniform(0, 6.28), trunk=2.0)
+
+# Trams : rails, fils, poteaux et rames.
+for line in city["rails"]:
+    if line["kind"] != "tram":
+        continue
+    p = move(line["points"])
+    run, next_tram, next_pole = 0.0, life.uniform(20, 420), 8.0
+    for a, b in zip(p, p[1:]):
+        length = math.dist(a, b)
+        if length < 0.1 or limit(*a) > 0 or coast(*a) > -5:
+            continue
+        dx, dy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+        mesh = get(detail, a)
+        za, zb = float(altitude(*a)), float(altitude(*b))
+        for o in (-0.72, 0.72):
+            l0, l1 = o - 0.06, o + 0.06
+            mesh.face([(a[0] - dy * l1, a[1] + dx * l1, za + 0.035), (a[0] - dy * l0, a[1] + dx * l0, za + 0.035),
+                       (b[0] - dy * l0, b[1] + dx * l0, zb + 0.035), (b[0] - dy * l1, b[1] + dx * l1, zb + 0.035)], "trim", (0.22, 0.22, 0.23))
+        for k in (1, -1):
+            w = 0.03 * k
+            mesh.face([(a[0] - dy * w, a[1] + dx * w, za + 5.45), (b[0] - dy * w, b[1] + dx * w, zb + 5.45), (b[0] + dy * w, b[1] - dx * w, zb + 5.5), (a[0] + dy * w, a[1] - dx * w, za + 5.5)], "trim", (0.06, 0.06, 0.06))
+        while next_tram < run + length:
+            t = next_tram - run
+            e = (a[0] + dx * t, a[1] + dy * t)
+            if length > 24 and lanes[cell(e)] > 4:
+                put("tram", e, math.atan2(dy, dx))
+                f_ = local(*e, dx, dy)
+                get(solids, e, Solid).ring([f_(-9.2, -1.2), f_(9.2, -1.2), f_(9.2, 1.2), f_(-9.2, 1.2)], float(altitude(*e)), float(altitude(*e)) + 3.2, True)
+                q = f_(0, -4.2)
+                if not built[cell(q)] and edge[cell(q)] > 0.6:
+                    put("arret", q, math.atan2(dx, -dy), trunk=0.6)
+                next_tram += 520
+            else:
+                next_tram += 20
+        run += length
+for c in city["canals"]:
+    p = move(c)
+    for a, b in zip(p, p[1:]):
+        length = math.dist(a, b)
+        if length < 2 or coast(*a) > 0:
+            continue
+        dx, dy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+        if life.random() < 0.22:
+            s = -5.2 if life.random() < 0.5 else 5.2
+            e = (a[0] - dy * s, a[1] + dx * s)
+            if shown[cell(e)] < -1.5:
+                put_at(f"bateau_{int(life.integers(2))}", e, math.atan2(dy, dx), WATER - 0.15)
+step("vie de rue")
 m, (fx, fy) = get(base, frame(112, 0)), frame(112, 0)
 stone = (0.95, 0.90, 0.82)
 m.prism(circle(fx, fy, 9.0, 24), 0.0, 0.5, "stone", stone)
@@ -732,8 +1019,9 @@ for (i, j) in sorted(set(solids) | set(thins)):
     write_solids(OUT / name, [solids.get((i, j), Solid()), thins.get((i, j), Solid())])
     collisions.append({"file": f"ville/{name}", "center": [X0 + (i + 0.5) * SECTOR, -(Y0 + (j + 0.5) * SECTOR)]})
 names = [n for n in PROPS if placed[n]]
+RANGES = {n: PROPS[n][1] for n in names}
 for n in names:
-    PROPS[n].write(OUT / f"objet_{n}.mdl")
+    PROPS[n][0].write(OUT / f"objet_{n}.mdl")
 with open(OUT / "ville.prp", "wb") as out:
     out.write(struct.pack("<4sII", b"MILP", 1, len(names)))
     for n in names:
@@ -793,7 +1081,8 @@ for p in trail[1:]:
 spawn = frame(150, 6)
 level = {"spawn": [round(float(spawn[0]), 2), 0.2, round(float(-spawn[1]), 2)], "spawn_yaw": round(float(math.atan2(-ux, uy)), 3),
          "path": [[round(p[0], 1), 0, round(-p[1], 1)] for p in path], "boxes": [], "crates": [], "models": models,
-         "collisions": collisions, "prop_models": [f"ville/objet_{n}.mdl" for n in names], "props": "ville/ville.prp"}
+         "collisions": collisions, "prop_models": [f"ville/objet_{n}.mdl" for n in names], "prop_ranges": [RANGES[n] for n in names],
+         "props": "ville/ville.prp"}
 (ROOT / "assets" / "levels" / "ville.json").write_text(json.dumps(level, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
 size = sum(f.stat().st_size for f in OUT.iterdir())
 step(f"VILLE {len(buildings)} batiments {len(towers)} tours {total} triangles, {len(models)} modeles, {len(collisions)} collisions, "

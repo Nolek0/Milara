@@ -348,7 +348,7 @@ void main()
             vec2 size = max(vec2(length(across), length(downward)), vec2(0.01));
             vec3 look = normalize(vWorld - uCamera);
             vec3 inside = vec3(dot(look, across) / size.x, dot(look, downward) / size.y, max(-dot(look, n), 0.02));
-            float seed = floor(dot(vWorld - across * vUv.x, vec3(1.7, 0.0, 2.3)) + 0.5);
+            float seed = floor(vWorld.x / 7.0) + 3.0 * floor(vWorld.z / 7.0);
             vec3 seen = shopInside(clamp(vUv, 0.001, 0.999), size, inside, seed);
             seen = mix(seen, vec3(0.16, 0.12, 0.09), 0.85 * smoothstep(14.0, 45.0, length(vWorld - uCamera))); // au loin, sans detail qui scintille
             float fresnel = 0.06 + 0.94 * pow(1.0 - max(dot(n, -look), 0.0), 5.0);

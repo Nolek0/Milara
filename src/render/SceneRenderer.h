@@ -34,7 +34,7 @@ public:
     // Morceau de ville, limites connues d'avance. ground : carte du sol, vide sinon.
     bool addSector(const std::string& file, float range, const std::string& ground, const glm::vec3& low, const glm::vec3& high);
     // Objets repetes (arbres, lampadaires), tous en memoire, dessines pres de la camera.
-    bool loadProps(const std::vector<std::string>& models, const std::string& file);
+    bool loadProps(const std::vector<std::string>& models, const std::vector<float>& ranges, const std::string& file);
     // Charge et libere les morceaux autour de ce point. wait : attend que tout soit la.
     void stream(const glm::vec3& position, bool wait);
     void draw(const View& view, const std::vector<BoxInstance>& boxes,
@@ -86,6 +86,8 @@ private:
     std::vector<std::pair<float, std::size_t>> wanted_;
     Shader groundShader_;
     std::vector<StaticModel> propModels_;
+    std::vector<float> propRanges_;
+    float propFar_ = 0.0f;
     std::vector<std::vector<BoxInstance>> propVisible_;
     std::vector<std::vector<BoxInstance>> propCasters_;
     std::vector<PropCell> propCells_;
