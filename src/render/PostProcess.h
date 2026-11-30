@@ -35,7 +35,9 @@ private:
     Shader down_;
     Shader up_;
     Shader composite_;
+    Shader fxaa_;
     Level scene_;
+    Level final_; // image finie, avant l'anticrenelage
     Level bloom_[kLevels];
     GLuint depth_ = 0;
     GLuint emptyArray_ = 0;

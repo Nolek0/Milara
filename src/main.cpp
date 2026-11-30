@@ -294,7 +294,7 @@ int main(int argc, char** argv)
         settings.windowHeight = height;
     }
     if (off)
-        settings.graphics = {false, false, false, false, false, 75};
+        settings.graphics = {false, false, false, false, false, false, 75};
 
     int result = 1;
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) {

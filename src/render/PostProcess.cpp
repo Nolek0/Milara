@@ -9,11 +9,14 @@ namespace milara {
 
 namespace {
 
-bool makeTarget(GLuint& texture, GLuint& framebuffer, int width, int height)
+bool makeTarget(GLuint& texture, GLuint& framebuffer, int width, int height, bool finished = false)
 {
     glGenTextures(1, &texture);
     glBindTexture(GL_TEXTURE_2D, texture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, width, height, 0, GL_RGB, GL_FLOAT, nullptr);
+    if (finished)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    else
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, width, height, 0, GL_RGB, GL_FLOAT, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -30,7 +33,7 @@ bool PostProcess::init()
 {
     glGenVertexArrays(1, &emptyArray_);
     return down_.load("screen.vert", "bloom_down.frag") && up_.load("screen.vert", "bloom_up.frag")
-        && composite_.load("screen.vert", "composite.frag");
+        && composite_.load("screen.vert", "composite.frag") && fxaa_.load("screen.vert", "fxaa.frag");
 }
 
 void PostProcess::shutdown()
@@ -39,6 +42,7 @@ void PostProcess::shutdown()
     down_.destroy();
     up_.destroy();
     composite_.destroy();
+    fxaa_.destroy();
     glDeleteVertexArrays(1, &emptyArray_);
 }
 
@@ -50,6 +54,7 @@ void PostProcess::release()
         level = Level{};
     };
     remove(scene_);
+    remove(final_);
     for (Level& level : bloom_)
         remove(level);
     glDeleteRenderbuffers(1, &depth_);
@@ -63,6 +68,9 @@ bool PostProcess::allocate(int width, int height)
     scene_.width = width;
     scene_.height = height;
     bool ok = makeTarget(scene_.texture, scene_.framebuffer, width, height);
+    final_.width = width;
+    final_.height = height;
+    ok = makeTarget(final_.texture, final_.framebuffer, width, height, true) && ok;
     glGenRenderbuffers(1, &depth_);
     glBindRenderbuffer(GL_RENDERBUFFER, depth_);
     glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width, height);
@@ -96,6 +104,8 @@ bool PostProcess::begin(int outputWidth, int outputHeight, float scale)
     height_ = std::clamp(static_cast<int>(std::lround(static_cast<float>(outputHeight) * scale)), 1, outputHeight);
     scene_.usedWidth = width_;
     scene_.usedHeight = height_;
+    final_.usedWidth = width_;
+    final_.usedHeight = height_;
     int w = width_;
     int h = height_;
     for (Level& level : bloom_) {
@@ -157,8 +167,12 @@ void PostProcess::finish(const Graphics& graphics)
         glDisable(GL_BLEND);
     }
 
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glViewport(0, 0, outputWidth_, outputHeight_);
+    // Avec l'anticrenelage, l'image passe d'abord par une texture.
+    glBindFramebuffer(GL_FRAMEBUFFER, graphics.antialiasing ? final_.framebuffer : 0);
+    if (graphics.antialiasing)
+        glViewport(0, 0, width_, height_);
+    else
+        glViewport(0, 0, outputWidth_, outputHeight_);
     composite_.use();
     source(composite_, scene_);
     glActiveTexture(GL_TEXTURE1);
@@ -169,6 +183,13 @@ void PostProcess::finish(const Graphics& graphics)
     composite_.set("uBloomStrength", graphics.bloom ? 0.06f : 0.0f);
     composite_.set("uGrading", graphics.grading ? 1.0f : 0.0f);
     triangle();
+    if (graphics.antialiasing) {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(0, 0, outputWidth_, outputHeight_);
+        fxaa_.use();
+        source(fxaa_, final_);
+        triangle();
+    }
     glActiveTexture(GL_TEXTURE0);
     glBindVertexArray(0);
     glDepthMask(GL_TRUE);

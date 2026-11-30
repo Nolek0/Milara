@@ -11,7 +11,7 @@ namespace milara {
 
 namespace {
 
-enum Item { Shadows, Bloom, Grading, Fog, Reflections, Resolution, Fps, Overlay, Calibrate, Measure, Quit, ItemCount };
+enum Item { Shadows, Bloom, Grading, Fog, Reflections, Antialiasing, Resolution, Fps, Overlay, Calibrate, Measure, Quit, ItemCount };
 
 constexpr int kResolutions[] = {0, 100, 90, 80, 75};
 
@@ -41,6 +41,7 @@ MenuAction OptionsMenu::update(const Input& input, Graphics& graphics, int& targ
     case Grading: graphics.grading = !graphics.grading; break;
     case Fog: graphics.fog = !graphics.fog; break;
     case Reflections: graphics.reflections = !graphics.reflections; break;
+    case Antialiasing: graphics.antialiasing = !graphics.antialiasing; break;
     case Resolution: {
         constexpr int count = static_cast<int>(std::size(kResolutions));
         const auto at = std::find(std::begin(kResolutions), std::end(kResolutions), graphics.resolution);
@@ -64,9 +65,9 @@ void OptionsMenu::draw(const Window& window, const Graphics& graphics, int targe
     const float scale = static_cast<float>(window.height()) / 720.0f;
     const float width = 470 * scale;
     const float x = static_cast<float>(window.width()) - width - 24 * scale;
-    const float y = 60 * scale;
+    const float y = 44 * scale;
     ImDrawList* list = ImGui::GetForegroundDrawList();
-    list->AddRectFilled({x, y}, {x + width, y + 590 * scale}, IM_COL32(12, 18, 32, 225), 12 * scale);
+    list->AddRectFilled({x, y}, {x + width, y + 632 * scale}, IM_COL32(12, 18, 32, 225), 12 * scale);
     const auto text = [&](float dx, float dy, float size, ImU32 color, const char* value) {
         list->AddText(ImGui::GetFont(), size * scale, {x + dx * scale, y + dy * scale}, color, value);
     };
@@ -79,6 +80,7 @@ void OptionsMenu::draw(const Window& window, const Graphics& graphics, int targe
         {"Couleurs film", graphics.grading ? "oui" : "non", graphics.grading},
         {"Brume", graphics.fog ? "oui" : "non", graphics.fog},
         {"Reflets des vitres", graphics.reflections ? "oui" : "non", graphics.reflections},
+        {"Anticrénelage (FXAA)", graphics.antialiasing ? "oui" : "non", graphics.antialiasing},
         {"Résolution", resolution, graphics.resolution == 0},
         {"FPS visés", std::to_string(targetFps), true},
         {"Chiffres à l'écran", overlay ? "oui" : "non", overlay},
@@ -95,9 +97,9 @@ void OptionsMenu::draw(const Window& window, const Graphics& graphics, int targe
         text(375, row, 20, items[i].on ? kGreen : kOrange, items[i].value.c_str());
     }
 #ifdef __SWITCH__
-    text(24, 548, 16, kGrey, "Flèches : choisir   A : changer   B : fermer");
+    text(24, 590, 16, kGrey, "Flèches : choisir   A : changer   B : fermer");
 #else
-    text(24, 548, 16, kGrey, "Flèches : choisir   Entrée : changer   F1 : fermer");
+    text(24, 590, 16, kGrey, "Flèches : choisir   Entrée : changer   F1 : fermer");
 #endif
 }
 

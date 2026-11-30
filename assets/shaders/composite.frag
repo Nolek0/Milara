@@ -33,5 +33,5 @@ void main()
     c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
     // Un soupcon de grain evite les bandes dans le ciel.
     c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
-    oColor = vec4(c, 1.0);
+    oColor = vec4(c, dot(c, vec3(0.299, 0.587, 0.114))); // a : luminosite, pour l'anticrenelage
 }

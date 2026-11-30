@@ -9,6 +9,7 @@ struct Graphics {
     bool grading = true;
     bool fog = true;
     bool reflections = true;
+    bool antialiasing = true;
     int resolution = 0; // 0 = automatique, sinon pourcentage fixe
 };
 

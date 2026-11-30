@@ -39,6 +39,7 @@ bool Settings::load(const std::string& path)
         read.graphics.grading = graphics.value("grading", read.graphics.grading);
         read.graphics.fog = graphics.value("fog", read.graphics.fog);
         read.graphics.reflections = graphics.value("reflections", read.graphics.reflections);
+        read.graphics.antialiasing = graphics.value("antialiasing", read.graphics.antialiasing);
         const int resolution = graphics.value("resolution", read.graphics.resolution);
         read.graphics.resolution = resolution <= 0 ? 0 : std::clamp(resolution, 50, 100);
 

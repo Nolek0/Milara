@@ -9,6 +9,7 @@
     "grading": true,
     "fog": true,
     "reflections": true,
+    "antialiasing": true,
     "resolution": 0
   },
   "debug": { "overlay": true }
