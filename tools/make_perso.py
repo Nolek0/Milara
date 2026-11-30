@@ -194,7 +194,7 @@ if PERSO == "don":  # Don Aurelio Ferrante, 65 ans : gros baron, visage lourd, c
         TETE["beard"] = 1.8
 SHAPE = {**BODY, **TETE["shape"]}
 BROWS = TETE["brows"]
-SHOES = "shoes01" if PERSO == "sofia" else "shoes03"
+SHOES = "shoes01" if PERSO in ("sofia", "marco") else "shoes03"
 EYES = "brownlight"
 SUIT = "male_casualsuit05" if PERSO == "giulia" else "male_casualsuit01" if PERSO == "dante" else "male_worksuit01" if PERSO == "marco" else "female_elegantsuit01" if PERSO == "sofia" else "male_elegantsuit01"
 
@@ -855,7 +855,7 @@ def material(name, image=None, color=(1, 1, 1), rough=0.6, alpha=False, skin=Fal
     m.use_nodes = True
     b = m.node_tree.nodes["Principled BSDF"]
     b.inputs["Roughness"].default_value = rough
-    b.inputs["Specular IOR Level"].default_value = 0.10 if name == "costume" and PERSO in ("dante", "giulia") else (0.11 if PERSO == "sofia" else 0.08) if name == "cheveux" else 0.06 if name == "degrade" else 0.35
+    b.inputs["Specular IOR Level"].default_value = 0.10 if name == "costume" and PERSO != "luca" else (0.11 if PERSO == "sofia" else 0.08) if name == "cheveux" else 0.06 if name == "degrade" else 0.35
     if image:
         t = m.node_tree.nodes.new("ShaderNodeTexImage")
         t.image = bpy.data.images.load(str(image))
@@ -941,7 +941,7 @@ def suit_paint(a):
         jean_ = (Y < 0.445) & (X < 0.60)
         white_ = ((X > 0.58) & (Y > 0.69) & (X < 0.70)) | ((X > 0.835) & (Y > 0.44) & (Y < 0.76) & (X < 0.96)) | ((X < 0.21) & (Y > 0.78) & (X < 0.16)) | ((X < 0.21) & (Y > 0.785) & (Y < 0.82)) | ((X > 0.60) & (X < 0.81) & (Y > 0.36) & (Y < 0.44))
         weave = 1 + 0.09 * (soft_noise(r, h, w, 3) - 0.5) + 0.06 * (soft_noise(r, h, w, 45) - 0.5)
-        trench = np.array(COAT) ** (1 / 2.2) * np.clip(light / 0.25, 0.72, 1.10) * weave[..., None]
+        trench = np.array(COAT) ** (1 / 2.2) * np.clip(light / 0.25, 0.88, 1.06) * weave[..., None]
         cotton = np.array((0.78, 0.77, 0.75)) * (0.95 + 0.07 * soft_noise(r, h, w, 8))[..., None]
         jean = c * np.array((0.30, 0.32, 0.40))
         a[..., :3] = np.where(jean_[..., None], jean, np.where(white_[..., None], cotton, trench))
@@ -974,8 +974,17 @@ def suit_paint(a):
         m = np.clip(0.62 * dirt + 0.7 * drops, 0, 0.85)[..., None]
         a[..., :3] = out * (1 - m) + np.array((0.030, 0.027, 0.024)) * m
         return a
-    if PERSO == "sofia":  # provisoire : tailleur noir, valide plus tard
-        a[..., :3] = a[..., :3].mean(-1, keepdims=True) * np.array((0.16, 0.155, 0.16))
+    if PERSO == "sofia":  # tailleur noir a fines rayures grises : veste cintree et jupe
+        h, w = a.shape[:2]
+        r = np.random.default_rng(14)
+        c = a[..., :3].copy()
+        jacket = ((c[..., 0] - c[..., 1]) > 0.04) | (c.max(-1) < 0.17) | (c.max(-1) > 0.45)
+        grow = jacket.copy()
+        for k in range(1, 7):
+            grow |= np.roll(jacket, k, 1) | np.roll(jacket, -k, 1)
+        lines_ = np.clip((c.mean(-1) - 0.24) / 0.25, 0, 1) * grow
+        weave = 1 + 0.16 * (soft_noise(r, h, w, 3) - 0.5) + 0.10 * (soft_noise(r, h, w, 50) - 0.5)
+        a[..., :3] = np.where(grow[..., None], np.array((0.088, 0.088, 0.096)) + 0.10 * lines_[..., None], np.array((0.085, 0.085, 0.092))) * weave[..., None]
         return a
     """Costume bleu nuit presque noir a fines rayures, chemise noire, cravate bordeaux unie."""
     h, w = a.shape[:2]
@@ -1004,11 +1013,15 @@ def suit_paint(a):
     cloth = cloth + stripe * 0.070
     black = np.array((0.055, 0.055, 0.060)) * (0.35 + 1.1 * light)
     if PERSO == "enzo":  # provisoire : tout en noir, sans rayures
-        cloth = np.array((0.026, 0.026, 0.029)) * np.clip(grain, 0.2, 1.6) * 1.6
+        wool = np.random.default_rng(6)
+        cloth = (np.array((0.0165, 0.0165, 0.0180)) ** (1 / 2.2) * np.clip(grain, 0.75, 1.2) * (1 + 0.14 * (soft_noise(wool, h, w, 3) - 0.5))[..., None])
         black = np.array((0.035, 0.034, 0.036)) * (0.4 + 1.0 * light)
     if PERSO == "don":  # chemise blanche
         black = np.array((0.045, 0.042, 0.045)) * (0.4 + 1.0 * light)
-        cloth = np.array((0.60, 0.55, 0.46)) * (0.80 + 0.20 * np.clip(grain, 0.2, 1.6))
+        linen = np.random.default_rng(7)
+        YY, XX = np.mgrid[0:h, 0:w]
+        thread = 1 + 0.035 * np.sin(XX * 1.3) + 0.035 * np.sin(YY * 1.3) + 0.12 * (soft_noise(linen, h, w, 3) - 0.5) + 0.06 * (soft_noise(linen, h, w, 70) - 0.5)
+        cloth = np.array((0.60, 0.55, 0.46)) * (0.80 + 0.20 * np.clip(grain, 0.2, 1.6)) * thread[..., None]
     wine = np.array((0.42, 0.28, 0.09) if PERSO == "don" else (0.045, 0.045, 0.050) if PERSO == "enzo" else (0.36, 0.030, 0.055)) * (0.75 + 0.25 * np.clip(light, 0.25, 0.7))
     out = np.where(shirt, black, cloth)
     out = np.where(tie, wine, out)
@@ -1276,6 +1289,13 @@ def old_skin(a, crease, beard):
             ink = (ink * 2 + np.roll(ink, 1, 0) + np.roll(ink, -1, 0) + np.roll(ink, 1, 1) + np.roll(ink, -1, 1)) / 6
         ink = (ink * (0.70 + 0.12 * fine_))[..., None]
         c = c * (1 - ink) + np.array((0.075, 0.090, 0.105)) * ink
+    if PERSO == "marco":  # mains pleines de cambouis
+        fingers = weights[:, [k for k, n in enumerate(bones) if any(q in n for q in ("thumb", "index", "middle", "ring", "pinky"))]].sum(1)
+        dirt_r = np.random.default_rng(88)
+        palm = weights[:, [k for k, n in enumerate(bones) if "hand" in n]].sum(1)
+        hand_ = raster(np.clip(fingers + 0.7 * palm, 0, 1), h, w)
+        grime = np.clip(hand_ * (0.15 + 1.2 * soft_noise(dirt_r, h, w, 14)) * (0.5 + 0.9 * soft_noise(dirt_r, h, w, 5)), 0, 0.72)[..., None]
+        c = c * (1 - grime) + np.array((0.070, 0.060, 0.052)) * grime
     if PERSO == "marco":  # cambouis : joue, front, machoire
         smear = raster((np.exp(-((p[:, 0] + 0.52) / 0.13) ** 2 - ((high + 0.36 + 0.4 * (p[:, 0] + 0.52)) / 0.07) ** 2)
                         + 0.8 * np.exp(-((p[:, 0] - 0.22) / 0.15) ** 2 - ((high - 0.45) / 0.045) ** 2)
@@ -1392,12 +1412,12 @@ if PERSO in REAL:  # relief des rides
     links.new(tex.outputs["Color"], bump.inputs["Height"])
     links.new(bump.outputs["Normal"], nodes["Principled BSDF"].inputs["Normal"])
 looks = {
-    "costume": material("costume", repaint(DATA / f"clothes/{SUIT}/{SUIT}_diffuse.png", "costume", suit_paint), (1, 1, 1), 0.95 if PERSO in ("dante", "giulia") else 0.85),
+    "costume": material("costume", repaint(DATA / f"clothes/{SUIT}/{SUIT}_diffuse.png", "costume", suit_paint), (1, 1, 1), 0.95 if PERSO != "luca" else 0.85),
     "yeux": material("yeux", repaint(DATA / f"eyes/materials/{EYES}_eye.png", "yeux", eye_paint), (1, 1, 1), 0.12),
     "sourcils": material("sourcils", repaint(DATA / f"eyebrows/{BROWS}/{BROWS}.png", "sourcils", grey_brows) if PERSO == "don" else DATA / f"eyebrows/{BROWS}/{BROWS}.png", (1, 1, 1) if PERSO == "don" else (0.16, 0.13, 0.11) if PERSO in ("enzo", "marco", "dante", "giulia") else (0.30, 0.22, 0.17), 0.7, True),
-    "chaussures": material("chaussures", DATA / f"clothes/{SHOES}/{SHOES}_diffuse.png", (1, 1, 1), 0.35),
+    "chaussures": material("chaussures", DATA / f"clothes/{SHOES}/{SHOES}_diffuse.png", (0.22, 0.19, 0.17) if PERSO == "marco" else (1, 1, 1), 0.80 if PERSO == "marco" else 0.35),
 }
-if PERSO in ("dante", "giulia"):  # plis du tissu
+if PERSO != "luca" and (DATA / f"clothes/{SUIT}/{SUIT}_normal.png").exists():  # plis du tissu
     tree_ = looks["costume"].node_tree
     tex, bend = tree_.nodes.new("ShaderNodeTexImage"), tree_.nodes.new("ShaderNodeNormalMap")
     tex.image = bpy.data.images.load(str(DATA / f"clothes/{SUIT}/{SUIT}_normal.png"))
@@ -1525,9 +1545,34 @@ exec(compile(face_file.read_text(encoding="utf-8"), face_file.name, "exec"))
 if PERSO == "sofia":
     shoe_ = pathlib.Path(__file__).parent / "talons_sofia.py"
     exec(compile(shoe_.read_text(encoding="utf-8"), shoe_.name, "exec"))
+if PERSO in ("enzo", "giulia"):
+    coat_file = pathlib.Path(__file__).parent / "manteau.py"
+    exec(compile(coat_file.read_text(encoding="utf-8"), coat_file.name, "exec"))
 if PERSO == "giulia":
     coat_file = pathlib.Path(__file__).parent / "trench_giulia.py"
     exec(compile(coat_file.read_text(encoding="utf-8"), coat_file.name, "exec"))
+if PERSO == "don":  # chevaliere en or a la main droite
+    ring_gold = material("or", None, (0.83, 0.58, 0.22), 0.25)
+    ring_gold.node_tree.nodes["Principled BSDF"].inputs["Metallic"].default_value = 1.0
+    b0, b1 = head["ring_01_r"], tail["ring_01_r"]
+    way_ = (b1 - b0) / np.linalg.norm(b1 - b0)
+    mid_ = b0 * 0.45 + b1 * 0.55
+    flesh = body_t[weights[:, bones.index("ring_01_r")] > 0.5]
+    flesh = flesh[np.abs((flesh - mid_) @ way_) < 0.12]
+    mid_ = mid_ + (flesh.mean(0) - mid_) - way_ * ((flesh.mean(0) - mid_) @ way_)
+    u1 = np.cross(way_, (0, 1.0, 0))
+    u1 /= np.linalg.norm(u1)
+    u2 = np.cross(u1, way_)
+    rad_ = np.linalg.norm((flesh - mid_) - np.outer((flesh - mid_) @ way_, way_), axis=1).max() + 0.008
+    band_ = []
+    for k in range(20):
+        t0, t1 = 2 * math.pi * k / 20, 2 * math.pi * (k + 1) / 20
+        d0, d1 = u1 * math.cos(t0) + u2 * math.sin(t0), u1 * math.cos(t1) + u2 * math.sin(t1)
+        band_.append([mid_ + d0 * rad_ - way_ * 0.03, mid_ + d1 * rad_ - way_ * 0.03, mid_ + d1 * rad_ + way_ * 0.03, mid_ + d0 * rad_ + way_ * 0.03])
+        band_.append([mid_ + d0 * (rad_ + 0.02) - way_ * 0.03, mid_ + d1 * (rad_ + 0.02) - way_ * 0.03, mid_ + d1 * (rad_ + 0.02) + way_ * 0.03, mid_ + d0 * (rad_ + 0.02) + way_ * 0.03])
+    top_ = u2 if u2[1] > 0 else -u2
+    plate = [mid_ + top_ * (rad_ + 0.035) + way_ * 0.06 * math.cos(t) + u1 * 0.06 * math.sin(t) for t in np.linspace(0, 2 * math.pi, 12, endpoint=False)]
+    extra("chevaliere", band_ + [plate, plate[::-1]], "ring_01_r", ring_gold)
 if PERSO == "dante":
     gold_file = pathlib.Path(__file__).parent / "bijoux_dante.py"
     exec(compile(gold_file.read_text(encoding="utf-8"), gold_file.name, "exec"))
