@@ -1,6 +1,7 @@
 // Milara — état des PNJ (piétons et voitures) tel que l'IA le tient.
 // Le jeu lit ces structures pour placer les modèles et choisir les animations.
 #pragma once
+#include "combat.h"
 #include "decision.h"
 #include "math.h"
 #include "mind.h"
@@ -106,6 +107,8 @@ struct PedAgent {
     int16_t leader = -1;          // groupe : indice du meneur
     int8_t groupSlot = 0;
     bool detailedThink = true;
+    Combatant combat;             // police, membres de clan, alliés (role != None)
+    bool managedByPolice = false; // créé par la police : elle le retire
 };
 
 // Style de conduite (étape 9 : prudent, pressé, taxi, police...).
@@ -175,6 +178,11 @@ struct CarAgent {
     Vec2 panicFrom;
     float reactTimer = 0;
     bool overtakeActive = false;  // en train de doubler une voiture arrêtée
+    bool police = false;          // voiture de police
+    bool siren = false;
+    EntityId crew[2] = {kNoEntity, kNoEntity};
+    float policeTimer = 0;
+    bool roadblock = false;
     EntityId overtaking_ = kNoEntity;
 };
 

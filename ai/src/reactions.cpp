@@ -79,6 +79,7 @@ void AiWorld::feelCarEvent(int ci, const GameEvent& e) {
                     w.crime = uint8_t(EventType::VehicleJacked);
                     w.where = from;
                     w.when = time_;
+                    w.crimeTime = time_;
                     w.confidence = pl.masked ? 0.3f : 0.95f;
                     w.reported = false;
                 }
@@ -161,7 +162,7 @@ void AiWorld::updateReactions(float dt) {
                     for (int k = 0; k < 6; ++k) {
                         Vec2 q = c.pos + dirOf(headingOf(away) + rng_.range(-0.8f, 0.8f)) * rng_.range(250.f, 500.f);
                         float along;
-                        uint32_t e = g_->nearestEdge(q, 60.f, EdgeCars, &along);
+                        uint32_t e = g_->nearestDriveEdge(q, 60.f, &along);
                         if (e == NavGraph::kNone || (g_->edges[e].flags & (EdgeIsolated | EdgeNoTraffic))) continue;
                         if (carGoTo(ci, e, along)) break;
                     }

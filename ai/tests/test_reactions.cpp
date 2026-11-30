@@ -186,14 +186,15 @@ TEST(reaction_temoin_reconnait_luca) {
     punch.position = lift(b);
     r.h.ai.pushEvent(punch);
     r.run(25.f);
-    size_t reports = r.h.ai.policeReports().size();
-    CHECK(reports >= 1);
+    CHECK(r.h.ai.policeReports().size() >= 1);
     // Luca revient ailleurs, avec une autre tenue : pas reconnu.
+    uint64_t before = r.h.ai.stats.recognitions;
+    size_t reports = r.h.ai.policeReports().size();
     PedAgent& wq = r.h.ai.pedsMut()[size_t(w)];
     pl.outfitId = 12;
     pl.position = lift(wq.pos + dirOf(wq.heading) * 8.f);
     r.run(3.f);
-    CHECK(r.h.ai.stats.recognitions == 0);
+    CHECK(r.h.ai.stats.recognitions == before);
     // Même tenue qu'au moment du crime : reconnu, nouvel appel.
     pl.outfitId = 11;
     PedAgent& wr = r.h.ai.pedsMut()[size_t(w)];

@@ -52,6 +52,11 @@ bool SimHarness::init(const std::string& root, Vec2 c, float r, uint64_t seed, i
     std::string warn;
     cfg.decisionsLoaded = loadDecisionSettings(dj, cfg.decisions, &warn);
     if (!warn.empty()) std::printf("decisions.json : %s", warn.c_str());
+    Json cj = Json::loadFile(root + "/assets/ai/combat.json", &err);
+    Json polj = Json::loadFile(root + "/assets/ai/police.json", &err);
+    warn.clear();
+    loadCombatSettings(cj, polj, cfg.combat, &warn);
+    if (!warn.empty()) std::printf("combat.json : %s", warn.c_str());
     ai.init(graph, world, cfg);
     world->playerMut().position = lift(c);
     carEdges.clear();

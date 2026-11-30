@@ -135,6 +135,7 @@ public:
         buildCrosswalks();
         g_.finalize();
         buildPois();
+        buildCovers();
         buildSectorTable();
         g_.finalize();
         return !g_.edges.empty();
@@ -1165,9 +1166,59 @@ private:
         std::stable_sort(g_.pois.begin(), g_.pois.end(), [](const Poi& a, const Poi& b) { return a.sector < b.sector; });
     }
 
+    // Coins d'immeubles (convexes) et longs pans de mur près des trottoirs.
+    void buildCovers() {
+        DemoWorld probe(&map_); // pour savoir si un point est dans un immeuble
+        for (const auto& b : map_.buildings) {
+            const auto& o = b.outline;
+            size_t n = o.size();
+            if (n < 3 || b.height < 2.5f) continue;
+            float area2 = 0;
+            for (size_t i = 0, j = n - 1; i < n; j = i++) area2 += cross(o[j], o[i]);
+            float orient = area2 > 0 ? 1.f : -1.f; // sens du contour
+            for (size_t i = 0; i < n; ++i) {
+                Vec2 prev = o[(i + n - 1) % n], cur = o[i], next = o[(i + 1) % n];
+                Vec2 d1 = normalizeOr(cur - prev, {1, 0}), d2 = normalizeOr(next - cur, {1, 0});
+                // Normale extérieure de chaque côté.
+                Vec2 n1 = perpLeft(d1) * -orient, n2 = perpLeft(d2) * -orient;
+                bool convex = cross(d1, d2) * orient > 0.05f;
+                if (convex && dist(prev, cur) > 2.f && dist(cur, next) > 2.f) {
+                    // Deux places par coin : le long de chaque face, juste avant l'angle
+                    // (on se penche pour tirer, le mur protège de l'autre côté).
+                    addCover(cur - d1 * 0.7f + n1 * 0.65f, n1, 0, probe);
+                    addCover(cur + d2 * 0.7f + n2 * 0.65f, n2, 0, probe);
+                }
+                // Pan de mur assez long : un point au milieu.
+                if (dist(cur, next) > 9.f) addCover(lerp(cur, next, 0.5f) + n2 * 0.7f, n2, 1, probe);
+            }
+        }
+        std::stable_sort(g_.covers.begin(), g_.covers.end(), [](const CoverPoint& a, const CoverPoint& b) { return a.sector < b.sector; });
+        rep_.covers = int(g_.covers.size());
+    }
+
+    void addCover(Vec2 p, Vec2 normal, uint8_t type, const DemoWorld& probe) {
+        float d = 0;
+        uint32_t e = g_.nearestEdge(p, 18.f, EdgePeds, nullptr, &d);
+        if (e == NavGraph::kNone) return;
+        // Pas sur une chaussée, pas dans un autre immeuble.
+        float dc = 0;
+        uint32_t ce = g_.nearestEdge(p, 12.f, EdgeCars, nullptr, &dc);
+        if (ce != NavGraph::kNone && dc < g_.edges[ce].width * 0.5f + 0.3f) return;
+        if (probe.insideBuilding(p)) return;
+        int sec = g_.sectorOf(p);
+        if (sec < 0) return;
+        CoverPoint c;
+        c.pos = p;
+        c.normal = normalizeOr(normal, {1, 0});
+        c.type = type;
+        c.pad = 0;
+        c.sector = uint16_t(sec);
+        g_.covers.push_back(c);
+    }
+
     void buildSectorTable() {
         size_t ns = size_t(g_.sectorsX) * size_t(g_.sectorsZ);
-        g_.sectors.assign(ns, Sector{0, 0, 0, 0, 0, 0, 0, 0});
+        g_.sectors.assign(ns, Sector{0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
         auto fill = [&](size_t count, auto secOf, auto setFirst, auto setCount) {
             size_t i = 0;
             for (size_t s = 0; s < ns; ++s) {
@@ -1185,6 +1236,8 @@ private:
              [](Sector& s, uint32_t v) { s.firstPoi = v; }, [](Sector& s, uint32_t v) { s.poiCount = v; });
         fill(g_.crosswalks.size(), [&](size_t i) { return g_.nodes[g_.crosswalks[i].node].sector; },
              [](Sector& s, uint32_t v) { s.firstCross = v; }, [](Sector& s, uint32_t v) { s.crossCount = v; });
+        fill(g_.covers.size(), [&](size_t i) { return g_.covers[i].sector; },
+             [](Sector& s, uint32_t v) { s.firstCover = v; }, [](Sector& s, uint32_t v) { s.coverCount = v; });
     }
 };
 
@@ -1205,12 +1258,12 @@ std::string reportText(const NavGraph& g, const GraphReport& r) {
         "  sommets partages : %d, bouts accroches : %d, croisements trouves : %d\n"
         "  bretelles accrochees : %d (ratees : %d), culs-de-sac raccordes : %d, troncons de double chaussee : %d\n"
         "  noeuds : %zu, routes : %zu, points de trace : %zu\n"
-        "  feux : %zu, passages pietons : %zu, lieux : %zu\n"
+        "  feux : %zu, passages pietons : %zu, lieux : %zu, couvertures : %zu\n"
         "  voitures : %d composantes, la principale = %.1f %% du reseau, %d troncons isoles (dont %d pieges a sens unique)\n"
         "  pietons  : %d composantes, la principale = %.1f %% du reseau, %d troncons isoles\n"
         "  memoire : %.2f Mo\n",
         r.lines, r.sharedVertices, r.endpointSnaps, r.crossings, r.rampLinks, r.rampMisses, r.gapBridges, r.dualCarriageway,
-        g.nodes.size(), g.edges.size(), g.points.size(), g.signals.size(), g.crosswalks.size(), g.pois.size(),
+        g.nodes.size(), g.edges.size(), g.points.size(), g.signals.size(), g.crosswalks.size(), g.pois.size(), g.covers.size(),
         r.carComponents, r.carMainShare * 100, r.isolatedCarEdges, r.oneWayTraps, r.pedComponents, r.pedMainShare * 100,
         r.isolatedPedEdges, double(g.memoryBytes()) / (1024.0 * 1024.0));
     std::string s(buf, size_t(n));

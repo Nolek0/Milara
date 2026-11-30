@@ -60,7 +60,8 @@ struct WitnessReport {
     bool masked = false;
     uint8_t crime = 0;      // CrimeType
     Vec2 where;
-    double when = 0;
+    double when = 0;        // dernière fois qu'il l'a vu
+    double crimeTime = 0;   // moment du crime (sert à ne pas le compter deux fois)
     float confidence = 0;   // baisse avec le temps, la nuit, la distance
     bool reported = false;  // déjà dit à la police
 };

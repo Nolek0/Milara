@@ -13,7 +13,7 @@ Branche `mac/ia-pnj`, faite sur le MacBook. Consigne : `docs/reprise-mac.md`.
 | 5. Décision | fait |
 | 6. Vie en ville | fait |
 | 7. Réactions | fait |
-| 8. Police et clans | à faire |
+| 8. Police et clans | fait |
 | 9. Conduite avancée | à faire |
 | 10. Outils | à faire |
 
@@ -140,6 +140,29 @@ En plus des réactions des passants de l'étape 5 (fuir, se cacher, appeler la p
 
 Nouvelles animations pour le jeu : `dive` (plongeon), `exit_car` (sortir de voiture). Sortie pour le jeu : `CarAgent::horn` (klaxon en cours), `parked` (voiture abandonnée), `driver` (id du conducteur sorti).
 
+## Police et clans (étape 8)
+
+**Niveau de recherche** (`wanted()`, réglé dans `assets/ai/police.json`) : chaque crime donne des points (coup de poing 1,5, voiture volée 2,5, coup de feu 3, blessé 4,5, mort 6, policier attaqué 4, policier tué 8), multipliés par 1,2 si un policier le voit et 0,7 si un témoin l'appelle. Seuils : 1, 3, 6, 10, 15 points pour 1 à 5 étoiles. **Un même crime ne compte qu'une fois**, même avec dix témoins.
+
+- **Dernière position connue** et **zone de recherche** (cercle qui grandit de 2,5 m/s, pour la minicarte : `wanted().lkp` et `searchRadius`).
+- **Voitures de police** : 1 à 5 selon le niveau, qui arrivent hors de la vue avec sirène, grillent les feux, recalculent leur trajet, puis **les agents descendent** près de Luca. Renforts quand des unités tombent.
+- **Barrages** dès 3 étoiles : deux voitures en travers de la route et deux agents, sur les routes à 160 m autour de la dernière position (`roadblocks()`).
+- **Reconnaissance** : la police connaît le signalement donné par les témoins. **Changer de tenue sans être vu** fait passer Luca inaperçu ; avec la même tenue (ou la même voiture), il est repéré.
+- **Semer la police** : il faut rester hors de vue pendant que des agents fouillent la zone (25 s à 1 étoile, jusqu'à 80 s à 5). La nuit et le brouillard réduisent ce temps de 25 %.
+- **Arrestation** à 1-2 étoiles si Luca est désarmé : les agents viennent jusqu'à lui en le braquant ; s'il reste immobile 1,5 s, le jeu reçoit l'événement `Custom` n° 1 (« Luca arrêté »). **À 1-2 étoiles, la police ne tire jamais sur un Luca désarmé.**
+
+**Combat** (`combat.h`, réglé dans `assets/ai/combat.json`) :
+
+- **Couvertures** : 43 000 points calculés dans le graphe (le long des faces de murs, près des coins) + les **voitures arrêtées**. Chaque abri est vérifié par un rayon : la menace ne doit pas le voir. On se **penche** (ou on se relève au-dessus du capot) pour tirer, puis on se recache.
+- **Actions** : traîner, avertir, tenir, patrouiller, chercher, poursuivre, se mettre à couvert, tirer à couvert, tirer, avancer, **contourner**, **se replier** (santé basse), recharger, arrêter, suivre, frapper, se rendre.
+- **Précision équitable** : au plus 2 tireurs à la fois pour les clans (+1 à 3 pour la police selon les étoiles), chacun son tour (3 s) ; la visée met 1,4 s à être précise ; moins de chances si Luca court (×0,55) ou s'accroupit (×0,6) ; **priorité aux tireurs visibles à l'écran**, et ceux qui sont hors écran touchent 4 fois moins (pas de balle dans le dos sans prévenir). Test : 1 touche hors écran sur 36.
+- **Équipes** : radio (un équipier voit Luca, tous savent où il est), un équipier contourne pendant qu'un autre tire.
+- **Le jeu reçoit** chaque tir : `Gunshot` avec `target` (Luca ou un PNJ), `custom` = 1 si touché, `strength` = dégâts.
+- **Clans** : Ferrante (Centro, Colline), Varrone (Porto), hommes d'Enzo (Carvelli). Relations entre eux et avec Luca dans le JSON, modifiables par les missions (`setRelation`). Avec `gangsEnabled`, de petites bandes traînent devant les bars et entrepôts de leur quartier (plus la nuit) : si Luca s'approche alors qu'ils ne l'aiment pas, ils l'**avertissent** puis attaquent ; les clans ennemis se battent entre eux.
+- **Alliés** (`CombatRole::Ally`) : suivent Luca et tirent sur ses ennemis. **Poursuivants** et **gardes** pour les missions.
+
+Tests : témoin → étoile → police → arrestation ; barrages puis police semée ; changement de tenue ; fusillade (à couvert, 2 tireurs max, ni injouable ni inoffensif, abris vraiment cachés) ; pas de balle dans le dos ; guerre des clans ; allié.
+
 ## Réglages
 
 Tout est dans `assets/ai/` :
@@ -148,6 +171,8 @@ Tout est dans `assets/ai/` :
 | --- | --- |
 | `graphe_regles.json` | Zones, voies et vitesses par type de rue, feux, proportion de lieux par zone |
 | `population.json` | Types de passants, emplois du temps, activités, densité par heure, zone et météo, distances d'apparition |
+| `police.json` | Points par crime, seuils d'étoiles, unités, barrages, temps pour semer, précision par niveau |
+| `combat.json` | Clans, relations, territoires, armes, règles de tir équitable, couvertures |
 | `decisions.json` | Les 14 actions des passants : poids, durée minimale, recharge, considérations |
 | `perception.json` | Portée et angles de vue, portée de chaque bruit, durée des souvenirs, fréquence de réflexion |
 
@@ -159,4 +184,6 @@ Tout est dans `assets/ai/` :
 ## Demandes à la tour
 
 0. Pendant qu'une voiture de l'IA a `ghostTimer > 0`, couper ses collisions avec les autres voitures de l'IA.
-1. Ajouter `add_subdirectory(ai)` dans le `CMakeLists.txt` de la racine (avec `MAI_BUILD_TOOLS OFF` pour la Switch) et relier `milara_ai` à `milara`, quand on branchera l'IA.
+1. Pour les tirs de l'IA (`Gunshot` dans `drainOutgoing`) : appliquer les dégâts à Luca si `custom == 1` (ou refaire le rayon côté physique), jouer le son et l'éclair.
+2. Pour l'arrestation (`Custom` n° 1) : cinématique ou écran « Arrêté », puis `clearWanted()`.
+3. Ajouter `add_subdirectory(ai)` dans le `CMakeLists.txt` de la racine (avec `MAI_BUILD_TOOLS OFF` pour la Switch) et relier `milara_ai` à `milara`, quand on branchera l'IA.

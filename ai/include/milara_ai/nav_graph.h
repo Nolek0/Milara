@@ -118,11 +118,21 @@ struct Poi {
     uint32_t building;    // indice dans ville.json, 0xffffffff sinon
 };
 
+// Point de couverture pour les fusillades : coin d'immeuble ou pan de mur près d'une rue.
+struct CoverPoint {
+    Vec2 pos;             // où se tenir (accroupi)
+    Vec2 normal;          // direction opposée au mur (le mur protège du côté -normal)
+    uint8_t type;         // 0 coin, 1 mur
+    uint8_t pad;
+    uint16_t sector;
+};
+
 struct Sector {
     uint32_t firstNode, nodeCount;
     uint32_t firstEdge, edgeCount;
     uint32_t firstPoi, poiCount;
     uint32_t firstCross, crossCount;
+    uint32_t firstCover, coverCount;
 };
 #pragma pack(pop)
 
@@ -139,6 +149,7 @@ public:
     std::vector<Crosswalk> crosswalks;
     std::vector<Signal> signals;
     std::vector<Poi> pois;
+    std::vector<CoverPoint> covers;
     std::vector<Sector> sectors;
     // Grille des secteurs.
     Vec2 origin;
@@ -162,7 +173,11 @@ public:
     Vec2 pointAt(uint32_t edge, float d, Vec2* dirOut = nullptr) const;
     // Route la plus proche (filtre sur les drapeaux requis), dans un rayon donné.
     uint32_t nearestEdge(Vec2 p, float radius, uint16_t requiredFlags, float* distAlong = nullptr,
-                         float* distance = nullptr) const;
+                         float* distance = nullptr, uint16_t excludedFlags = 0) const;
+    // Route au sol où une voiture peut aller (ni voie rapide surélevée, ni morceau isolé).
+    uint32_t nearestDriveEdge(Vec2 p, float radius, float* distAlong = nullptr) const {
+        return nearestEdge(p, radius, EdgeCars, distAlong, nullptr, EdgeElevated | EdgeIsolated | EdgeNoTraffic);
+    }
     uint32_t nearestNode(Vec2 p, float radius, uint16_t requiredEdgeFlags) const;
     // Décalage du centre d'une voie (depuis l'axe de la route, vers la droite du sens de marche).
     float laneOffset(uint32_t edge, bool forward, int lane) const;

@@ -37,6 +37,20 @@ bool AiWorld::init(const NavGraph* graph, WorldView* view, const AiConfig& cfg) 
     reports_.clear();
     reports_.reserve(64);
     if (!cfg_.decisionsLoaded) cfg_.decisions.setDefaults();
+    wanted_ = WantedState();
+    roadblocks_.clear();
+    roadblocks_.reserve(8);
+    squads_.clear();
+    squads_.reserve(64);
+    reportsDone_ = 0;
+    policeSquad_ = -1;
+    for (double& t : countedCrimes_) t = 0;
+    countedNext_ = 0;
+    // Armes par défaut si combat.json n'est pas chargé.
+    if (cfg_.combat.weapons[int(WeaponClass::Pistol)].clip == 12 && cfg_.combat.weapons[int(WeaponClass::Melee)].range == 30) {
+        WeaponStats& m = cfg_.combat.weapons[int(WeaponClass::Melee)];
+        m.range = 2.f; m.damage = 0.12f; m.interval = 0.9f; m.clip = 0; m.accuracy = 0.8f;
+    }
     nodeMaxWidth_.assign(graph->nodes.size(), 0);
     for (uint32_t n = 0; n < graph->nodes.size(); ++n) {
         const NavLink* l = graph->linksOf(n);
@@ -277,12 +291,14 @@ void AiWorld::update(float dt) {
     rebuildPedGrid();
     ingestEvents();
     updatePerception(dt);
+    updatePolice(dt);
     updateReactions(dt);
     dodgeCars(dt);
     // Comportements (ordres de déplacement, animations) avant le déplacement.
     for (int i = 0; i < int(peds_.size()); ++i)
         if (peds_[size_t(i)].active) runBehavior(i, dt);
     updateCars(dt);
+    syncCrew();
     updatePeds(dt);
     prof_.addTime(AiSystem::Total, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
     prof_.endFrame();

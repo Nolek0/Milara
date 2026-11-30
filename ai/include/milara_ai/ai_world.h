@@ -23,6 +23,9 @@ struct AiConfig {
     PerceptionSettings perception;
     DecisionSettings decisions;   // setDefaults() si non chargé
     PopulationSettings population; // enabled = true pour que l'IA gère seule les passants et le trafic
+    CombatSettings combat;
+    bool policeEnabled = true;     // la police réagit aux crimes de Luca
+    bool gangsEnabled = false;     // des membres de clans traînent dans leurs quartiers
     bool decisionsLoaded = false;
 };
 
@@ -95,6 +98,20 @@ public:
     std::string explainPed(int i) const;
     void computeInputs(int i, float* in) const;
     void forceAction(int i, Action a);
+
+    // ---- Combat, clans, police ----
+    int spawnCombatant(Vec2 pos, Faction f, CombatRole role, WeaponClass w, int squad = -1);
+    int createSquad(Faction f);
+    void addToSquad(int squad, int ped);
+    void setRelation(Faction a, Faction b, float v);
+    float relation(Faction a, Faction b) const;
+    const WantedState& wanted() const { return wanted_; }
+    void addCrime(EventType type, Vec2 where, bool seenByPolice);
+    void setWantedLevel(int level);
+    void clearWanted();
+    const std::vector<Roadblock>& roadblocks() const { return roadblocks_; }
+    bool hostileToPlayer(const PedAgent& p) const;
+    const std::vector<Squad>& squads() const { return squads_; }
     // Groupe de feu des voitures qui arrivent au nœud par ce tronçon (0xff si pas de feu).
     int signalGroupFor(uint32_t node, uint32_t edge) const;
 
@@ -110,6 +127,8 @@ public:
         uint64_t pedSpawns = 0, pedDespawns = 0, carSpawns = 0, carDespawns = 0;
         uint64_t spawnsInView = 0, despawnsInView = 0, groupsSpawned = 0;
         uint64_t horns = 0, overtakes = 0, roadRages = 0, carsAbandoned = 0, dives = 0, recognitions = 0, carsJacked = 0;
+        uint64_t shots = 0, hits = 0, hitsOnPlayer = 0, shotsAtPlayer = 0, offscreenHits = 0, flanks = 0, coversTaken = 0;
+        uint64_t policeCars = 0, arrests = 0, evaded = 0, maxSimultaneousShooters = 0, deaths = 0;
     } stats;
 
     // Rayon autour des carrefours (m) : où les piétons se rangent et où les voitures s'arrêtent.
@@ -169,6 +188,30 @@ private:
     void updateReactions(float dt);
     int ejectDriver(int ci, bool removeCar);
     void dodgeCars(float dt);
+    // Combat et police
+    WantedState wanted_;
+    std::vector<Roadblock> roadblocks_;
+    std::vector<Squad> squads_;
+    size_t reportsDone_ = 0;
+    double countedCrimes_[16] = {};  // crimes déjà comptés (moment du crime)
+    int countedNext_ = 0;
+    bool crimeAlreadyCounted(double crimeTime);
+    float policeTimer_ = 0;
+    int policeSquad_ = -1;
+    void combatDecide(int i);
+    void combatTick(int i, float dt);
+    void enterCombatAction(int i, CombatAction a);
+    bool findCover(int i, Vec2 threat, int mode, int& out);
+    bool peekPoint(int cover, Vec2 target, Vec2& out) const;
+    void fireAt(int i, float dt);
+    void updateCombatTokens(float dt);
+    void updatePolice(float dt);
+    void updatePoliceCars(float dt);
+    bool dispatchPoliceCar();
+    void placeRoadblock();
+    void spawnGangs();
+    bool recognizes(const PedAgent& cop) const;
+    void syncCrew();
     // Population
     float popTimer_ = 0, spawnBudget_ = 0;
     void updatePopulation(float dt);

@@ -9,6 +9,7 @@ static_assert(sizeof(NavEdge) == 44, "format du graphe");
 static_assert(sizeof(NavLink) == 16, "format du graphe");
 static_assert(sizeof(Crosswalk) == 28, "format du graphe");
 static_assert(sizeof(Poi) == 36, "format du graphe");
+static_assert(sizeof(CoverPoint) == 20, "format du graphe");
 
 const char* roadKindName(RoadKind k) {
     static const char* n[] = {"pietonne", "service", "zone 20", "residentielle", "tertiaire", "secondaire", "bretelle urbaine", "bretelle", "autoroute"};
@@ -42,11 +43,11 @@ namespace {
 struct Header {
     char magic[4];
     uint32_t version;
-    uint32_t nodes, edges, links, points, crosswalks, signals, pois, sectors;
+    uint32_t nodes, edges, links, points, crosswalks, signals, pois, sectors, covers;
     float originX, originZ;
     int32_t sectorsX, sectorsZ;
 };
-constexpr uint32_t kVersion = 3;
+constexpr uint32_t kVersion = 4;
 
 template <class T>
 void writeVec(FILE* f, const std::vector<T>& v) {
@@ -77,6 +78,7 @@ bool NavGraph::save(const std::string& path) const {
     h.signals = uint32_t(signals.size());
     h.pois = uint32_t(pois.size());
     h.sectors = uint32_t(sectors.size());
+    h.covers = uint32_t(covers.size());
     h.originX = origin.x;
     h.originZ = origin.z;
     h.sectorsX = sectorsX;
@@ -90,6 +92,7 @@ bool NavGraph::save(const std::string& path) const {
     writeVec(f, signals);
     writeVec(f, pois);
     writeVec(f, sectors);
+    writeVec(f, covers);
     std::fclose(f);
     return true;
 }
@@ -111,7 +114,8 @@ bool NavGraph::loadFromMemory(const uint8_t* data, size_t size, std::string* err
     sectorsZ = h.sectorsZ;
     if (!readVec(p, end, nodes, h.nodes) || !readVec(p, end, edges, h.edges) || !readVec(p, end, links, h.links) ||
         !readVec(p, end, points, h.points) || !readVec(p, end, crosswalks, h.crosswalks) ||
-        !readVec(p, end, signals, h.signals) || !readVec(p, end, pois, h.pois) || !readVec(p, end, sectors, h.sectors))
+        !readVec(p, end, signals, h.signals) || !readVec(p, end, pois, h.pois) || !readVec(p, end, sectors, h.sectors) ||
+        !readVec(p, end, covers, h.covers))
         return fail("graphe tronqué");
     finalize();
     return true;
@@ -215,7 +219,7 @@ Vec2 NavGraph::pointAt(uint32_t edge, float d, Vec2* dirOut) const {
     return pts[e.pointCount - 1];
 }
 
-uint32_t NavGraph::nearestEdge(Vec2 p, float radius, uint16_t required, float* along, float* distance) const {
+uint32_t NavGraph::nearestEdge(Vec2 p, float radius, uint16_t required, float* along, float* distance, uint16_t excluded) const {
     uint32_t best = kNone;
     float bestD2 = radius * radius, bestAlong = 0;
     int r = int(radius / kSectorSize) + 1;
@@ -227,7 +231,7 @@ uint32_t NavGraph::nearestEdge(Vec2 p, float radius, uint16_t required, float* a
             for (uint32_t k = sectorEdgeStart[size_t(s)]; k < sectorEdgeStart[size_t(s) + 1]; ++k) {
                 uint32_t e = sectorEdgeList[k];
                 const NavEdge& ed = edges[e];
-                if ((ed.flags & required) != required) continue;
+                if ((ed.flags & required) != required || (ed.flags & excluded)) continue;
                 float acc = 0;
                 for (uint32_t i = 0; i + 1 < ed.pointCount; ++i) {
                     Vec2 a = points[ed.firstPoint + i], b = points[ed.firstPoint + i + 1];
@@ -323,7 +327,7 @@ float NavGraph::sidewalkOffset(uint32_t edge) const {
 size_t NavGraph::memoryBytes() const {
     return nodes.size() * sizeof(NavNode) + edges.size() * sizeof(NavEdge) + links.size() * sizeof(NavLink) +
            points.size() * sizeof(Vec2) + crosswalks.size() * sizeof(Crosswalk) + signals.size() * sizeof(Signal) +
-           pois.size() * sizeof(Poi) + sectors.size() * sizeof(Sector) + sectorEdgeList.size() * 4 +
+           pois.size() * sizeof(Poi) + sectors.size() * sizeof(Sector) + covers.size() * sizeof(CoverPoint) + sectorEdgeList.size() * 4 +
            sectorEdgeStart.size() * 4 + nodeRegion.size() * 2;
 }
 

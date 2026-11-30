@@ -82,6 +82,7 @@ void AiWorld::computeInputs(int i, float* in) const {
 
 void AiWorld::decide(int i) {
     PedAgent& p = peds_[size_t(i)];
+    if (p.combat.role != CombatRole::None) { combatDecide(i); return; }
     if (p.carSeat >= 0) return;
     const DecisionSettings& ds = cfg_.decisions;
     float in[int(Input::Count)];
@@ -348,17 +349,22 @@ void AiWorld::runBehavior(int i, float dt) {
     p.hasLookAt = false;
     p.timer += dt;
     if (p.carSeat >= 0) return;
+    if (m.health <= 0.f && p.anim != PedAnim::Dead) stats.deaths++;
     // Blessé ou mort : il reste au sol (les autres peuvent venir l'aider).
     if (m.health <= 0.f) {
         if (p.move != PedMove::None) pedStop(i);
         p.anim = PedAnim::Dead;
         return;
     }
-    if (m.health < 0.45f) {
+    if (m.health < (p.combat.role != CombatRole::None ? 0.12f : 0.45f)) {
         if (p.move != PedMove::None) pedStop(i);
         p.anim = PedAnim::Injured;
         if (m.emo.fear > 0.5f) sayBark(p, Bark::Help, 6.f);
         else sayBark(p, Bark::Pain, 5.f);
+        return;
+    }
+    if (p.combat.role != CombatRole::None) {
+        if (p.mind.health > 0.f) combatTick(i, dt);
         return;
     }
     // La position de celui dont on s'occupe, d'après ce qu'on en sait.

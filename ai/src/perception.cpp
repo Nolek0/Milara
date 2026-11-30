@@ -267,6 +267,7 @@ void AiWorld::perceive(int i, float /*dt*/) {
             w.crime = uint8_t(e.type);
             w.where = flat(pl.position);
             w.when = time_;
+            w.crimeTime = te.time;
             w.confidence = maxf(w.confidence, pl.masked ? 0.2f : 0.4f + 0.6f * sawWell);
             w.reported = false;
         }

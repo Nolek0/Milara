@@ -10,7 +10,7 @@ namespace mai {
 
 struct GraphReport {
     int lines = 0, sharedVertices = 0, endpointSnaps = 0, crossings = 0, rampLinks = 0, rampMisses = 0;
-    int gapBridges = 0, dualCarriageway = 0, oneWayTraps = 0;
+    int gapBridges = 0, dualCarriageway = 0, oneWayTraps = 0, covers = 0;
     int carComponents = 0, pedComponents = 0;
     float carMainShare = 0, pedMainShare = 0;   // part des routes dans la plus grande composante
     int isolatedCarEdges = 0, isolatedPedEdges = 0;
