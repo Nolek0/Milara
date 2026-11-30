@@ -58,7 +58,7 @@ Les trois dernières limites sont des estimations de départ.
 Chaque étape se termine par un test, PC puis Switch Lite.
 
 1. **Lire un modèle** : charger un bâtiment glTF avec texture dans la rue de test.
-2. **Carte** : télécharger Centro, l'importer dans Blender par script, sortir routes, trottoirs et volumes.
+2. **Carte** (plan 2D fait par `tools/make_map.py` dans `data/centro.json` : OpenStreetMap lu directement, sans Blosm, car c'est refaisable par script ; reste à passer en 3D) : télécharger Centro, l'importer dans Blender par script, sortir routes, trottoirs et volumes.
 3. **Secteurs** : découpage, collisions, marche dans tout le quartier (tout chargé).
 4. **Streaming et LOD** : chargement autour de Luca, sans saccade visible.
 5. **Façades et rues** : pièces modulaires, textures, lampadaires, bancs, vitrines, enseignes inventées.
