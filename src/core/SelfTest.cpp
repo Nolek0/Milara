@@ -115,6 +115,39 @@ void character()
     check(world.castSphere({0, 1.5f, 0}, {0, 1.5f, -8}, 0.2f) > 0.999f, "la camera est libre sans obstacle");
 }
 
+void gaits()
+{
+    PhysicsWorld world;
+    world.addStatic({0, -0.5f, 0}, {200, 0.5f, 200}, glm::vec3(1));
+    world.createCharacter({0, 0.05f, 0}, 0.3f, 1.8f);
+    Gameplay::Player settings;
+    Player player;
+    player.init(settings, 0);
+    const auto run = [&](float strength, bool button, float seconds) {
+        for (float t = 0; t < seconds; t += kFrame) {
+            player.update(world, {0, strength}, button, 0, kFrame);
+            world.update(kFrame);
+        }
+        const glm::vec3 v = world.characterVelocity();
+        return std::sqrt(v.x * v.x + v.z * v.z);
+    };
+    const auto near = [](float a, float b) { return std::fabs(a - b) < 0.1f; };
+    check(near(run(0.5f, false, 1), settings.walkSpeed) && player.gait() == Gait::Walk, "stick a moitie : marche");
+    check(near(run(1, false, 1), settings.jogSpeed) && player.gait() == Gait::Jog, "stick a fond : trot");
+    check(near(run(1, true, 1), settings.sprintSpeed) && player.gait() == Gait::Sprint, "bouton maintenu : sprint");
+    run(1, false, 1);
+    check(player.gait() == Gait::Jog, "bouton relache : retour au trot");
+    bool always = true;
+    for (int i = 0; i < 12; ++i) { // 4 appuis par seconde
+        run(1, true, 0.06f);
+        always = always && player.gait() == Gait::Sprint;
+        run(1, false, 0.19f);
+        always = always && player.gait() == Gait::Sprint;
+    }
+    check(always, "bouton martele : sprint continu");
+    check(run(0, true, 1) < 0.05f && player.gait() == Gait::Idle, "stick lache : arret");
+}
+
 void street()
 {
     Gameplay gameplay;
@@ -169,6 +202,7 @@ int selfTest()
     failures = 0;
     crates();
     character();
+    gaits();
     street();
     log::info("Verifications : %d echec(s)", failures);
     return failures;

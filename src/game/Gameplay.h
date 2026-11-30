@@ -9,8 +9,11 @@ struct Gameplay {
     struct Player {
         float radius = 0.3f;
         float height = 1.8f;
-        float walkSpeed = 2.0f;
-        float runSpeed = 5.2f;
+        float walkSpeed = 1.6f;
+        float jogSpeed = 3.6f;
+        float sprintSpeed = 6.4f;
+        float jogThreshold = 0.7f;   // inclinaison du stick pour trottiner
+        float sprintTapTime = 0.45f; // duree du sprint apres chaque appui
         float acceleration = 16.0f;
         float braking = 22.0f;
         float turnSpeed = 11.0f;

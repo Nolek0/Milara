@@ -1,6 +1,6 @@
 # Milara — Plan de la phase 1 (prototype)
 
-Statut : **validé par Yrn**. Étape 1 terminée : écran de calibration essayé par Yrn sur sa Switch le 30/11/2026 (.nro), console et manette reconnues, aucun souci signalé. Les FPS exacts, le dock et le NSP restent à confirmer. Étape 2 écrite : Jolt compile pour PC et Switch, 12 vérifications réussies sur PC, essayée par Yrn sur Switch le 30/11/2026 : elle marche bien (chiffres FPS et ms non relevés). Étapes 3 et 4 écrites ensemble (rue, Luca, caméra), 27 vérifications réussies sur PC (`milara.exe --self-test`), pas encore essayées sur Switch.
+Statut : **validé par Yrn**. Étape 1 terminée : écran de calibration essayé par Yrn sur sa Switch le 30/11/2026 (.nro), console et manette reconnues, aucun souci signalé. Les FPS exacts, le dock et le NSP restent à confirmer. Étape 2 écrite : Jolt compile pour PC et Switch, 12 vérifications réussies sur PC, essayée par Yrn sur Switch le 30/11/2026 : elle marche bien (chiffres FPS et ms non relevés). Étapes 3 et 4 écrites ensemble (rue, Luca, caméra), 33 vérifications réussies sur PC (`milara.exe --self-test`), pas encore essayées sur Switch.
 
 ## But
 

@@ -89,14 +89,15 @@ void StreetScene::drawOverlay(const Window& window, const FrameStats& stats, int
         level_.boxCount() + level_.crateCount());
     text(84, 17, physicsMs_ < 5.0f ? green : orange, line);
     const glm::vec3 p = world_.characterPosition();
+    const char* gaits[] = {"arrêt", "marche", "trot", "sprint"};
     std::snprintf(line, sizeof(line), "Luca %.1f %.1f %.1f   %.1f m/s   %s", static_cast<double>(p.x),
         static_cast<double>(p.y), static_cast<double>(p.z), static_cast<double>(player_.speed()),
-        world_.characterOnGround() ? "au sol" : "en l'air");
+        gaits[static_cast<int>(player_.gait())]);
     text(110, 17, IM_COL32_WHITE, line);
 #ifdef __SWITCH__
-    const char* help = "Stick G : marcher   B : courir   Stick D : caméra (clic : recentrer)   X : caisses   Y : 30/60   - : calibration   + et - : quitter";
+    const char* help = "Stick G : marche / trot   B : sprint   Stick D : caméra (clic : recentrer)   X : caisses   Y : 30/60   - : calibration   + et - : quitter";
 #else
-    const char* help = "ZQSD : marcher   Maj : courir   Flèches : caméra   C : recentrer   F3 : caisses   F2 : 30/60   F1 : calibration   Échap : quitter";
+    const char* help = "ZQSD : trot   Ctrl : marche   Maj : sprint   Flèches : caméra   C : recentrer   F3 : caisses   F2 : 30/60   F1 : calibration   Échap : quitter";
 #endif
     list->AddRectFilled({0, 686 * scale}, {static_cast<float>(window.width()), static_cast<float>(window.height())}, IM_COL32(12, 18, 32, 170));
     list->AddText(ImGui::GetFont(), 15.5f * scale, {26 * scale, 694 * scale}, IM_COL32(210, 218, 235, 255), help);

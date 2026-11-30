@@ -28,7 +28,10 @@ bool Gameplay::load(const std::string& path)
         get(p, "radius", read.player.radius, 0.1f, 0.6f);
         get(p, "height", read.player.height, 1.3f, 2.3f);
         get(p, "walk_speed", read.player.walkSpeed, 0.5f, 10.0f);
-        get(p, "run_speed", read.player.runSpeed, 0.5f, 15.0f);
+        get(p, "jog_speed", read.player.jogSpeed, 0.5f, 12.0f);
+        get(p, "sprint_speed", read.player.sprintSpeed, 0.5f, 15.0f);
+        get(p, "jog_threshold", read.player.jogThreshold, 0.2f, 0.95f);
+        get(p, "sprint_tap_time", read.player.sprintTapTime, 0.0f, 2.0f);
         get(p, "acceleration", read.player.acceleration, 1.0f, 200.0f);
         get(p, "braking", read.player.braking, 1.0f, 200.0f);
         get(p, "turn_speed", read.player.turnSpeed, 1.0f, 60.0f);

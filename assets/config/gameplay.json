@@ -2,8 +2,11 @@
   "player": {
     "radius": 0.3,
     "height": 1.8,
-    "walk_speed": 2.0,
-    "run_speed": 5.2,
+    "walk_speed": 1.6,
+    "jog_speed": 3.6,
+    "sprint_speed": 6.4,
+    "jog_threshold": 0.7,
+    "sprint_tap_time": 0.45,
     "acceleration": 16.0,
     "braking": 22.0,
     "turn_speed": 11.0

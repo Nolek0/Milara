@@ -160,7 +160,10 @@ void Input::update()
     move.y = static_cast<float>(keys[SDL_SCANCODE_W]) - static_cast<float>(keys[SDL_SCANCODE_S]);
     const float length = std::sqrt(move.x * move.x + move.y * move.y);
     if (length > 0.0f)
-        left_ = rawLeft_ = {move.x / length, move.y / length};
+    {
+        const float strength = keys[SDL_SCANCODE_LCTRL] ? 0.45f : 1.0f;
+        left_ = rawLeft_ = {move.x / length * strength, move.y / length * strength};
+    }
     Stick look;
     look.x = static_cast<float>(keys[SDL_SCANCODE_RIGHT]) - static_cast<float>(keys[SDL_SCANCODE_LEFT]);
     look.y = static_cast<float>(keys[SDL_SCANCODE_UP]) - static_cast<float>(keys[SDL_SCANCODE_DOWN]);
