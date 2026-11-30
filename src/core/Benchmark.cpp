@@ -16,7 +16,8 @@ void Benchmark::start(float seconds, int targetFps, bool docked)
     running_ = true;
 }
 
-bool Benchmark::add(float totalMs, float cpuMs, float gpuMs, float scale, bool docked)
+bool Benchmark::add(float totalMs, float cpuMs, float gpuMs, float scale, bool docked,
+    float waitMs)
 {
     if (!running_)
         return false;
@@ -28,6 +29,7 @@ bool Benchmark::add(float totalMs, float cpuMs, float gpuMs, float scale, bool d
     frames_.push_back(totalMs);
     cpuSum_ += cpuMs;
     gpuSum_ += gpuMs;
+    waitSum_ += waitMs;
     scaleSum_ += scale;
     gpuWorst_ = std::max(gpuWorst_, gpuMs);
     lowestScale_ = std::min(lowestScale_, scale);
@@ -55,6 +57,7 @@ Benchmark::Report Benchmark::report() const
     r.slowFrames = static_cast<int>(std::count_if(frames_.begin(), frames_.end(),
         [=](float ms) { return ms > budget * 1.25f; }));
     r.cpuMs = static_cast<float>(cpuSum_ / count);
+    r.waitMs = static_cast<float>(waitSum_ / count);
     r.gpuMs = static_cast<float>(gpuSum_ / count);
     r.gpuWorstMs = gpuWorst_;
     r.averageScale = static_cast<float>(scaleSum_ / count);
@@ -85,7 +88,8 @@ std::vector<std::string> Benchmark::lines() const
         r.frames ? 100.0 * r.slowFrames / r.frames : 0.0);
     line("Pire image        %.1f ms   99 %% sous %.1f ms",
         static_cast<double>(r.worstMs), static_cast<double>(r.percentile99Ms));
-    line("Processeur        %.2f ms en moyenne", static_cast<double>(r.cpuMs));
+    line("Processeur        %.2f ms en moyenne   attente écran %.2f ms",
+        static_cast<double>(r.cpuMs), static_cast<double>(r.waitMs));
     if (r.gpuWorstMs > 0.0f)
         line("Carte graphique   %.2f ms en moyenne   pire %.2f ms",
             static_cast<double>(r.gpuMs), static_cast<double>(r.gpuWorstMs));

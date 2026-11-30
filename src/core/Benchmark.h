@@ -16,6 +16,7 @@ public:
         int frames = 0;
         int slowFrames = 0;        // plus de 25 % au-dessus de l'objectif
         float cpuMs = 0.0f;
+        float waitMs = 0.0f;       // attente de l'ecran, pas comptee dans cpuMs
         float gpuMs = 0.0f;        // 0 si la mesure n'existe pas
         float gpuWorstMs = 0.0f;
         float averageScale = 1.0f;
@@ -27,7 +28,8 @@ public:
     void start(float seconds, int targetFps, bool docked);
     void cancel() { running_ = false; }
     // Renvoie vrai a l'image qui termine la mesure.
-    bool add(float totalMs, float cpuMs, float gpuMs, float scale, bool docked);
+    bool add(float totalMs, float cpuMs, float gpuMs, float scale, bool docked,
+        float waitMs = 0.0f);
 
     bool running() const { return running_; }
     float remaining() const { return length_ - elapsed_; }
@@ -42,6 +44,7 @@ private:
     std::vector<float> frames_;
     double cpuSum_ = 0.0;
     double gpuSum_ = 0.0;
+    double waitSum_ = 0.0;
     double scaleSum_ = 0.0;
     float gpuWorst_ = 0.0f;
     float lowestScale_ = 1.0f;

@@ -83,6 +83,16 @@ void Window::updateSize()
     SDL_GL_GetDrawableSize(window_, &width_, &height_);
 }
 
+void Window::acquire()
+{
+    // Mesa reserve l'image de l'ecran au premier dessin, et attend l'ecran a
+    // ce moment-la. On le provoque ici pour ne pas compter l'attente.
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glFlush();
+}
+
 void Window::present()
 {
     SDL_GL_SwapWindow(window_);

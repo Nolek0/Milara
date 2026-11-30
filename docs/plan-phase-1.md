@@ -55,11 +55,11 @@ Chaque étape se termine par un test.
 3. **Rendu de base** : shaders communs, rue de test (route, trottoirs, blocs), soleil.
 4. **Luca et caméra** : marche, course, collisions, caméra au stick droit qui ne traverse pas les murs.
 5. **Ombres, FPS et menu de debug** : chaque effet peut être coupé ; résolution dynamique (720p en portable, 900p à 1080p en dock).
-6. **Mesure sur Switch** : 10 minutes, portable puis dock.
+6. **Mesure sur Switch** : 10 minutes, en portable (Yrn a une Switch Lite, sans dock).
 
 ## Réussite
 
-- 30 FPS stables pendant 10 minutes sur Switch, en portable et en dock.
+- 30 FPS stables pendant 10 minutes sur Switch, en portable. Le dock reste non testé (Switch Lite).
 - Marge visée : 20 ms de calcul par image au lieu des 33 disponibles, car la vraie ville coûtera bien plus.
 - Aucun plantage, retour au menu Homebrew propre.
 

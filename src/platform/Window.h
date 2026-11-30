@@ -12,6 +12,8 @@ class Window {
 public:
     bool init(const Settings& settings);
     void shutdown();
+    // Attend que l'ecran prete sa prochaine image, hors du temps de calcul.
+    void acquire();
     void present();
     void setTargetFps(int fps);
     void updateSize(); // a appeler a chaque image

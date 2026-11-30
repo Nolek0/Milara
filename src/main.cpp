@@ -106,6 +106,7 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
     bool running = true;
     int frame = 0;
     float workMs = 0.0f;
+    float waitMs = 0.0f;
     Uint64 previousStart = SDL_GetPerformanceCounter();
 
     while (running) {
@@ -161,7 +162,7 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
             break;
         case Mode::Benchmark:
             if (benchmark.add(totalMs, workMs, gpu.ms(), graphics.resolution == 0 ? automatic.scale()
-                    : static_cast<float>(graphics.resolution) / 100.0f, console.docked())) {
+                    : static_cast<float>(graphics.resolution) / 100.0f, console.docked(), waitMs)) {
                 saveReport(benchmark);
                 console.keepAwake(false);
                 mode = Mode::Report;
@@ -190,6 +191,10 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
         automatic.update(gpu.ms(), totalMs, targetFps, console.docked());
         const float scale = graphics.resolution == 0 ? automatic.scale()
             : static_cast<float>(graphics.resolution) / 100.0f;
+
+        const Uint64 acquireStart = SDL_GetPerformanceCounter();
+        window.acquire();
+        waitMs = elapsedMs(acquireStart, SDL_GetPerformanceCounter());
 
         gpu.begin();
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -229,7 +234,7 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
             running = false;
         }
 
-        workMs = elapsedMs(start, SDL_GetPerformanceCounter());
+        workMs = elapsedMs(start, SDL_GetPerformanceCounter()) - waitMs;
         window.present();
 
         // Securite si l'ecran ne limite pas (pilote PC, ecran a plus de 60 Hz).

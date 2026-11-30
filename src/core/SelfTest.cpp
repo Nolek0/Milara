@@ -190,6 +190,11 @@ void measure()
     check(!r.passed && r.slowFrames > 5 && r.worstMs > 65, "mesure saccadee : refusee");
     b.start(10, 30, false);
     for (int i = 0; b.running() && i < 2000; ++i)
+        b.add(33.333f, 8, 12, 1, false, 25);
+    r = b.report();
+    check(r.passed && std::fabs(r.waitMs - 25) < 0.1f, "l'attente de l'ecran ne compte pas comme du calcul");
+    b.start(10, 30, false);
+    for (int i = 0; b.running() && i < 2000; ++i)
         b.add(33.333f, 8, 25, 1, false);
     check(!b.report().passed, "carte graphique trop chargee : refusee");
     b.start(10, 30, false);
