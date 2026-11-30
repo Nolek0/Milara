@@ -1,0 +1,136 @@
+// Milara — état des PNJ (piétons et voitures) tel que l'IA le tient.
+// Le jeu lit ces structures pour placer les modèles et choisir les animations.
+#pragma once
+#include "math.h"
+#include "pathfinder.h"
+#include "world_view.h"
+#include <cstdint>
+
+namespace mai {
+
+// Animation que le jeu doit jouer pour un piéton.
+enum class PedAnim : uint8_t {
+    Idle, Walk, Run, Sprint, Wait,      // déplacement
+    Sit, Phone, Talk, Smoke, Drink, Eat, Read, Shop, Work, Film, Wave, Umbrella, Carry, Jog, Sweep, Sell,
+    LookAround, Point, Argue, Insult, Shove, Punch, Block, Stumble, Fall, GetUp, Cower, HandsUp,
+    Hide, CallPhone, Aim, Shoot, Reload, TakeCover, Injured, Dead, Help, Cheer, Count
+};
+const char* pedAnimName(PedAnim a);
+
+// Un point de passage piéton dans un carrefour.
+struct PedWaypoint {
+    enum Kind : uint8_t { Walk, CrossStart, CrossEnd };
+    Vec2 p;
+    uint32_t crossEdge = 0xffffffffu; // route traversée (pour CrossStart)
+    uint32_t node = 0xffffffffu;      // carrefour (0xffffffff : traversée en pleine rue)
+    uint8_t kind = Walk;
+    uint8_t linkIndex = 0;            // branche du carrefour (pour le groupe de feux)
+};
+
+struct PedRoute {
+    Path path;
+    int step = 0;
+    float s = 0;          // distance parcourue sur le tronçon, dans le sens de la marche
+    int8_t side = 1;      // +1 : trottoir de droite (dans le sens de la marche), -1 : gauche
+    float lateral = 0;    // petit écart personnel sur le trottoir
+    bool inJunction = false;
+    PedWaypoint wps[16];
+    int wpCount = 0, wpIndex = 0;
+    bool waitingToCross = false;
+    float waitTime = 0;
+    bool arrived = true;
+    Vec2 finalPoint;      // porte ou point d'arrivée
+    Pathfinder::Ticket ticket = 0;
+    float replanTimer = 0;
+};
+
+enum class PedMove : uint8_t {
+    None,       // immobile (le comportement décide)
+    Route,      // suit un chemin du graphe
+    GoTo,       // va droit vers un point (court)
+    FleeFrom,   // s'éloigne d'un point
+};
+
+struct PedAgent {
+    bool active = false;
+    EntityId id = kNoEntity;
+    Vec2 pos;
+    Vec2 vel;
+    float heading = 0;
+    float height = 0;
+    float radius = 0.3f;
+    float walkSpeed = 1.35f;    // allure normale de cette personne
+    float speedFactor = 1.f;    // 1 marche, ~2.2 course, ~3.2 sprint
+    PedMove move = PedMove::None;
+    PedRoute route;
+    Vec2 target;                // pour GoTo / FleeFrom
+    PedAnim anim = PedAnim::Idle;
+    float stuckTime = 0;
+    bool onRoad = false;        // sur la chaussée (traversée)
+    uint32_t crossingEdge = 0xffffffffu, crossingNode = 0xffffffffu;
+    bool detailed = true;       // simulé en détail (près de Luca)
+    int16_t carSeat = -1;       // >= 0 : dans une voiture
+};
+
+// Style de conduite (étape 9 : prudent, pressé, taxi, police...).
+struct DriveStyle {
+    float speedFactor = 1.0f;   // par rapport à la limite
+    float accel = 1.8f;         // m/s2
+    float brake = 2.6f;         // freinage confortable
+    float headway = 1.3f;       // temps de sécurité (s)
+    float minGap = 2.2f;        // distance mini à l'arrêt (m)
+    float laneChangeEagerness = 0.5f;
+    float hornPatience = 4.f;   // secondes bloqué avant de klaxonner
+    bool runsRedLights = false;
+    bool ignoresYield = false;
+};
+
+enum class CarStop : uint8_t { None, Light, Yield, Pedestrian, Junction, Queue, Parked, Blocked };
+
+struct CarAgent {
+    bool active = false;
+    EntityId id = kNoEntity;
+    Path path;
+    int step = 0;
+    float s = 0;                // distance sur le tronçon courant, dans le sens de marche
+    float speed = 0;
+    float accel = 0;
+    int lane = 0;
+    float lateral = 0;          // décalage latéral actuel (m, + = à droite)
+    float targetLateral = 0;
+    // Traversée d'un carrefour (courbe de Bézier).
+    bool inJunction = false;
+    bool committed = false;     // a réservé le carrefour (le nez est déjà dedans)
+    uint32_t junctionNode = 0xffffffffu;
+    Vec2 jp0, jp1, jp2;
+    float ju = 0, jlen = 1, jStartBack = 0;
+    int nextLane = 0;
+    // Sortie.
+    Vec2 pos;
+    float heading = 0;
+    float height = 0;
+    float length = 4.5f, width = 1.85f;
+    bool brakeLights = false;
+    int8_t indicator = 0;       // -1 gauche, +1 droite
+    bool horn = false;
+    // Interne.
+    DriveStyle style;
+    CarStop stopReason = CarStop::None;
+    float waitTime = 0;         // temps à l'arrêt
+    float yieldTime = 0;
+    float laneChangeTimer = 0;
+    bool overtaking = false;
+    bool arrived = true;
+    bool parked = false;
+    Pathfinder::Ticket ticket = 0;
+    int listNext = -1;          // liste chaînée par tronçon (interne)
+    bool detailed = true;
+    float hornTimer = 0;
+    EntityId blocker = kNoEntity; // voiture (ou piéton) qui nous arrête
+    float ghostTimer = 0;
+    float pedWait = 0;
+    uint8_t pathFails = 0;        // échecs de chemin d'affilée (la population la retire)            // temps passé arrêté devant des piétons         // > 0 : sort d'un interblocage (ignore les autres voitures)
+    EntityId driver = kNoEntity;
+};
+
+} // namespace mai

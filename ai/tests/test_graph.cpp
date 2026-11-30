@@ -73,34 +73,40 @@ TEST(graphe_coherent) {
     CHECK_MSG(zero == 0, "%d troncons vides", zero);
 }
 
-// Aucun tronçon isolé caché : tout ce qui n'est pas relié au réseau principal est marqué.
+// Aucun tronçon isolé caché : tout ce qui n'est pas dans le grand réseau (où l'on peut aller ET
+// revenir, sens uniques compris) est marqué « isolé », et rien d'autre.
 TEST(graphe_aucun_isole_cache) {
     const NavGraph& g = built().g;
-    std::vector<uint8_t> seen(g.edges.size(), 0);
-    std::vector<uint32_t> stack;
     uint32_t start = NavGraph::kNone;
     for (uint32_t e = 0; e < g.edges.size() && start == NavGraph::kNone; ++e)
         if ((g.edges[e].flags & EdgeCars) && !(g.edges[e].flags & EdgeIsolated)) start = e;
     CHECK(start != NavGraph::kNone);
-    stack.push_back(start);
-    seen[start] = 1;
-    while (!stack.empty()) {
-        uint32_t e = stack.back();
-        stack.pop_back();
-        for (uint32_t n : {g.edges[e].a, g.edges[e].b}) {
+    auto reach = [&](bool backward) {
+        std::vector<uint8_t> seen(g.nodes.size(), 0);
+        std::vector<uint32_t> st{g.edges[start].a};
+        seen[g.edges[start].a] = 1;
+        while (!st.empty()) {
+            uint32_t n = st.back();
+            st.pop_back();
             const NavLink* l = g.linksOf(n);
             for (int k = 0; k < g.nodes[n].linkCount; ++k) {
-                uint32_t o = l[k].edge;
-                if (!seen[o] && (g.edges[o].flags & EdgeCars)) { seen[o] = 1; stack.push_back(o); }
+                const NavEdge& e = g.edges[l[k].edge];
+                if (!(e.flags & EdgeCars)) continue;
+                bool ok = !(e.flags & EdgeOneWay) || (backward ? !l[k].forward : l[k].forward);
+                if (ok && !seen[l[k].other]) { seen[l[k].other] = 1; st.push_back(l[k].other); }
             }
         }
-    }
+        return seen;
+    };
+    std::vector<uint8_t> fw = reach(false), bw = reach(true);
     int hidden = 0, wrong = 0;
     for (uint32_t e = 0; e < g.edges.size(); ++e) {
-        if (!(g.edges[e].flags & EdgeCars)) continue;
-        bool isolated = g.edges[e].flags & EdgeIsolated;
-        if (!seen[e] && !isolated) ++hidden;
-        if (seen[e] && isolated) ++wrong;
+        const NavEdge& ed = g.edges[e];
+        if (!(ed.flags & EdgeCars)) continue;
+        bool inMain = fw[ed.a] && bw[ed.a] && fw[ed.b] && bw[ed.b];
+        bool isolated = ed.flags & EdgeIsolated;
+        if (!inMain && !isolated) ++hidden;
+        if (inMain && isolated) ++wrong;
     }
     CHECK_MSG(hidden == 0, "%d troncons isoles non marques", hidden);
     CHECK_MSG(wrong == 0, "%d troncons marques a tort", wrong);

@@ -127,8 +127,10 @@ public:
         buildNodesAndEdges();
         bridgeGaps();
         sortBySector();
+        detectDualCarriageways();
         buildLinks();
         markComponents();
+        markOneWayTraps();
         buildSignals();
         buildCrosswalks();
         g_.finalize();
@@ -667,6 +669,105 @@ private:
         }
     }
 
+    // Deux chaussées parallèles collées = une rue à double chaussée : chacune devient un sens
+    // unique (circulation à droite), sans trottoir côté terre-plein.
+    void detectDualCarriageways() {
+        HashGrid eg(12.f);
+        for (uint32_t e = 0; e < g_.edges.size(); ++e) {
+            const NavEdge& ed = g_.edges[e];
+            if (!(ed.flags & EdgeCars) || (ed.flags & EdgeElevated)) continue;
+            for (uint32_t k = 0; k + 1 < ed.pointCount; ++k)
+                eg.insertSegment(g_.points[ed.firstPoint + k], g_.points[ed.firstPoint + k + 1], 2.f, e);
+        }
+        std::vector<int8_t> dirSign(g_.edges.size(), 0); // +1 : sens a->b, -1 : b->a
+        std::vector<int8_t> medianSide(g_.edges.size(), 0); // côté du terre-plein (+1 droite de a->b)
+        std::vector<uint32_t> partnerOf(g_.edges.size(), NavGraph::kNone);
+        for (uint32_t e = 0; e < g_.edges.size(); ++e) {
+            const NavEdge& ed = g_.edges[e];
+            if (!(ed.flags & EdgeCars) || (ed.flags & (EdgeElevated | EdgeNoTraffic)) || ed.length < 8.f) continue;
+            // Échantillons le long de la route.
+            int samples = 0, close = 0;
+            float sideSum = 0;
+            uint32_t partner = NavGraph::kNone;
+            for (float d = 2.f; d < ed.length - 2.f; d += 4.f) {
+                Vec2 dir;
+                Vec2 p = g_.pointAt(e, d, &dir);
+                ++samples;
+                float best = 1e9f;
+                Vec2 bestQ;
+                uint32_t bestE = NavGraph::kNone;
+                Vec2 bestDir;
+                eg.query(p, 12.f, [&](uint32_t o) {
+                    if (o == e) return;
+                    const NavEdge& oe = g_.edges[o];
+                    if (oe.a == ed.a || oe.a == ed.b || oe.b == ed.a || oe.b == ed.b) {
+                        // Voisines qui partagent un nœud : seulement si vraiment parallèles plus loin.
+                    }
+                    for (uint32_t k = 0; k + 1 < oe.pointCount; ++k) {
+                        Vec2 a = g_.points[oe.firstPoint + k], b = g_.points[oe.firstPoint + k + 1];
+                        Vec2 q = closestOnSegment(p, a, b);
+                        float dd = dist(p, q);
+                        if (dd < best) { best = dd; bestQ = q; bestE = o; bestDir = normalizeOr(b - a, {1, 0}); }
+                    }
+                });
+                if (bestE == NavGraph::kNone) continue;
+                const NavEdge& oe = g_.edges[bestE];
+                float limit = (ed.width + oe.width) * 0.5f + 1.5f;
+                if (best < limit && best > 1.0f && std::fabs(dot(dir, bestDir)) > 0.9f) {
+                    ++close;
+                    sideSum += dot(bestQ - p, rightOf(dir)) > 0 ? 1.f : -1.f;
+                    partner = bestE;
+                }
+            }
+            if (samples < 2 || close * 10 < samples * 7 || partner == NavGraph::kNone) continue;
+            // L'autre chaussée est à droite de a->b : on roule donc dans le sens b->a.
+            // Le terre-plein doit être toujours du même côté (sinon c'est un croisement, pas une paire).
+            if (std::fabs(sideSum) < float(close) * 0.8f) continue;
+            bool otherOnRight = sideSum > 0;
+            dirSign[e] = otherOnRight ? -1 : 1;
+            medianSide[e] = otherOnRight ? 1 : -1;
+            partnerOf[e] = partner;
+        }
+        // Contrôle : les deux chaussées d'une paire doivent être détectées et rouler en sens opposés.
+        std::vector<int8_t> keep(g_.edges.size(), 0);
+        for (uint32_t e = 0; e < g_.edges.size(); ++e) {
+            uint32_t p2 = partnerOf[e];
+            if (!dirSign[e] || p2 == NavGraph::kNone || !dirSign[p2]) continue;
+            Vec2 de, dp;
+            Vec2 pe = g_.pointAt(e, g_.edges[e].length * 0.5f, &de);
+            float along = 0;
+            (void)pe;
+            // Direction de la partenaire au plus près.
+            const NavEdge& pp = g_.edges[p2];
+            g_.pointAt(p2, pp.length * 0.5f, &dp);
+            (void)along;
+            Vec2 te = de * float(dirSign[e]), tp = dp * float(dirSign[p2]);
+            if (dot(te, tp) < -0.5f) keep[e] = 1;
+        }
+        for (uint32_t e = 0; e < g_.edges.size(); ++e) if (!keep[e]) dirSign[e] = 0;
+        int pairs = 0;
+        for (uint32_t e = 0; e < g_.edges.size(); ++e) {
+            if (!dirSign[e]) continue;
+            NavEdge& ed = g_.edges[e];
+            bool reverse = dirSign[e] < 0;
+            int8_t median = medianSide[e];
+            if (reverse) {
+                std::swap(ed.a, ed.b);
+                std::swap(ed.heightA, ed.heightB);
+                std::reverse(g_.points.begin() + ed.firstPoint, g_.points.begin() + ed.firstPoint + ed.pointCount);
+                median = int8_t(-median); // le côté droit change avec le sens
+            }
+            int lanes = ed.lanesAB + ed.lanesBA;
+            ed.lanesAB = uint8_t(lanes > 2 ? lanes / 2 + 1 : (lanes > 1 ? lanes - 1 : 1));
+            if (ed.width >= 10.f && ed.lanesAB < 2) ed.lanesAB = 2;
+            ed.lanesBA = 0;
+            ed.flags |= EdgeOneWay | EdgeDualCarriageway;
+            ed.flags |= median > 0 ? EdgeMedianRight : EdgeMedianLeft;
+            ++pairs;
+        }
+        rep_.dualCarriageway = pairs;
+    }
+
     Zone zoneAt(Vec2 p) const {
         const Json& z = rules_["zones"];
         float best = 1e30f;
@@ -770,6 +871,74 @@ private:
         }
     }
 
+    // Avec les sens uniques, un morceau peut être relié mais sans retour possible (on y entre,
+    // on n'en sort plus). Composantes fortement connexes (Kosaraju) : tout ce qui n'est pas dans
+    // la grande composante est marqué isolé.
+    void markOneWayTraps() {
+        size_t n = g_.nodes.size();
+        auto canGo = [&](const NavLink& l) {
+            const NavEdge& e = g_.edges[l.edge];
+            if (!(e.flags & EdgeCars) || (e.flags & EdgeIsolated)) return false;
+            return !(e.flags & EdgeOneWay) || l.forward;
+        };
+        auto canCome = [&](const NavLink& l) {
+            const NavEdge& e = g_.edges[l.edge];
+            if (!(e.flags & EdgeCars) || (e.flags & EdgeIsolated)) return false;
+            return !(e.flags & EdgeOneWay) || !l.forward;
+        };
+        std::vector<uint8_t> seen(n, 0);
+        std::vector<uint32_t> order;
+        order.reserve(n);
+        std::vector<std::pair<uint32_t, int>> st;
+        for (uint32_t s0 = 0; s0 < n; ++s0) {
+            if (seen[s0]) continue;
+            seen[s0] = 1;
+            st.push_back({s0, 0});
+            while (!st.empty()) {
+                auto& top = st.back();
+                const NavNode& nd = g_.nodes[top.first];
+                if (top.second < nd.linkCount) {
+                    const NavLink& l = g_.links[nd.firstLink + uint32_t(top.second++)];
+                    if (canGo(l) && !seen[l.other]) { seen[l.other] = 1; st.push_back({l.other, 0}); }
+                } else {
+                    order.push_back(top.first);
+                    st.pop_back();
+                }
+            }
+        }
+        std::vector<int> comp(n, -1);
+        int nc = 0;
+        std::vector<uint32_t> stack2;
+        for (size_t k = order.size(); k-- > 0;) {
+            uint32_t s0 = order[k];
+            if (comp[s0] >= 0) continue;
+            comp[s0] = nc;
+            stack2.push_back(s0);
+            while (!stack2.empty()) {
+                uint32_t u = stack2.back();
+                stack2.pop_back();
+                const NavNode& nd = g_.nodes[u];
+                for (int j = 0; j < nd.linkCount; ++j) {
+                    const NavLink& l = g_.links[nd.firstLink + uint32_t(j)];
+                    if (canCome(l) && comp[l.other] < 0) { comp[l.other] = nc; stack2.push_back(l.other); }
+                }
+            }
+            ++nc;
+        }
+        std::vector<float> len(size_t(nc), 0.f);
+        for (const NavEdge& e : g_.edges)
+            if ((e.flags & EdgeCars) && !(e.flags & EdgeIsolated) && comp[e.a] == comp[e.b]) len[size_t(comp[e.a])] += e.length;
+        int main = 0;
+        for (int c = 0; c < nc; ++c) if (len[size_t(c)] > len[size_t(main)]) main = c;
+        for (NavEdge& e : g_.edges) {
+            if (!(e.flags & EdgeCars) || (e.flags & EdgeIsolated)) continue;
+            if (comp[e.a] == main && comp[e.b] == main) continue;
+            e.flags |= EdgeIsolated;
+            ++rep_.isolatedCarEdges;
+            ++rep_.oneWayTraps;
+        }
+    }
+
     void buildSignals() {
         const Json& f = rules_["feux"];
         int minLinks = f.getI("branches_min", 3), minPrio = f.getI("priorite_min", 3);
@@ -837,8 +1006,8 @@ private:
             for (int k = 0; k < node.linkCount; ++k) {
                 const NavEdge& e = g_.edges[l[k].edge];
                 if (!(e.flags & EdgeCars) || !(e.flags & EdgeSidewalks) || (e.flags & EdgeNoTraffic)) continue;
-                float back = maxW * 0.5f + 2.5f;
-                if (back > e.length * 0.45f) continue;
+                float back = g_.armClearance(n, k);
+                if (back >= e.length * 0.45f - 0.01f) continue;
                 Vec2 dir;
                 Vec2 c = g_.pointAt(l[k].edge, l[k].forward ? back : e.length - back, &dir);
                 Vec2 side = perpLeft(dir);
@@ -867,6 +1036,18 @@ private:
         std::memset(&p, 0, sizeof p);
         p.pos = pos;
         p.door = axisP + side * (s * g_.sidewalkOffset(e));
+        // La porte ne doit jamais tomber sur la chaussée d'une autre rue (rues proches, carrefours).
+        for (int iter = 0; iter < 6; ++iter) {
+            float d2 = 0;
+            uint32_t ce = g_.nearestEdge(p.door, 20.f, EdgeCars, nullptr, &d2);
+            if (ce == NavGraph::kNone) break;
+            float need = g_.edges[ce].width * 0.5f + 0.7f;
+            if (d2 >= need) break;
+            float a2 = 0;
+            g_.nearestEdge(p.door, 20.f, EdgeCars, &a2, nullptr);
+            Vec2 q = g_.pointAt(ce, a2);
+            p.door = p.door + normalizeOr(p.door - q, normalizeOr(pos - p.door, {1, 0})) * (need - d2 + 0.3f);
+        }
         p.edge = e;
         p.edgeT = along;
         p.type = uint8_t(t);
@@ -1022,15 +1203,15 @@ std::string reportText(const NavGraph& g, const GraphReport& r) {
         "Graphe de l'IA\n"
         "  lignes lues : %d\n"
         "  sommets partages : %d, bouts accroches : %d, croisements trouves : %d\n"
-        "  bretelles accrochees : %d (ratees : %d), culs-de-sac raccordes : %d\n"
+        "  bretelles accrochees : %d (ratees : %d), culs-de-sac raccordes : %d, troncons de double chaussee : %d\n"
         "  noeuds : %zu, routes : %zu, points de trace : %zu\n"
         "  feux : %zu, passages pietons : %zu, lieux : %zu\n"
-        "  voitures : %d composantes, la principale = %.1f %% du reseau, %d troncons isoles\n"
+        "  voitures : %d composantes, la principale = %.1f %% du reseau, %d troncons isoles (dont %d pieges a sens unique)\n"
         "  pietons  : %d composantes, la principale = %.1f %% du reseau, %d troncons isoles\n"
         "  memoire : %.2f Mo\n",
-        r.lines, r.sharedVertices, r.endpointSnaps, r.crossings, r.rampLinks, r.rampMisses, r.gapBridges,
+        r.lines, r.sharedVertices, r.endpointSnaps, r.crossings, r.rampLinks, r.rampMisses, r.gapBridges, r.dualCarriageway,
         g.nodes.size(), g.edges.size(), g.points.size(), g.signals.size(), g.crosswalks.size(), g.pois.size(),
-        r.carComponents, r.carMainShare * 100, r.isolatedCarEdges, r.pedComponents, r.pedMainShare * 100,
+        r.carComponents, r.carMainShare * 100, r.isolatedCarEdges, r.oneWayTraps, r.pedComponents, r.pedMainShare * 100,
         r.isolatedPedEdges, double(g.memoryBytes()) / (1024.0 * 1024.0));
     std::string s(buf, size_t(n));
     s += "  lieux par type :";

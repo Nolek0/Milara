@@ -42,6 +42,9 @@ inline float length(Vec2 a) { return std::sqrt(dot(a, a)); }
 inline float distSq(Vec2 a, Vec2 b) { return lengthSq(a - b); }
 inline float dist(Vec2 a, Vec2 b) { return length(a - b); }
 inline Vec2 perpLeft(Vec2 a) { return {-a.z, a.x}; }
+// Dans le repère du jeu (X à l'est, Z au sud), le côté droit de quelqu'un qui regarde vers d.
+// (C'est la même rotation que perpLeft : le Z du jeu pointe vers le sud.)
+inline Vec2 rightOf(Vec2 d) { return {-d.z, d.x}; }
 inline Vec2 normalizeOr(Vec2 a, Vec2 fallback) {
     float l = length(a);
     return l > 1e-6f ? a / l : fallback;

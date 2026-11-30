@@ -8,7 +8,7 @@ Branche `mac/ia-pnj`, faite sur le MacBook. Consigne : `docs/reprise-mac.md`.
 | --- | --- |
 | 1. Socle | fait |
 | 2. Graphe | fait |
-| 3. Déplacement | à faire |
+| 3. Déplacement | fait |
 | 4. Perception | à faire |
 | 5. Décision | à faire |
 | 6. Vie en ville | à faire |
@@ -72,6 +72,20 @@ Ce qu'il reconstitue à partir des lignes brutes :
 
 Contrôle de connexité : 99,4 % du réseau routier et 96,7 % des trottoirs forment un seul bloc. Les petits morceaux coupés du reste (81 tronçons routiers, surtout des ruelles fermées et des bouts de rue au bord des autoroutes) sont **marqués « isolé »** : aucun trafic n'y apparaît, et le test `graphe_aucun_isole_cache` vérifie qu'aucun n'est oublié. Ils sont entourés en rose sur `ai/images/etape-2-ville.jpg`.
 
+## Déplacement (étape 3)
+
+**Chemins** (`pathfinder.h`) : A* en deux niveaux. D'abord sur des régions de 400 m (un « couloir »), puis A* fin limité à ce couloir, et A* complet en secours. Les recherches sont étalées sur plusieurs images (budget de nœuds par image, 2 500 par défaut) : 40 longs trajets en 25 images. Les voitures ne font demi-tour qu'au bout d'une impasse.
+
+**Piétons** : ils marchent sur le trottoir de droite ou de gauche (chacun avec un petit écart personnel), tournent aux coins, et traversent **aux passages piétons** : bonhomme vert aux feux, sinon ils attendent un trou dans la circulation (et deviennent moins patients après 20 s). Ils traversent au bon endroit pour arriver du bon côté de la rue, s'évitent entre eux (en gardant leur droite), contournent les voitures et ne se retrouvent jamais dedans.
+
+**Voitures** : suivi de voie, distance de sécurité (modèle IDM : accélération douce, freinage selon l'écart et la vitesse), ralentissement dans les virages, clignotants, feux stop. Aux carrefours : feux (vert, orange, rouge), priorité à droite et priorité des grandes rues sans feux, céder en tournant à gauche, ne jamais bloquer le carrefour (place à la sortie), réservation du carrefour au moment d'y entrer, arrêt pour les piétons. Changement de voie sur les rues à 2 voies et plus (pour tourner ou doubler une voiture lente).
+
+**Doubles chaussées** : la carte ne dit pas le sens des rues. Les rues dessinées en deux chaussées parallèles collées sont détectées et passées en sens unique (circulation à droite), sans trottoir côté terre-plein.
+
+**Interblocages** : très rares (carrefours aux tracés qui se chevauchent dans les données). Si un cycle « A attend B qui attend A » dure plus de 15 s, la voiture au plus petit numéro passe en « fantôme » quelques secondes. **Demande à la tour** : pendant ce temps, couper les collisions entre voitures de l'IA pour elle. Une voiture qui ne trouve plus de chemin est retirée par la population.
+
+**Test** `circulation_10_minutes_sans_collision` : Centro, 140 piétons et 60 voitures, 10 minutes. Résultat : 0 choc voiture/voiture, 0 voiture/piéton, aucune voiture bloquée plus de 2 minutes (attente maximum 45 s), environ 3 sorties d'interblocage.
+
 ## Réglages
 
 Tout est dans `assets/ai/` :
@@ -87,4 +101,5 @@ Tout est dans `assets/ai/` :
 
 ## Demandes à la tour
 
+0. Pendant qu'une voiture de l'IA a `ghostTimer > 0`, couper ses collisions avec les autres voitures de l'IA.
 1. Ajouter `add_subdirectory(ai)` dans le `CMakeLists.txt` de la racine (avec `MAI_BUILD_TOOLS OFF` pour la Switch) et relier `milara_ai` à `milara`, quand on branchera l'IA.

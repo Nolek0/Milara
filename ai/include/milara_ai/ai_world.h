@@ -1,0 +1,133 @@
+// Milara — le monde de l'IA : tous les PNJ, leurs déplacements et (plus tard) leurs décisions.
+// Le jeu crée un AiWorld, lui donne le graphe et son WorldView, puis appelle update(dt) à chaque image.
+#pragma once
+#include "agents.h"
+#include "nav_graph.h"
+#include "pathfinder.h"
+#include "profiler.h"
+#include "rng.h"
+#include "traffic.h"
+#include "world_view.h"
+#include <vector>
+
+namespace mai {
+
+struct AiConfig {
+    int maxPeds = 256;
+    int maxCars = 160;
+    int pathBudget = 2500;     // nœuds explorés par image pour les chemins
+    uint64_t seed = 0x4d696c617261ull;
+};
+
+// Un piéton en train de traverser (lu par les voitures).
+struct ActiveCrossing {
+    uint32_t node, edge;
+    int ped;
+    Vec2 a, b;                 // segment de traversée
+};
+
+class AiWorld {
+public:
+    bool init(const NavGraph* graph, WorldView* view, const AiConfig& cfg);
+    void update(float dt);
+
+    // ---- Création ----
+    int spawnPed(Vec2 pos, float walkSpeed = 1.35f);
+    int spawnCar(uint32_t edge, float along, bool forward, int lane = 0);
+    void despawnPed(int i);
+    void despawnCar(int i);
+    // ---- Ordres de déplacement ----
+    bool pedGoTo(int i, Vec2 dest, bool urgent = false);           // par le graphe
+    void pedWalkStraight(int i, Vec2 dest, float speedFactor);       // en ligne droite
+    void pedFlee(int i, Vec2 from, float speedFactor);
+    void pedStop(int i);
+    bool carGoTo(int i, uint32_t edge, float along, bool urgent = false);
+    // ---- Lecture ----
+    const std::vector<PedAgent>& peds() const { return peds_; }
+    const std::vector<CarAgent>& cars() const { return cars_; }
+    std::vector<PedAgent>& pedsMut() { return peds_; }
+    std::vector<CarAgent>& carsMut() { return cars_; }
+    const NavGraph& graph() const { return *g_; }
+    Pathfinder& pathfinder() { return pf_; }
+    Profiler& profiler() { return prof_; }
+    Rng& rng() { return rng_; }
+    double time() const { return time_; }
+    WorldView* view() const { return view_; }
+    const std::vector<ActiveCrossing>& crossings() const { return crossings_; }
+    LightState lightFor(uint32_t node, int group) const;
+    // Groupe de feu des voitures qui arrivent au nœud par ce tronçon (0xff si pas de feu).
+    int signalGroupFor(uint32_t node, uint32_t edge) const;
+
+    // Explication : pourquoi cette voiture attend-elle ? (rempli au prochain update)
+    void explainCar(int i) { explainCar_ = i; why_[0] = 0; }
+    const char* why() const { return why_; }
+
+    // Statistiques (tests et rapport).
+    struct Stats {
+        uint64_t pedArrivals = 0, carArrivals = 0, pathFailures = 0, crossings = 0, deadlocks = 0;
+    } stats;
+
+    // Rayon autour des carrefours (m) : où les piétons se rangent et où les voitures s'arrêtent.
+    float crosswalkDistance(uint32_t node, uint32_t edge) const;
+    float junctionRadius(uint32_t node, uint32_t edge) const;
+
+private:
+    friend struct AiWorldAccess;
+    const NavGraph* g_ = nullptr;
+    WorldView* view_ = nullptr;
+    AiConfig cfg_;
+    Pathfinder pf_;
+    Profiler prof_;
+    Rng rng_;
+    double time_ = 0;
+    EntityId nextId_ = 1;
+    std::vector<PedAgent> peds_;
+    std::vector<CarAgent> cars_;
+    // Listes de voitures par tronçon et par sens.
+    std::vector<int> laneHead_;
+    std::vector<uint32_t> touchedLanes_;
+    // Grille des piétons (hachage, taille fixe).
+    static constexpr int kGridBuckets = 4096;
+    static constexpr float kGridCell = 3.f;
+    std::vector<int> gridHead_, gridNext_;
+    // Grille des voitures (cases de 6 m).
+    static constexpr float kCarCell = 6.f;
+    std::vector<int> carGridHead_, carGridNext_;
+    int carGridKey(int cx, int cz) const { return int((uint32_t(cx) * 73856093u ^ uint32_t(cz) * 19349663u) & uint32_t(kGridBuckets - 1)); }
+    std::vector<ActiveCrossing> crossings_;
+    std::vector<float> nodeMaxWidth_;
+    std::vector<float> linkClear_; // armClearance par lien
+    int explainCar_ = -1;
+    char why_[256] = {0};
+    void noteWhy(int car, const char* fmt, ...) const;
+
+    // Piétons
+    void updatePeds(float dt);
+    void pedRouteTarget(int i, float dt, Vec2& target, float& speed, bool& hold);
+    void buildJunctionWaypoints(PedAgent& p, uint32_t node, int inLink, int outLink, int8_t sideOut);
+    void buildMidblockCrossing(PedAgent& p);
+    bool pedMayCross(const PedAgent& p, const PedWaypoint& w, float timeNeeded) const;
+    Vec2 sidewalkPoint(uint32_t edge, bool forward, float s, int8_t side, float lateral) const;
+    void enterPedStep(PedAgent& p, int step, float s);
+    void startPedPath(PedAgent& p);
+    int gridKey(Vec2 p) const;
+    void rebuildPedGrid();
+    // Voitures
+    void updateCars(float dt);
+    void rebuildCarLists();
+    float carDesiredAccel(int i, float dt);
+    void advanceCar(int i, float dt);
+    void placeCar(CarAgent& c) const;
+    Vec2 lanePoint(uint32_t edge, bool forward, float s, float lateral, Vec2* dir = nullptr) const;
+    bool junctionClear(int i, uint32_t node, uint32_t edgeB, bool fwB, int laneB, EntityId* who = nullptr) const;
+    void computeJunctionCurve(CarAgent& c, int laneB) const;
+    int chooseLane(const CarAgent& c, int stepIndex) const;
+    float turnAngle(const CarAgent& c, int stepIndex) const;
+    void startCarPath(CarAgent& c);
+    // Points de la trajectoire future (tous les « step » mètres, jusqu'à « look »).
+    int futureTrack(const CarAgent& c, Vec2* out, int maxN, float step, float look) const;
+    float edgeLen(uint32_t e) const { return g_->edges[e].length; }
+    int listIndex(uint32_t edge, bool forward) const { return int(edge * 2 + (forward ? 1 : 0)); }
+};
+
+} // namespace mai

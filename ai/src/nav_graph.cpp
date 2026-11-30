@@ -288,12 +288,35 @@ float NavGraph::laneOffset(uint32_t edge, bool forward, int lane) const {
     int total = e.lanesAB + e.lanesBA;
     float lw = minf(3.5f, e.width / float(total > 0 ? total : 1));
     if (lane >= lanes) lane = lanes - 1;
-    return lw * (float(lane) + 0.5f);
+    float off = lw * (float(lane) + 0.5f);
+    // Ruelle très étroite sans trottoir : une seule file au centre, les piétons longent le mur.
+    if (!(e.flags & EdgeSidewalks) && e.width < 5.f) off = 0.f;
+    return off;
+}
+
+float NavGraph::armClearance(uint32_t node, int k) const {
+    const NavNode& n = nodes[node];
+    if (n.linkCount < 3) return 0.f;
+    const NavLink* L = linksOf(node);
+    const NavEdge& ek = edges[L[k].edge];
+    float maxW = 0;
+    for (int j = 0; j < n.linkCount; ++j) maxW = maxf(maxW, edges[L[j].edge].width);
+    float r = maxW * 0.5f + 2.5f;
+    for (int j = 0; j < n.linkCount; ++j) {
+        if (j == k) continue;
+        const NavEdge& ej = edges[L[j].edge];
+        if (!(ej.flags & EdgeCars)) continue;
+        float th = std::fabs(wrapAngle(L[j].angle - L[k].angle));
+        if (th >= kPi * 0.5f) continue;
+        float need = (ek.width * 0.5f + ej.width * 0.5f + 0.6f) / maxf(std::sin(th), 0.25f);
+        r = maxf(r, need);
+    }
+    return minf(minf(r, 22.f), ek.length * 0.45f);
 }
 
 float NavGraph::sidewalkOffset(uint32_t edge) const {
     const NavEdge& e = edges[edge];
-    if (!(e.flags & EdgeSidewalks)) return e.width * 0.5f - 0.8f;
+    if (!(e.flags & EdgeSidewalks)) return maxf(0.5f, e.width * 0.5f - 0.4f);
     return e.width * 0.5f + 1.1f;
 }
 

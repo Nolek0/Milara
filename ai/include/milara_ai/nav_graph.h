@@ -25,6 +25,9 @@ enum EdgeFlags : uint16_t {
     EdgeIsolated = 1 << 6,    // morceau coupé du reste : jamais de trafic ici
     EdgeOneWay = 1 << 7,      // sens unique a -> b
     EdgeNoTraffic = 1 << 8,   // ruelle de service : pas de circulation au hasard
+    EdgeMedianRight = 1 << 9, // pas de trottoir à droite (a->b) : terre-plein d'une double chaussée
+    EdgeMedianLeft = 1 << 10, // pas de trottoir à gauche (a->b)
+    EdgeDualCarriageway = 1 << 11,
 };
 
 enum NodeFlags : uint16_t {
@@ -163,6 +166,9 @@ public:
     uint32_t nearestNode(Vec2 p, float radius, uint16_t requiredEdgeFlags) const;
     // Décalage du centre d'une voie (depuis l'axe de la route, vers la droite du sens de marche).
     float laneOffset(uint32_t edge, bool forward, int lane) const;
+    // Distance entre le centre d'un carrefour et son passage piéton sur la branche k : assez loin
+    // pour que les voitures arrêtées ne gênent pas celles qui tournent (carrefours en biais).
+    float armClearance(uint32_t node, int k) const;
     // Distance du trottoir à l'axe de la route.
     float sidewalkOffset(uint32_t edge) const;
     const NavLink* linksOf(uint32_t node) const { return &links[nodes[node].firstLink]; }
