@@ -84,6 +84,9 @@ def layer(name, spec):
 
 def blocks(channel):
     h, w = channel.shape
+    if h < 4:  # les tout petits niveaux remplissent un bloc
+        channel = np.tile(channel, (4 // h, 4 // w))
+        h = w = 4
     return channel.reshape(h // 4, 4, w // 4, 4).swapaxes(1, 2).reshape(-1, 16)
 
 
@@ -132,7 +135,7 @@ def half(data):
     return data.reshape(n, 2, n, 2, *data.shape[2:]).mean((1, 3))
 
 
-mips = 9  # de 1024 a 4 pixels
+mips = 11  # de 1024 a 1 pixel
 albedo = [[] for _ in range(mips)]
 relief = [[] for _ in range(mips)]
 for name, spec in LAYERS.items():

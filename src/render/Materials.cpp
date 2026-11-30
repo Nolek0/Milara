@@ -3,6 +3,7 @@
 #include "core/Log.h"
 #include "render/Shader.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -15,6 +16,8 @@ namespace {
 // Extensions absentes du chargeur OpenGL, presentes sur PC et sur Switch.
 constexpr GLenum kBc3Srgb = 0x8C4F; // GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT
 constexpr GLenum kAnisotropy = 0x84FE; // GL_TEXTURE_MAX_ANISOTROPY_EXT
+constexpr GLenum kMaxAnisotropy = 0x84FF;
+constexpr float kWantedAnisotropy = 8.0f;
 
 struct Header {
     char magic[4];
@@ -32,8 +35,9 @@ bool upload(std::ifstream& stream, const Header& h, GLenum format, GLuint& textu
     glBindTexture(GL_TEXTURE_2D_ARRAY, texture);
     std::vector<char> bytes;
     for (std::uint32_t i = 0; i < h.mips; ++i) {
-        const std::uint32_t size = h.size >> i;
-        bytes.resize(static_cast<std::size_t>(size) * size * h.layers);
+        const std::uint32_t size = std::max(h.size >> i, 1u);
+        const std::size_t stored = std::max(size, 4u); // un bloc fait 4 pixels de cote
+        bytes.resize(stored * stored * h.layers);
         if (!stream.read(bytes.data(), static_cast<std::streamsize>(bytes.size())))
             return false;
         glCompressedTexImage3D(GL_TEXTURE_2D_ARRAY, static_cast<GLint>(i), format, static_cast<GLsizei>(size),
@@ -46,8 +50,14 @@ bool upload(std::ifstream& stream, const Header& h, GLenum format, GLuint& textu
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_REPEAT);
     const bool ok = glGetError() == GL_NO_ERROR;
-    glTexParameterf(GL_TEXTURE_2D_ARRAY, kAnisotropy, 4.0f);
-    while (glGetError() != GL_NO_ERROR) {} // sans anisotropie, tant pis
+    GLfloat most = 1.0f;
+    glGetFloatv(kMaxAnisotropy, &most);
+    glTexParameterf(GL_TEXTURE_2D_ARRAY, kAnisotropy, std::min(most, kWantedAnisotropy));
+    if (glGetError() != GL_NO_ERROR)
+        log::error("Filtrage anisotrope indisponible");
+    else
+        log::info("Filtrage anisotrope x%.0f, %u niveaux", static_cast<double>(std::min(most, kWantedAnisotropy)), h.mips);
+    while (glGetError() != GL_NO_ERROR) {}
     return ok;
 }
 
@@ -59,7 +69,7 @@ bool Materials::init(const std::string& path)
     Header h;
     if (!stream || !stream.read(reinterpret_cast<char*>(&h), sizeof(h)) || std::memcmp(h.magic, "MILT", 4) != 0
         || h.version != 1 || h.size > 4096u || h.size == 0 || h.size % 4 != 0 || h.layers == 0 || h.layers > 64u
-        || h.mips == 0 || (h.size >> (h.mips - 1)) < 4u) {
+        || h.mips == 0 || h.mips > 13u || (h.size >> (h.mips - 1)) == 0) {
         log::error("Matieres illisibles : %s", path.c_str());
         return false;
     }
