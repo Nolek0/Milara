@@ -1,0 +1,27 @@
+{
+  "note": "Habits de Luca, achetables en magasin. source : vetement MakeHuman (CC0). morceau : haut ou bas du modele. couleur : RVB de 0 a 1.",
+  "pieces": {
+    "veste_chauffeur": {"nom": "Costume de chauffeur, veste", "type": "haut", "source": "male_elegantsuit01", "matiere": "costume", "prix": 0},
+    "pantalon_chauffeur": {"nom": "Costume de chauffeur, pantalon", "type": "bas", "source": "male_elegantsuit01", "matiere": "costume", "prix": 0},
+    "tshirt_noir": {"nom": "T-shirt noir", "type": "haut", "source": "male_casualsuit04", "matiere": "coton", "couleur": [0.085, 0.085, 0.09], "prix": 25},
+    "tshirt_blanc": {"nom": "T-shirt blanc", "type": "haut", "source": "male_casualsuit04", "matiere": "coton", "couleur": [0.82, 0.81, 0.79], "prix": 25},
+    "pull_anthracite": {"nom": "Pull fin anthracite", "type": "haut", "source": "male_casualsuit02", "matiere": "laine", "couleur": [0.20, 0.205, 0.22], "prix": 90},
+    "chemise_blanche": {"nom": "Chemise blanche", "type": "haut", "source": "male_casualsuit03", "matiere": "coton", "couleur": [0.84, 0.84, 0.83], "prix": 70},
+    "chemise_bleue": {"nom": "Chemise bleu ciel", "type": "haut", "source": "male_casualsuit03", "matiere": "coton", "couleur": [0.50, 0.61, 0.74], "prix": 70},
+    "blouson_marron": {"nom": "Blouson marron sur chemise noire", "type": "haut", "source": "male_casualsuit05", "matiere": "toile", "couleur": [0.30, 0.215, 0.15], "couleur2": [0.10, 0.10, 0.105], "prix": 240},
+    "jean_bleu": {"nom": "Jean brut", "type": "bas", "source": "male_casualsuit04", "matiere": "jean", "couleur": [0.185, 0.215, 0.275], "prix": 80},
+    "jean_noir": {"nom": "Jean noir", "type": "bas", "source": "male_casualsuit04", "matiere": "jean", "couleur": [0.13, 0.13, 0.14], "prix": 80},
+    "chino_beige": {"nom": "Pantalon beige", "type": "bas", "source": "male_elegantsuit01", "matiere": "toile", "couleur": [0.56, 0.49, 0.38], "prix": 95},
+    "chaussures_ville": {"nom": "Chaussures de ville noires", "type": "chaussures", "source": "shoes03", "matiere": "cuir", "prix": 0},
+    "derbies_marron": {"nom": "Derbies marron", "type": "chaussures", "source": "shoes01", "matiere": "cuir", "couleur": [0.42, 0.40, 0.40], "prix": 140},
+    "baskets_blanches": {"nom": "Baskets blanches", "type": "chaussures", "source": "shoes06", "matiere": "unie", "couleur": [0.80, 0.80, 0.78], "prix": 110}
+  },
+  "tenues": {
+    "corps": {"nom": "Corps (sous-vetement)", "pieces": []},
+    "chauffeur": {"nom": "Le chauffeur", "pieces": ["veste_chauffeur", "pantalon_chauffeur", "chaussures_ville"]},
+    "rue": {"nom": "Tous les jours", "pieces": ["tshirt_noir", "jean_bleu", "baskets_blanches"]},
+    "soir": {"nom": "Soir d'hiver", "pieces": ["pull_anthracite", "jean_noir", "chaussures_ville"]},
+    "blouson": {"nom": "Blouson", "pieces": ["blouson_marron", "jean_bleu", "derbies_marron"]},
+    "chic": {"nom": "Dimanche a Milara", "pieces": ["chemise_blanche", "chino_beige", "derbies_marron"]}
+  }
+}

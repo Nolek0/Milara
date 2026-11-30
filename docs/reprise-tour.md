@@ -34,3 +34,4 @@ Phase 2 (ville) : proposer un plan à Yrn avant d'installer Blender et Blosm.
 - Cheveux à alléger pour la Switch, mouvement des cheveux par leurs os.
 - Les costumes actuels sont provisoires : chaque personnage aura sa tenue.
 - **Magasins de vêtements, demandé par Yrn** : Luca doit pouvoir acheter et changer d'habits (pièces séparées sur le même squelette, listes et prix en JSON, garde-robe sauvegardée). Tissus mats, pas d'effet brillant.
+- **Animations : Mixamo** (demandé par Yrn, beaucoup) : attente, marche, trot, course, sprint, demi-tours, saut et réception, accroupi, escalade, chute, coups, tir, recharge, monter en voiture, conduire, téléphone, parler, s'asseoir, mourir. À faire après la garde-robe et la version légère.

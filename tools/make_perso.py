@@ -20,6 +20,8 @@ PERSO = os.environ.get("PERSO", "luca")
 REAL = ("don", "enzo", "marco", "dante", "giulia")  # peau detaillee, avec relief
 WOMAN = PERSO in ("sofia", "giulia")
 COAT = (0.235, 0.190, 0.125)  # trench de Giulia
+TENUE = os.environ.get("TENUE") if PERSO == "luca" else None  # tenue de data/garde_robe.json, pieces separees
+WARDROBE = json.loads((pathlib.Path(__file__).resolve().parent.parent / "data" / "garde_robe.json").read_text(encoding="utf-8"))
 OUT.mkdir(parents=True, exist_ok=True)
 
 # Luca Moretti, 24 ans. Plusieurs tetes proposees : LUCA_TETE choisit, Yrn valide.
@@ -220,9 +222,25 @@ rest = base["coord"].astype(float)
 class Part:
     """Un morceau habille sur le corps : vetement, cheveux, yeux."""
 
-    def __init__(self, folder, name):
+    def __init__(self, folder, name, piece=None):
         z, p = load(f"{folder}/{name}/{name}.npz"), load(f"{folder}/{name}/{name}.mhpxy")
         self.faces, self.uvs, self.uv = z["fvert"], z["fuvs"], z["texco"]
+        if piece:  # seulement le haut ou le bas : on garde les morceaux du maillage du bon cote
+            root = np.arange(self.faces.max() + 1)
+
+            def find(a):
+                while root[a] != a:
+                    root[a] = root[root[a]]
+                    a = root[a]
+                return a
+
+            for q in self.faces:
+                for v in q[1:]:
+                    root[find(v)] = find(q[0])
+            label = np.array([find(q[0]) for q in self.faces])
+            lowest = {k: z["coord"][np.unique(self.faces[label == k])][:, 1].min() for k in np.unique(label)}
+            keep_ = np.array([(lowest[k] < -3) == (piece == "bas") for k in label])
+            self.faces, self.uvs = self.faces[keep_], self.uvs[keep_]
         self.refs, self.weights = p["ref_vIdxs"], p["weights"].astype(float)
         self.hidden = p["deleteVerts"] if "deleteVerts" in p.files else np.zeros(len(body), bool)
         if self.refs.ndim == 1:
@@ -244,6 +262,37 @@ parts["cils"] = Part("eyelashes", LASHES)
 if PERSO == "sofia":
     del parts["chaussures"]  # escarpins modelises dans talons_sofia.py
 
+if TENUE:
+    del parts["costume"], parts["chaussures"]
+    WORN = {}
+    for piece_id in WARDROBE["tenues"][TENUE]["pieces"]:
+        info_ = WARDROBE["pieces"][piece_id]
+        part_ = Part("clothes", info_["source"], None if info_["type"] == "chaussures" else info_["type"])
+        if info_["type"] != "chaussures":  # la peau cachee : seulement du cote de la piece
+            ys = part_.coords[np.unique(part_.faces)][:, 1]
+            side_ok = body[:, 1] > ys.min() - 0.15 if info_["type"] == "haut" else body[:, 1] < ys.max() + 0.15
+            part_.hidden = part_.hidden & side_ok
+        parts[info_["type"]], WORN[info_["type"]] = part_, info_
+    if "haut" in parts and "bas" in parts and WORN["haut"]["source"] != WORN["bas"]["source"]:  # le pantalon passe sous le haut
+        top_c = parts["haut"].coords[np.unique(parts["haut"].faces)]
+        low_c = parts["bas"].coords
+        mid_z = low_c[np.unique(parts["bas"].faces)][:, 2].mean()
+        belt_ = (body[:, 1] > top_c[:, 1].min() - 0.5) & (body[:, 1] < top_c[:, 1].min() + 1.6) & (np.abs(body[:, 0]) < 2.2)
+        parts["haut"].hidden = parts["haut"].hidden | belt_  # la taille est toujours couverte
+        top_c = top_c[(top_c[:, 1] < 2.6) & (np.abs(top_c[:, 0]) < 2.4)]
+        BINS = 60
+        slot = lambda c: ((np.arctan2(c[:, 0], c[:, 2] - mid_z) / (2 * np.pi) + 0.5) * BINS).astype(int) % BINS  # noqa: E731
+        hem_ = np.full(BINS, np.inf)
+        np.minimum.at(hem_, slot(top_c), top_c[:, 1])
+        full_ = np.isfinite(hem_)  # les directions sans point prennent la valeur voisine
+        at_ = np.arange(BINS)
+        hem_ = np.interp(at_, np.concatenate([at_[full_] - BINS, at_[full_], at_[full_] + BINS]), np.tile(hem_[full_], 3))
+        over = low_c[:, 1] - hem_[slot(low_c)]  # hauteur du pantalon au-dessus du bord du haut
+        inward = np.stack([low_c[:, 0], 0 * low_c[:, 0], low_c[:, 2] - mid_z], -1)
+        inward /= np.linalg.norm(inward, axis=1, keepdims=True) + 1e-9
+        parts["bas"].coords = low_c - inward * (0.22 * np.clip((over + 0.30) / 0.45, 0, 1))[:, None]
+        keep_ = ~(over[parts["bas"].faces] > 0.22).all(1)
+        parts["bas"].faces, parts["bas"].uvs = parts["bas"].faces[keep_], parts["bas"].uvs[keep_]
 parts["dents"], parts["langue"] = Part("teeth", "teeth_base"), Part("tongue", "tongue01")
 # --- Squelette et poids ---
 skel = json.loads((DATA / "rigs" / "game_engine.mhskel").read_text(encoding="utf-8"))
@@ -273,6 +322,7 @@ def joint(name):
 
 
 head = {n: joint(skel["bones"][n]["head"]) for n in bones}
+skel_hip = head["pelvis"].copy()
 tail = {n: joint(skel["bones"][n]["tail"]) for n in bones}
 for part in parts.values():
     part.skin = np.maximum((weights[part.refs] * part.weights[..., None]).sum(1), 0)
@@ -349,11 +399,11 @@ for part in parts.values():
 for n in bones:
     R, t = moves[n]
     head[n], tail[n] = R @ head[n] + t, R @ tail[n] + t
-floor = min(part.posed[:, 1].min() for part in parts.values()) if PERSO != "sofia" else body_t[:13000, 1].min() - 0.06
+floor = min(part.posed[:, 1].min() for part in parts.values()) if PERSO != "sofia" and TENUE != "corps" else body_t[:13000, 1].min() - (0.06 if PERSO == "sofia" else 0)
 SCALE = HEIGHT / (body_t[:13000, 1].max() - floor)  # taille sans les cheveux
 # Le haut des chaussettes reste cache sous le pantalon.
 if "chaussures" in parts:
-    shoes, hem = parts["chaussures"], parts["costume"].posed[:, 1].min()
+    shoes, hem = parts["chaussures"], (parts["costume"].posed if "costume" in parts else parts["bas"].posed[np.unique(parts["bas"].faces)])[:, 1].min()
     keep = (shoes.posed[shoes.faces][:, :, 1] < hem + 0.30).any(1)
     shoes.faces, shoes.uvs = shoes.faces[keep], shoes.uvs[keep]
 
@@ -1306,6 +1356,17 @@ def beard_paint(a):
     grain = np.random.default_rng(1).random((h, w))
     if PERSO in REAL:
         return old_skin(a, crease, value)
+    if TENUE:  # boxer
+        hip = skel_hip
+        q_ = body - hip
+        arm_ = weights[:, [k for k, n in enumerate(bones) if any(t in n for t in ("arm", "hand", "thumb", "index", "middle", "ring", "pinky"))]].sum(1) > 0.3
+        height_ = raster(np.where(arm_, 4, np.clip(q_[:, 1], -4, 4)) + 10, h, w) - 10
+        mask = np.clip((0.92 - height_) / 0.02, 0, 1) * np.clip((height_ + 1.72) / 0.02, 0, 1) * (height_ > -5)
+        band = np.clip((height_ - 0.70) / 0.02, 0, 1)
+        cloth_n = np.random.default_rng(9)
+        tone_ = 0.95 + 0.10 * (soft_noise(cloth_n, h, w, 3) - 0.5)
+        a[..., :3] = a[..., :3] * (1 - mask[..., None]) + (np.array((0.12, 0.125, 0.14)) * (1 + 0.5 * band[..., None])) * tone_[..., None] * mask[..., None]
+        save_image("peau_mat", np.repeat(((0.48 + 0.50 * mask) ** 2.2)[..., None], 3, -1), np.ones((h, w)))
     mark = np.clip((np.clip(value * 1.35, 0, 1) * (0.20 + 0.30 * grain) * TETE["beard"])[..., None], 0, 0.85)
     a[..., :3] = a[..., :3] * (1 - mark) + np.array((0.16, 0.10, 0.075)) * mark
     return a
@@ -1343,6 +1404,69 @@ if PERSO in ("dante", "giulia"):  # plis du tissu
     tex.image.colorspace_settings.name = "Non-Color"
     tree_.links.new(tex.outputs["Color"], bend.inputs["Color"])
     tree_.links.new(bend.outputs["Normal"], tree_.nodes["Principled BSDF"].inputs["Normal"])
+def garment(kind, info_):
+    """Matiere d'une piece de la garde-robe : couleur unie, ombres du tissu, trame et plis. Toujours mat."""
+    src = info_["source"]
+    folder = DATA / "clothes" / src
+    matter = info_["matiere"]
+    if matter == "costume":
+        return material(kind, repaint(folder / f"{src}_diffuse.png", kind, suit_paint), (1, 1, 1), 0.92)
+    if matter == "cuir":
+        return material(kind, folder / f"{src}_diffuse.png", tuple(info_.get("couleur", (1, 1, 1))), 0.55)
+
+    def paint(a):
+        h, w = a.shape[:2]
+        r = np.random.default_rng(len(src) * 7 + len(kind))
+        c, tint = a[..., :3].copy(), np.array(info_["couleur"])
+        light = c.mean(-1)
+        weave = 1 + 0.12 * (soft_noise(r, h, w, 3) - 0.5) + 0.08 * (soft_noise(r, h, w, 45) - 0.5)
+        if matter == "laine":
+            YY, XX = np.mgrid[0:h, 0:w]
+            weave = weave * (1 + 0.16 * np.sin(XX * 0.9) * np.cos(YY * 0.45 + np.sin(XX * 0.9)))
+        if matter == "jean":
+            base_ = np.clip(light / max(np.median(light[light > 0.04]), 0.05), 0.35, 2.2)
+            a[..., :3] = tint * (base_ ** 0.75 * weave)[..., None]
+        elif matter == "unie":
+            base_ = np.clip(light / 0.55, 0.62, 1.12)
+            a[..., :3] = tint * (base_ * weave)[..., None]
+        else:
+            a[..., :3] = tint * weave[..., None]
+            if "couleur2" in info_:  # ce qui est raye rouge sur le modele est la chemise dessous
+                second = np.zeros((h, w), bool)
+                X, Y = np.meshgrid(np.arange(w) / w, np.arange(h) / h)
+                second |= ((X > 0.58) & (X < 0.70) & (Y > 0.69)) | ((X > 0.835) & (X < 0.96) & (Y > 0.44) & (Y < 0.76))
+                second |= ((X < 0.21) & (Y > 0.785) & (Y < 0.82)) | ((X < 0.16) & (Y > 0.78)) | ((X > 0.60) & (X < 0.81) & (Y > 0.36) & (Y < 0.44))
+                shade_ = np.clip(light / 0.25, 0.65, 1.12)
+                a[..., :3] = np.where(second[..., None], np.array(info_["couleur2"]) * weave[..., None], a[..., :3] * shade_[..., None])
+            shadow = folder / f"{src}_ao.png"
+            if shadow.exists():
+                im = bpy.data.images.load(str(shadow))
+                if tuple(im.size) == (w, h):
+                    ao = np.empty(w * h * 4, np.float32)
+                    im.pixels.foreach_get(ao)
+                    a[..., :3] *= (0.45 + 0.55 * ao.reshape(h, w, 4)[..., :1])
+        return a
+
+    m = material(kind, repaint(folder / f"{src}_diffuse.png", kind, paint), (1, 1, 1), 0.95)
+    m.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.08 if matter != "unie" else 0.25
+    folds = folder / f"{src}_normal.png"
+    if folds.exists():
+        tex, bend = m.node_tree.nodes.new("ShaderNodeTexImage"), m.node_tree.nodes.new("ShaderNodeNormalMap")
+        tex.image = bpy.data.images.load(str(folds))
+        tex.image.colorspace_settings.name = "Non-Color"
+        m.node_tree.links.new(tex.outputs["Color"], bend.inputs["Color"])
+        m.node_tree.links.new(bend.outputs["Normal"], m.node_tree.nodes["Principled BSDF"].inputs["Normal"])
+    return m
+
+
+if TENUE:
+    skin_mat = objects[0].data.materials[0].node_tree
+    tex = skin_mat.nodes.new("ShaderNodeTexImage")
+    tex.image = bpy.data.images.load(str(OUT / "peau_mat.png"))
+    tex.image.colorspace_settings.name = "Non-Color"
+    skin_mat.links.new(tex.outputs["Color"], skin_mat.nodes["Principled BSDF"].inputs["Roughness"])
+    for kind_, info_ in WORN.items():
+        looks[kind_] = garment(kind_, info_)
 looks["dents"] = material("dents", DATA / "teeth/materials/teeth.png", (0.62, 0.56, 0.46), 0.35)
 looks["langue"] = material("langue", DATA / "tongue/tongue01/tongue01_diffuse.png", (1, 1, 1), 0.4)
 if "cils" in parts:
@@ -1415,7 +1539,6 @@ dark_ = material("cadran", None, (0.02, 0.02, 0.025), 0.15)
 w0, w1 = head["lowerarm_l"], head["hand_l"]
 axis = (w1 - w0) / np.linalg.norm(w1 - w0)
 at_ = w1 - axis * 0.02
-sleeve = parts["costume"].posed
 ring = []
 e1 = np.cross(axis, (0, 0, 1.0))
 e1 /= np.linalg.norm(e1)
@@ -1518,6 +1641,9 @@ if PICTURES:
         shot(f"tete_{who}_profil", (-1.25, -0.10, face_[2] + 0.02), (0, -0.07, face_[2] - 0.005), 700, 820, None, 100 / zoom)
         shot(f"tete_{who}_dos", (-0.55, 1.05, face_[2] + 0.04), (0, 0.05, face_[2] - 0.005), 700, 820, None, 100 / zoom)
         print("LUCA tete", who)
+        if "tenue" in args:
+            for tag, spot in (("face", (0, -5.2, 1.0)), ("34", (-3.3, -4.0, 1.15)), ("dos", (0.8, 5.1, 1.0))):
+                shot(f"tenue_{tag}", spot, (0, 0, 0.92), 760, 900, None, 78)
         if "oreille" in args:
             for tag, y_, aim_y in (("profil", 0.0, 0.0), ("arriere", 0.75, 0.0)):
                 shot(f"oreille_{tag}", (-1.15 if tag == "profil" else -0.85, y_, place(EYE)[2] + 0.02), (0, aim_y, place(EYE)[2] - 0.03), 620, 620, None, 150)
