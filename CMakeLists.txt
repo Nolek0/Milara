@@ -24,6 +24,7 @@ FetchContent_Declare(glm
 FetchContent_Declare(jolt
     GIT_REPOSITORY https://github.com/jrouwe/JoltPhysics.git
     GIT_TAG v5.7.0 GIT_SHALLOW TRUE
+    PATCH_COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch_jolt.cmake
     SOURCE_SUBDIR Build)
 set(OVERRIDE_CXX_FLAGS OFF CACHE INTERNAL "")
 set(ENABLE_ALL_WARNINGS OFF CACHE INTERNAL "")
