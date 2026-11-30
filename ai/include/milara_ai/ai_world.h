@@ -2,6 +2,7 @@
 // Le jeu crée un AiWorld, lui donne le graphe et son WorldView, puis appelle update(dt) à chaque image.
 #pragma once
 #include "agents.h"
+#include "driving.h"
 #include "nav_graph.h"
 #include "pathfinder.h"
 #include "population.h"
@@ -26,6 +27,7 @@ struct AiConfig {
     CombatSettings combat;
     bool policeEnabled = true;     // la police réagit aux crimes de Luca
     bool gangsEnabled = false;     // des membres de clans traînent dans leurs quartiers
+    DrivingSettings driving;
     bool decisionsLoaded = false;
 };
 
@@ -112,6 +114,12 @@ public:
     const std::vector<Roadblock>& roadblocks() const { return roadblocks_; }
     bool hostileToPlayer(const PedAgent& p) const;
     const std::vector<Squad>& squads() const { return squads_; }
+
+    // ---- Conduite avancée ----
+    bool setDriveStyle(int car, const std::string& name);
+    void carChase(int car, EntityId target, bool ram = true);
+    void carFlee(int car, EntityId from);
+    void carNormal(int car);
     // Groupe de feu des voitures qui arrivent au nœud par ce tronçon (0xff si pas de feu).
     int signalGroupFor(uint32_t node, uint32_t edge) const;
 
@@ -129,6 +137,7 @@ public:
         uint64_t horns = 0, overtakes = 0, roadRages = 0, carsAbandoned = 0, dives = 0, recognitions = 0, carsJacked = 0;
         uint64_t shots = 0, hits = 0, hitsOnPlayer = 0, shotsAtPlayer = 0, offscreenHits = 0, flanks = 0, coversTaken = 0;
         uint64_t policeCars = 0, arrests = 0, evaded = 0, maxSimultaneousShooters = 0, deaths = 0;
+        uint64_t pullOvers = 0, rams = 0, unstuck = 0, freeDriveFrames = 0;
     } stats;
 
     // Rayon autour des carrefours (m) : où les piétons se rangent et où les voitures s'arrêtent.
@@ -212,6 +221,11 @@ private:
     void spawnGangs();
     bool recognizes(const PedAgent& cop) const;
     void syncCrew();
+    // Conduite avancée
+    void updateDriving(float dt);
+    void freeAdvance(int i, float dt);
+    void snapToGraph(int i);
+    bool targetState(EntityId id, Vec2& pos, Vec2& vel, float& heading) const;
     // Population
     float popTimer_ = 0, spawnBudget_ = 0;
     void updatePopulation(float dt);

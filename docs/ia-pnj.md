@@ -14,7 +14,7 @@ Branche `mac/ia-pnj`, faite sur le MacBook. Consigne : `docs/reprise-mac.md`.
 | 6. Vie en ville | fait |
 | 7. Réactions | fait |
 | 8. Police et clans | fait |
-| 9. Conduite avancée | à faire |
+| 9. Conduite avancée | fait |
 | 10. Outils | à faire |
 
 Les images vues du dessus de chaque étape sont dans `ai/images/`.
@@ -163,6 +163,16 @@ Nouvelles animations pour le jeu : `dive` (plongeon), `exit_car` (sortir de voit
 
 Tests : témoin → étoile → police → arrestation ; barrages puis police semée ; changement de tenue ; fusillade (à couvert, 2 tireurs max, ni injouable ni inoffensif, abris vraiment cachés) ; pas de balle dans le dos ; guerre des clans ; allié.
 
+## Conduite avancée (étape 9)
+
+Réglée dans `assets/ai/conduite.json`.
+
+- **7 styles de conduite** : prudent, normal, pressé, taxi, police, mafieux, fuite (vitesse, accélération, freinage, distance de sécurité, patience avant de klaxonner, feux grillés ou non, envie de changer de voie). Le trafic est un mélange : 22 % prudents, 55 % normaux, 15 % pressés, 8 % taxis. `setDriveStyle(voiture, "presse")`.
+- **Sirène** : une voiture qui entend une sirène derrière elle se serre à droite et ralentit ; la police double par le milieu.
+- **Poursuite** (`carChase`) : par les rues tant que la cible est loin ou cachée (trajet recalculé toutes les 1,2 s vers sa position prévue), puis **conduite libre** à moins de 40 m (braquage réaliste, freinage devant les murs, les voitures et les piétons), et **percussion** de l'arrière de la cible (manœuvre de blocage) si demandé. La police poursuit Luca ainsi quand il est en voiture et en vue (percussion dès 3 étoiles). Test : de 59 m à moins d'1 m.
+- **Fuite** (`carFlee`) : style « fuite », nouveau trajet toujours à l'opposé du poursuivant. Test : l'écart passe de 34 m à 213 m.
+- **Se dégager** : bloquée plus de 10 s derrière un obstacle qui ne bougera pas (rue barrée, voiture abandonnée), la voiture fait marche arrière et demi-tour en plusieurs manœuvres, puis repart par un autre chemin qui évite la rue bloquée. Si la manœuvre s'éternise et que personne ne regarde, la voiture est retournée d'un coup.
+
 ## Réglages
 
 Tout est dans `assets/ai/` :
@@ -173,6 +183,7 @@ Tout est dans `assets/ai/` :
 | `population.json` | Types de passants, emplois du temps, activités, densité par heure, zone et météo, distances d'apparition |
 | `police.json` | Points par crime, seuils d'étoiles, unités, barrages, temps pour semer, précision par niveau |
 | `combat.json` | Clans, relations, territoires, armes, règles de tir équitable, couvertures |
+| `conduite.json` | Styles de conduite, mélange du trafic, poursuite, sirène, dégagement |
 | `decisions.json` | Les 14 actions des passants : poids, durée minimale, recharge, considérations |
 | `perception.json` | Portée et angles de vue, portée de chaque bruit, durée des souvenirs, fréquence de réflexion |
 

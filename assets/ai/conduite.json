@@ -1,0 +1,26 @@
+{
+  "_info": "Styles de conduite. vitesse = facteur sur la limite ; accel et frein en m/s2 ; ecart = temps de sécurité (s) ; ecart_mini en m ; klaxon = secondes bloqué avant de klaxonner ; feux_rouges = les grille ; changement_de_voie 0..1.",
+
+  "styles": {
+    "prudent":  {"vitesse": 0.85, "accel": 1.4, "frein": 2.4, "ecart": 1.8, "ecart_mini": 2.8, "klaxon": 9,   "feux_rouges": false, "changement_de_voie": 0.2},
+    "normal":   {"vitesse": 1.0,  "accel": 1.8, "frein": 2.6, "ecart": 1.3, "ecart_mini": 2.2, "klaxon": 5,   "feux_rouges": false, "changement_de_voie": 0.5},
+    "presse":   {"vitesse": 1.2,  "accel": 2.6, "frein": 3.2, "ecart": 0.9, "ecart_mini": 1.6, "klaxon": 2,   "feux_rouges": false, "changement_de_voie": 0.9},
+    "taxi":     {"vitesse": 1.1,  "accel": 2.3, "frein": 3.0, "ecart": 1.0, "ecart_mini": 1.8, "klaxon": 2.5, "feux_rouges": false, "changement_de_voie": 0.8},
+    "police":   {"vitesse": 1.45, "accel": 3.0, "frein": 4.0, "ecart": 0.8, "ecart_mini": 1.6, "klaxon": 3,   "feux_rouges": true,  "changement_de_voie": 1.0},
+    "mafieux":  {"vitesse": 1.3,  "accel": 3.0, "frein": 3.8, "ecart": 0.8, "ecart_mini": 1.5, "klaxon": 1.5, "feux_rouges": true,  "changement_de_voie": 1.0},
+    "fuite":    {"vitesse": 1.55, "accel": 3.4, "frein": 4.2, "ecart": 0.7, "ecart_mini": 1.4, "klaxon": 1,   "feux_rouges": true,  "changement_de_voie": 1.0}
+  },
+
+  "melange_trafic": {"prudent": 22, "normal": 55, "presse": 15, "taxi": 8},
+
+  "poursuite": {
+    "conduite_libre_sous": 40,
+    "anticipation": 1.0,
+    "percuter_sous": 8,
+    "recalcul_toutes_les": 1.2
+  },
+
+  "sirene": {"portee": 50, "vitesse_rangee": 3.0, "decalage": 1.4},
+
+  "degagement": {"bloque_depuis": 10, "marche_arriere": 2.5, "demi_tour": 4.0}
+}

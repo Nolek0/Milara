@@ -183,6 +183,24 @@ struct CarAgent {
     EntityId crew[2] = {kNoEntity, kNoEntity};
     float policeTimer = 0;
     bool roadblock = false;
+    bool managedByPolice = false; // envoyée par la police (elle la retire en fin d'alerte)
+    // Conduite avancée (étape 9).
+    enum class Mode : uint8_t { Normal, Chase, Flee } mode = Mode::Normal;
+    EntityId chaseTarget = kNoEntity; // poursuivi (kPlayerId : Luca)
+    EntityId fleeFrom = kNoEntity;
+    bool freeDrive = false;       // conduite libre, hors des voies (fin de poursuite, demi-tour)
+    Vec2 freeTarget;
+    float freeTimer = 0, modeTimer = 0;
+    bool ram = false;             // vise l'arrière de la cible pour la percuter
+    float pullOver = 0;           // se range pour laisser passer une sirène
+    uint8_t unstuckPhase = 0;     // 0 rien, 1 marche arrière, 2 marche avant (demi-tour en plusieurs fois)
+    float turnFrom = 0;           // cap au début du demi-tour
+    float unstuckTotal = 0;
+    uint32_t goalEdge = 0xffffffffu;
+    uint32_t blockedEdge = 0xffffffffu; // tronçon bloqué à éviter
+    bool blockedForward = true;
+    float goalAlong = 0;
+    int8_t styleIndex = 1;
     EntityId overtaking_ = kNoEntity;
 };
 

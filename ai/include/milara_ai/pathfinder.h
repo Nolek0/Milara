@@ -43,7 +43,8 @@ public:
 
     void init(const NavGraph* g, int maxQueue = 64);
     // Demande un chemin. Le résultat arrive plus tard (voir status/result).
-    Ticket request(PathMode mode, GraphSpot from, GraphSpot to);
+    // avoidEdge : tronçon à éviter dans un sens (bloqué), kNone sinon.
+    Ticket request(PathMode mode, GraphSpot from, GraphSpot to, uint32_t avoidEdge = NavGraph::kNone, bool avoidForward = true);
     // Calcule tout de suite (pour les tests ou les urgences).
     bool solveNow(PathMode mode, GraphSpot from, GraphSpot to, Path& out);
     // Fait avancer les recherches en attente avec un budget de nœuds explorés.
@@ -67,6 +68,8 @@ private:
         GraphSpot from, to;
         Path result;
         int phase = 0; // 0 régions, 1 couloir, 2 complet
+        uint32_t avoidEdge = NavGraph::kNone;
+        bool avoidForward = true;
     };
     const NavGraph* g_ = nullptr;
     std::vector<Request> queue_;

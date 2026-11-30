@@ -548,8 +548,15 @@ void AiWorld::updatePopulation(float dt) {
         if (ci < 0) break;
         CarAgent& c = cars_[size_t(ci)];
         c.populated = true;
-        c.style.speedFactor = rng_.range(0.85f, 1.1f);
-        c.style.headway = rng_.range(1.0f, 1.6f);
+        // Mélange de conducteurs : prudents, normaux, pressés, taxis.
+        const DrivingSettings& dset = cfg_.driving;
+        float tot = 0;
+        for (int k = 0; k < dset.styleCount; ++k) tot += dset.trafficMix[k];
+        if (tot > 0) {
+            float pick = rng_.uniform() * tot;
+            for (int k = 0; k < dset.styleCount; ++k) { pick -= dset.trafficMix[k]; if (pick <= 0) { c.style = dset.styles[k]; c.styleIndex = int8_t(k); break; } }
+        }
+        c.style.speedFactor *= rng_.range(0.93f, 1.07f);
         carWander(ci);
         stats.carSpawns++;
         ++carCount;

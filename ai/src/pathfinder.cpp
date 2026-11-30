@@ -53,7 +53,7 @@ float Pathfinder::edgeCost(PathMode mode, uint32_t edge, bool forward) const {
     return c;
 }
 
-Pathfinder::Ticket Pathfinder::request(PathMode mode, GraphSpot from, GraphSpot to) {
+Pathfinder::Ticket Pathfinder::request(PathMode mode, GraphSpot from, GraphSpot to, uint32_t avoidEdge, bool avoidForward) {
     for (auto& r : queue_) {
         if (r.status != Status::Free) continue;
         r.ticket = nextTicket_++;
@@ -63,6 +63,8 @@ Pathfinder::Ticket Pathfinder::request(PathMode mode, GraphSpot from, GraphSpot 
         r.from = from;
         r.to = to;
         r.phase = 0;
+        r.avoidEdge = avoidEdge;
+        r.avoidForward = avoidForward;
         r.result.valid = false;
         return r.ticket;
     }
@@ -244,6 +246,7 @@ int Pathfinder::step(Request& r, int& budget) {
             uint32_t e = l[k].edge, o = l[k].other;
             bool fw = l[k].forward != 0;
             if (!usable(r.mode, e, fw)) continue;
+            if (e == r.avoidEdge && fw == r.avoidForward) continue;
             if (useCorridor_ && !regionAllowed_[g_->nodeRegion[o]]) continue;
             // Pas de demi-tour sur place en voiture.
             // (sauf au bout d'un cul-de-sac).

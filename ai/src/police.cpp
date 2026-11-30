@@ -112,6 +112,7 @@ bool AiWorld::dispatchPoliceCar() {
         c.police = true;
         c.siren = true;
         c.populated = false;
+        c.managedByPolice = true;
         c.style.speedFactor = 1.45f;
         c.style.runsRedLights = true;
         c.style.accel = 3.f;
@@ -172,6 +173,7 @@ void AiWorld::placeRoadblock() {
             car.police = true;
             car.parked = true;
             car.roadblock = true;
+            car.managedByPolice = true;
             car.lateral = car.targetLateral = (k ? 1.f : -1.f) * ed.width * 0.22f;
             placeCar(car);
             car.heading = rb.heading + (k ? 0.15f : -0.15f);
@@ -197,7 +199,7 @@ void AiWorld::updatePoliceCars(float dt) {
     Vec2 P = flat(pl.position);
     for (int ci = 0; ci < int(cars_.size()); ++ci) {
         CarAgent& c = cars_[size_t(ci)];
-        if (!c.active || !c.police || c.roadblock) continue;
+        if (!c.active || !c.police || c.roadblock || !c.managedByPolice) continue;
         c.policeTimer += dt;
         int aboard = 0;
         for (int k = 0; k < 2; ++k) {
@@ -233,6 +235,12 @@ void AiWorld::updatePoliceCars(float dt) {
             }
             continue;
         }
+        // Luca en voiture et en vue : vraie poursuite (rues puis conduite libre, percussion à 3 étoiles et plus).
+        if (wanted_.seenNow && pl.inVehicle) {
+            if (c.mode != CarAgent::Mode::Chase) carChase(ci, kPlayerId, wanted_.level >= 3);
+            continue;
+        }
+        if (c.mode == CarAgent::Mode::Chase && !wanted_.seenNow) { carNormal(ci); c.style.speedFactor = 1.45f; c.style.runsRedLights = true; }
         // Poursuite : on recalcule le trajet vers la cible régulièrement.
         if (c.policeTimer > 1.5f && !c.inJunction && !c.committed) {
             c.policeTimer = 0;
@@ -384,7 +392,7 @@ void AiWorld::updatePolice(float dt) {
     }
     for (int ci = 0; ci < int(cars_.size()); ++ci) {
         CarAgent& c = cars_[size_t(ci)];
-        if (!c.active || !c.police) continue;
+        if (!c.active || !c.police || !c.managedByPolice) continue;
         bool empty = true;
         for (EntityId id : c.crew) { int pi = findPed(id); empty = empty && (pi < 0 || peds_[size_t(pi)].carSeat < 0); }
         bool done = wanted_.level == 0 && (empty || c.roadblock);

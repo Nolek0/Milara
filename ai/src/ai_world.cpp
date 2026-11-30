@@ -37,6 +37,11 @@ bool AiWorld::init(const NavGraph* graph, WorldView* view, const AiConfig& cfg) 
     reports_.clear();
     reports_.reserve(64);
     if (!cfg_.decisionsLoaded) cfg_.decisions.setDefaults();
+    if (cfg_.driving.styleCount == 0) {
+        cfg_.driving.styleNames[0] = "normal";
+        cfg_.driving.styles[0] = DriveStyle();
+        cfg_.driving.styleCount = 1;
+    }
     wanted_ = WantedState();
     roadblocks_.clear();
     roadblocks_.reserve(8);
@@ -293,6 +298,7 @@ void AiWorld::update(float dt) {
     updatePerception(dt);
     updatePolice(dt);
     updateReactions(dt);
+    updateDriving(dt);
     dodgeCars(dt);
     // Comportements (ordres de déplacement, animations) avant le déplacement.
     for (int i = 0; i < int(peds_.size()); ++i)

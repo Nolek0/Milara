@@ -316,6 +316,7 @@ bool AiWorld::junctionClear(int i, uint32_t node, uint32_t edgeB, bool fwB, int 
 float AiWorld::carDesiredAccel(int i, float dt) {
     CarAgent& c = cars_[size_t(i)];
     const DriveStyle& ds = c.style;
+    if (c.freeDrive) return 0.f; // conduite libre : freeAdvance s'en charge
     if (c.parked || c.arrived) {
         c.stopReason = c.parked ? CarStop::Parked : CarStop::None;
         return -ds.brake * 2.f;
@@ -328,6 +329,7 @@ float AiWorld::carDesiredAccel(int i, float dt) {
         float turn = std::fabs(turnAngle(c, c.step));
         v0 = minf(v0, lerpf(e.speedLimit, 4.5f, saturate(turn / (kPi * 0.5f))));
     }
+    if (c.pullOver > 0.f) v0 = minf(v0, cfg_.driving.pullOverSpeed); // on se range pour la sirène
     // Obstacle le plus proche devant : (distance libre, vitesse).
     float gap = 1e9f, leadV = 0;
     CarStop reason = CarStop::None;
@@ -529,6 +531,7 @@ float AiWorld::carDesiredAccel(int i, float dt) {
 
 void AiWorld::advanceCar(int i, float dt) {
     CarAgent& c = cars_[size_t(i)];
+    if (c.freeDrive) { freeAdvance(i, dt); return; }
     c.speed = maxf(0.f, c.speed + c.accel * dt);
     if (c.speed < 0.05f && c.accel <= 0) c.speed = 0;
     float ds = c.speed * dt;

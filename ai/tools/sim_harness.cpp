@@ -56,6 +56,7 @@ bool SimHarness::init(const std::string& root, Vec2 c, float r, uint64_t seed, i
     Json polj = Json::loadFile(root + "/assets/ai/police.json", &err);
     warn.clear();
     loadCombatSettings(cj, polj, cfg.combat, &warn);
+    loadDrivingSettings(Json::loadFile(root + "/assets/ai/conduite.json", &err), cfg.driving);
     if (!warn.empty()) std::printf("combat.json : %s", warn.c_str());
     ai.init(graph, world, cfg);
     world->playerMut().position = lift(c);
