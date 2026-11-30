@@ -8,7 +8,8 @@
 namespace milara {
 
 // Aspect d'une boite, choisi dans le shader.
-enum class Material { Plain, Road, Windows, Paving, Light };
+// Textured : modele ; Hidden : collision sans dessin.
+enum class Material { Plain, Road, Windows, Paving, Light, Textured, Hidden };
 
 enum class Solidity {
     None,  // decor sans collision

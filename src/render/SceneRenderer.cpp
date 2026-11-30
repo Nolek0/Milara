@@ -1,5 +1,7 @@
 #include "render/SceneRenderer.h"
 
+#include "platform/Paths.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -27,11 +29,34 @@ void SceneRenderer::shutdown()
     sky_.destroy();
     cube_.shutdown();
     capsule_.shutdown();
+    for (Placed& placed : models_)
+        placed.model.shutdown();
+    models_.clear();
     shadows_.shutdown();
     post_.shutdown();
     glDeleteVertexArrays(1, &emptyArray_);
     emptyArray_ = 0;
     ready_ = false;
+}
+
+bool SceneRenderer::addModel(const std::string& file, const glm::mat4& transform)
+{
+    auto found = std::find_if(models_.begin(), models_.end(), [&](const Placed& p) { return p.file == file; });
+    if (found == models_.end()) {
+        ModelData data;
+        Placed placed;
+        placed.file = file;
+        if (!data.load(paths::asset("models/" + file)))
+            return false;
+        if (!placed.model.init(data)) {
+            placed.model.shutdown();
+            return false;
+        }
+        models_.push_back(std::move(placed));
+        found = models_.end() - 1;
+    }
+    found->all.push_back({transform, {1.0f, 1.0f, 1.0f, static_cast<float>(Material::Textured)}});
+    return true;
 }
 
 void SceneRenderer::cull(const View& view, const std::vector<BoxInstance>& boxes)
@@ -41,6 +66,19 @@ void SceneRenderer::cull(const View& view, const std::vector<BoxInstance>& boxes
     glm::vec4 planes[6] = {m[3] + m[0], m[3] - m[0], m[3] + m[1], m[3] - m[1], m[3] + m[2], m[3] - m[2]};
     for (glm::vec4& plane : planes)
         plane /= glm::length(glm::vec3(plane));
+
+    triangles_ = 0;
+    for (Placed& placed : models_) {
+        placed.visible.clear();
+        for (const BoxInstance& item : placed.all) {
+            const glm::vec3 center(item.transform * glm::vec4(placed.model.center(), 1.0f));
+            if (std::all_of(std::begin(planes), std::end(planes), [&](const glm::vec4& plane) {
+                    return glm::dot(glm::vec3(plane), center) + plane.w > -placed.model.radius();
+                }))
+                placed.visible.push_back(item);
+        }
+        triangles_ += placed.model.triangles() * static_cast<int>(placed.visible.size());
+    }
 
     order_.clear();
     for (const BoxInstance& box : boxes) {
@@ -71,7 +109,10 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         return;
     const bool shadows = graphics.shadows && shadowsReady_;
     if (shadows)
-        shadows_.render(view.position, view.forward, kSun, boxes, characters, cube_, capsule_);
+        shadows_.render(view.position, view.forward, kSun, boxes, characters, cube_, capsule_, [this] {
+            for (const Placed& placed : models_)
+                placed.model.draw(placed.all, false);
+        });
     cull(view, boxes);
 
     if (!post_.begin(outputWidth, outputHeight, scale))
@@ -91,6 +132,9 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     surface_.set("uEffects", glm::vec3(shadows ? 1.0f : 0.0f, graphics.fog ? 1.0f : 0.0f,
         graphics.reflections ? 1.0f : 0.0f));
     shadows_.bind(surface_);
+    surface_.set("uAlbedo", 1);
+    for (const Placed& placed : models_)
+        placed.model.draw(placed.visible, true);
     cube_.draw(visible_);
     capsule_.draw(characters);
 

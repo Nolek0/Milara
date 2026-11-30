@@ -1,12 +1,22 @@
 # Milara — Plan de la phase 2 (ville)
 
-Statut : **proposé, en attente de l'accord de Yrn**.
+Statut : **validé par Yrn le 30/11/2026**. Étape 1 écrite : un immeuble texturé (2 608 triangles, texture BC3 de 1024) s'affiche dans la rue, 46 vérifications réussies sur PC, **pas encore essayée sur Switch Lite**. Pour refaire le modèle : `tools/make_building.py` puis `tools/convert_model.py` dans Blender.
 
 ## But
 
 Un premier quartier, Centro, inspiré du tracé de Milan. Luca le traverse à pied, sans écran de chargement, à 30 FPS stables sur Switch Lite (720p).
 
 Hors phase 2 : voitures, trafic, passants, missions, météo, cycle jour/nuit, intérieurs, vrai personnage pour Luca.
+
+## Forme de la carte (demande de Yrn)
+
+- **Pas de grille ni de carte carrée** : rues courbes, carrefours en biais, ronds-points, ruelles, places.
+- De vraies **routes et autoroutes** : boulevards, voie rapide autour de la ville, bretelles, ponts et tunnels entre les 4 zones.
+- **Contour irrégulier** : mer et port, canaux, collines, plutôt qu'un bord droit.
+- Du **relief** : Le Colline en hauteur, pentes et virages.
+- Le tracé réel (OpenStreetMap) est déjà irrégulier, on le garde et on le déforme. La carte reste originale : aucun tracé repris d'un jeu existant.
+- Les secteurs de 100 m ne servent qu'au chargement : le joueur ne les voit pas. Le premier Centro suit des rues, pas un carré net.
+- L'autoroute et les autres zones viennent après Centro, mais les routes de Centro sont prévues pour s'y raccorder.
 
 ## Chemin des données
 
@@ -23,11 +33,11 @@ OpenStreetMap -> Blender + Blosm -> script Python Blender -> secteurs glTF -> co
 
 | Sujet | Choix |
 | --- | --- |
-| Taille de Centro | 600 m x 600 m pour commencer, extensible |
+| Taille de Centro | environ 600 m de large, contour irrégulier, extensible |
 | Secteurs | 100 m x 100 m, chargés et déchargés autour de Luca dans un fil séparé |
 | LOD | 3 niveaux : détaillé, simple, boîte avec couleur de façade au loin |
-| Modèles | glTF lu par cgltf côté outil, format binaire compact côté jeu |
-| Textures | Atlas par type de façade, ASTC sur Switch, BC sur PC, mipmaps |
+| Modèles | glTF lu par `tools/convert_model.py`, format binaire compact `.mdl` côté jeu |
+| Textures | Atlas par type de façade, BC3 sur PC et Switch (à confirmer sur console), mipmaps |
 | Collisions | Formes simples par secteur, préparées à l'avance pour Jolt |
 | Lumière | Soleil + ombres existantes ; occlusion pré-calculée par sommet dans Blender, lightmaps plus tard |
 

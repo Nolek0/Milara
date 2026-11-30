@@ -23,7 +23,15 @@ bool StreetScene::init(const Gameplay& gameplay)
     world_.createCharacter(level_.spawn(), gameplay.player.radius, gameplay.player.height);
     player_.init(gameplay.player, level_.spawnYaw());
     camera_.init(gameplay.camera, level_.spawnYaw());
-    return renderer_.init(gameplay.player.radius, gameplay.player.height);
+    if (!renderer_.init(gameplay.player.radius, gameplay.player.height))
+        return false;
+    for (const Level::Prop& prop : level_.props()) {
+        const glm::mat4 place = glm::rotate(
+            glm::translate(glm::mat4(1.0f), prop.position), prop.yaw, glm::vec3(0, 1, 0));
+        if (!renderer_.addModel(prop.file, place))
+            log::error("Modele absent : %s", prop.file.c_str());
+    }
+    return true;
 }
 
 void StreetScene::shutdown()
@@ -131,8 +139,8 @@ void StreetScene::drawOverlay(const Window& window, const FrameStats& stats, con
         static_cast<double>(stats.averageWorkMs()), static_cast<double>(info.gpuMs),
         static_cast<double>(stats.worstTotalMs()));
     text(58, 17, IM_COL32_WHITE, line);
-    std::snprintf(line, sizeof(line), "Physique %.2f ms   boîtes %d sur %d", static_cast<double>(physicsMs_),
-        renderer_.visibleBoxes(), level_.boxCount() + level_.crateCount() + 3);
+    std::snprintf(line, sizeof(line), "Physique %.2f ms   boîtes %d sur %d   modèles %d tri.", static_cast<double>(physicsMs_),
+        renderer_.visibleBoxes(), level_.boxCount() + level_.crateCount() + 3, renderer_.visibleTriangles());
     text(84, 17, physicsMs_ < 5.0f ? green : orange, line);
     const glm::vec3 p = world_.characterPosition();
     const char* gaits[] = {"arrêt", "marche", "trot", "sprint"};

@@ -2,12 +2,16 @@ layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in mat4 iTransform; // occupe 2, 3, 4 et 5
 layout(location = 6) in vec4 iColor;
+layout(location = 7) in vec2 aUv;    // modeles seulement
+layout(location = 8) in vec4 aShade; // modeles seulement
 
 uniform mat4 uViewProjection;
 
 out vec3 vWorld;
 out vec3 vNormal;
 out vec4 vColor;
+out vec2 vUv;
+out vec3 vShade;
 
 void main()
 {
@@ -19,5 +23,7 @@ void main()
     vNormal = mat3(iTransform) * (aNormal / size2);
     vWorld = world.xyz;
     vColor = iColor;
+    vUv = aUv;
+    vShade = aShade.rgb;
     gl_Position = uViewProjection * world;
 }

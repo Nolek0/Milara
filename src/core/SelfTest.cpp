@@ -1,6 +1,7 @@
 #include "core/SelfTest.h"
 
 #include "core/Benchmark.h"
+#include "render/Model.h"
 #include "core/Log.h"
 #include "game/FollowCamera.h"
 #include "game/Gameplay.h"
@@ -211,6 +212,13 @@ void street()
     Level level;
     check(level.load(paths::asset("levels/street.json"), world), "la rue se charge");
     check(level.boxCount() > 100 && level.crateCount() > 5, "la rue est complete");
+    bool models = !level.props().empty();
+    for (const Level::Prop& prop : level.props()) {
+        ModelData data;
+        models = models && data.load(paths::asset("models/" + prop.file)) && data.indices.size() > 300
+            && data.high.y > 5.0f;
+    }
+    check(models, "les modeles de la rue se lisent");
     world.createCharacter(level.spawn(), gameplay.player.radius, gameplay.player.height);
     Player player;
     FollowCamera camera;

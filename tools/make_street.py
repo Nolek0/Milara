@@ -8,7 +8,7 @@ import pathlib
 import random
 
 rng = random.Random(7)
-boxes, crates = [], []
+boxes, crates, models = [], [], []
 
 
 def box(center, size, color, material="plain", solid="solid"):
@@ -56,7 +56,10 @@ for side in (-1, 1):
         depth = 12
         x = side * (EDGE + depth / 2)
         wall = rng.choice(WALLS)
-        box([x, height / 2, z + width / 2], [depth, height, width], wall, "windows")
+        # Phase 2, etape 1 : cet immeuble devient un modele texture. La collision reste une boite.
+        model = side == 1 and z < 12 < z + width
+        box([x, height / 2, z + width / 2], [depth, height, width], wall, "hidden" if model else "windows")
+        kept = len(boxes)
         # soubassement, corniche, porte
         base = [c * 0.6 for c in wall]
         box([side * (EDGE - 0.06), 0.45, z + width / 2], [0.14, 0.9, width - 0.1], [round(c, 3) for c in base], solid="none")
@@ -66,6 +69,11 @@ for side in (-1, 1):
         if rng.random() < 0.6:
             neon = rng.choice([[0.95, 0.35, 0.30], [0.30, 0.75, 0.85], [0.95, 0.75, 0.30]])
             box([side * (EDGE - 0.12), 3.3, z + width / 2], [0.2, 0.5, 3.2], neon, "light", "none")
+        if model:
+            del boxes[kept:]  # porte, corniche et enseigne sont dans le modele
+            models.append({"file": "immeuble.mdl", "position": [side * EDGE, 0, round(z + width / 2, 3)],
+                           "yaw": round(-side * 1.5707963, 6)})
+            print("immeuble.mdl :", round(width, 3), height, depth)
         z += width
         if rng.random() < 0.35 and z < LENGTH / 2 - 24:
             z += 3.2  # ruelle
@@ -114,7 +122,7 @@ path = [[0, 0, 70], [6.9, 0, 66], [6.9, 0, 20], [2.0, 0, 8], [-2.0, 0, -6], [-6.
         [-6.9, 0, -68], [0, 0, -72], [3.0, 0, -30], [0, 0, 0]]
 lines = ["{", f'  "spawn": {json.dumps(level["spawn"])},', f'  "spawn_yaw": {level["spawn_yaw"]},',
          f'  "path": {json.dumps(path)},']
-for name, items, last in (("boxes", boxes, False), ("crates", crates, True)):
+for name, items, last in (("boxes", boxes, False), ("models", models, False), ("crates", crates, True)):
     lines.append(f'  "{name}": [')
     lines.append(",\n".join("    " + json.dumps(item) for item in items))
     lines.append("  ]" if last else "  ],")

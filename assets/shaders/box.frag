@@ -1,11 +1,14 @@
 in vec3 vWorld;
 in vec3 vNormal;
 in vec4 vColor;
+in vec2 vUv;
+in vec3 vShade;
 
 uniform vec3 uSunDirection; // vers le soleil
 uniform vec3 uCamera;
 uniform vec3 uEffects; // ombres, brume, reflets : 1 ou 0
 uniform sampler2DArrayShadow uShadow;
+uniform sampler2D uAlbedo; // rvb : couleur, a : brillance
 uniform mat4 uShadowMatrix[2];
 
 out vec4 oColor;
@@ -53,12 +56,18 @@ void main()
     vec3 albedo = pow(vColor.rgb, vec3(1.8)); // couleurs en lumiere lineaire
     int material = int(vColor.a + 0.5);
     float gloss = 0.0;
+    float occlusion = 1.0;
 
     if (material == 4) { // lumiere : enseignes, lampadaires
         oColor = vec4(albedo * 2.6 + 0.02, 1.0);
         return;
     }
-    if (material == 1 && n.y > 0.5) { // route : grain et plaques d'asphalte
+    if (material == 5) { // modele texture
+        vec4 texel = texture(uAlbedo, vUv);
+        albedo = texel.rgb * vColor.rgb;
+        gloss = texel.a;
+        occlusion = vShade.r;
+    } else if (material == 1 && n.y > 0.5) { // route : grain et plaques d'asphalte
         float fade = clamp(1.0 - length(fwidth(vWorld.xz)) * 8.0, 0.0, 1.0);
         albedo *= 1.0 + (hash(floor(vWorld.xz * 14.0)) - 0.5) * 0.10 * fade;
         albedo *= 0.94 + 0.12 * hash(floor(vWorld.xz / 7.0));
@@ -93,7 +102,7 @@ void main()
         sun *= sunlight(n);
     vec3 bounce = vec3(0.30, 0.22, 0.16);
     vec3 skyLight = vec3(0.56, 0.62, 0.74);
-    vec3 color = albedo * (mix(bounce, skyLight, n.y * 0.5 + 0.5) + sun * vec3(3.8, 3.15, 2.45));
+    vec3 color = albedo * (mix(bounce, skyLight, n.y * 0.5 + 0.5) * occlusion + sun * vec3(3.8, 3.15, 2.45));
 
     if (gloss > 0.0 && uEffects.z > 0.5) { // le ciel se reflete dans les vitres
         vec3 toCamera = normalize(uCamera - vWorld);

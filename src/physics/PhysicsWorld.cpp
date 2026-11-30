@@ -332,6 +332,8 @@ void PhysicsWorld::collect(std::vector<BoxInstance>& out) const
     out.clear();
     const JPH::BodyInterface& bodies = impl_->system.GetBodyInterface();
     for (const Item& item : impl_->items) {
+        if (item.color.a > static_cast<float>(Material::Hidden) - 0.5f)
+            continue;
         BoxInstance box;
         box.color = item.color;
         if (!item.moving) {

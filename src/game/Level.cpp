@@ -27,6 +27,8 @@ Material material(const std::string& name)
         return Material::Paving;
     if (name == "light")
         return Material::Light;
+    if (name == "hidden")
+        return Material::Hidden;
     return Material::Plain;
 }
 
@@ -57,6 +59,8 @@ bool Level::load(const std::string& path, PhysicsWorld& world)
                 material(item.value("material", "plain")), solidity(item.value("solid", "solid")));
             ++boxCount_;
         }
+        for (const nlohmann::json& item : root.value("models", nlohmann::json::array()))
+            props_.push_back({item.at("file").get<std::string>(), vector(item, "position"), item.value("yaw", 0.0f)});
         for (const nlohmann::json& item : root.at("crates"))
             crates_.push_back({vector(item, "center"), vector(item, "size") * 0.5f, vector(item, "color")});
         for (const nlohmann::json& point : root.value("path", nlohmann::json::array()))
