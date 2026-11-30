@@ -1,6 +1,6 @@
 # Milara — Plan de la phase 1 (prototype)
 
-Statut : **validé par Yrn**. Étape 1 terminée : écran de calibration essayé par Yrn sur sa Switch le 30/11/2026 (.nro), console et manette reconnues, aucun souci signalé. Les FPS exacts, le dock et le NSP restent à confirmer.
+Statut : **validé par Yrn**. Étape 1 terminée : écran de calibration essayé par Yrn sur sa Switch le 30/11/2026 (.nro), console et manette reconnues, aucun souci signalé. Les FPS exacts, le dock et le NSP restent à confirmer. Étape 2 écrite : Jolt compile pour PC et Switch, 12 vérifications réussies sur PC, pas encore essayée sur Switch.
 
 ## But
 
@@ -67,7 +67,7 @@ Chaque étape se termine par un test.
 
 | Risque | Réponse |
 | --- | --- |
-| Jolt n'annonce pas la Switch parmi ses plateformes (il gère ARM64) | Testé dès l'étape 2, repli sur Bullet |
+| Jolt n'annonce pas la Switch parmi ses plateformes (il gère ARM64) | Compile avec `cmake/patch_jolt.cmake` et `platform/switch/jolt_compat.h`, à essayer sur console ; repli sur Bullet |
 | OpenGL 4.3 sur Switch : utilisé par l'exemple officiel switchbrew, pas encore essayé par nous | Version affichée à l'écran à l'étape 1 |
 | `switch-glad` : version d'OpenGL couverte non vérifiée | Vérifié à l'étape 1, sinon notre propre glad |
 | Joy-Con : le SDL2 de devkitPro contient un profil « Switch Controller », pas encore essayé | Vérifié à l'étape 1, sinon lecture directe avec libnx |
