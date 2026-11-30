@@ -31,6 +31,11 @@ void FollowCamera::turn(float x, float y, float seconds)
     pitch_ = std::clamp(pitch_ - y * settings_.pitchSpeed * seconds, settings_.pitchMin, settings_.pitchMax);
 }
 
+void FollowCamera::lookToward(float yaw, float seconds)
+{
+    yaw_ += std::remainder(yaw - yaw_, kTwoPi) * (1.0f - std::exp(-1.5f * seconds));
+}
+
 void FollowCamera::update(const PhysicsWorld& world, glm::vec3 feet, float seconds)
 {
     if (recentering_) {
@@ -68,6 +73,7 @@ View FollowCamera::view(float aspect) const
     const glm::vec3 forward(std::cos(pitch_) * std::sin(yaw_), -std::sin(pitch_), std::cos(pitch_) * std::cos(yaw_));
     View view;
     view.position = position_;
+    view.forward = forward;
     view.projection = glm::perspective(glm::radians(settings_.fieldOfView), aspect, 0.1f, 400.0f);
     view.view = glm::lookAt(position_, position_ + forward, glm::vec3(0, 1, 0));
     return view;

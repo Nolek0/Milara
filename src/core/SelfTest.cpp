@@ -1,5 +1,6 @@
 #include "core/SelfTest.h"
 
+#include "core/Benchmark.h"
 #include "core/Log.h"
 #include "game/FollowCamera.h"
 #include "game/Gameplay.h"
@@ -7,6 +8,7 @@
 #include "game/Player.h"
 #include "physics/PhysicsWorld.h"
 #include "platform/Paths.h"
+#include "render/Graphics.h"
 
 #include <algorithm>
 #include <cmath>
@@ -148,6 +150,54 @@ void gaits()
     check(run(0, true, 1) < 0.05f && player.gait() == Gait::Idle, "stick lache : arret");
 }
 
+void resolution()
+{
+    const auto feed = [](DynamicResolution& r, float gpu, float total, bool docked, int frames) {
+        for (int i = 0; i < frames; ++i)
+            r.update(gpu, total, 30, docked);
+    };
+    DynamicResolution r;
+    feed(r, 15, 33.3f, false, 300);
+    check(r.scale() == 1.0f, "carte graphique a l'aise : pleine resolution");
+    feed(r, 31, 33.3f, false, 30);
+    check(r.scale() < 1.0f && r.scale() > 0.85f, "carte graphique chargee : la resolution baisse");
+    feed(r, 40, 66, false, 600);
+    check(std::fabs(r.scale() - 0.75f) < 0.001f, "jamais sous 540p en portable");
+    feed(r, 40, 66, true, 15);
+    check(r.scale() >= 900.0f / 1080.0f - 0.001f, "jamais sous 900p en dock");
+    feed(r, 10, 33.3f, true, 900);
+    check(std::fabs(r.scale() - 1.0f) < 0.001f, "la resolution remonte quand ca va mieux");
+    feed(r, 0, 66, false, 60);
+    check(r.scale() < 1.0f, "sans mesure graphique, le temps total sert de repere");
+}
+
+void measure()
+{
+    Benchmark b;
+    b.start(10, 30, false);
+    int frames = 0;
+    while (b.running() && frames < 2000) {
+        b.add(33.333f, 8, 12, 1, false);
+        ++frames;
+    }
+    Benchmark::Report r = b.report();
+    check(r.passed && std::fabs(r.fps - 30) < 0.1f && r.slowFrames == 0, "mesure stable : reussie");
+    check(frames > 380 && frames < 400, "la mesure dure le temps demande, sans l'echauffement");
+    b.start(10, 30, false);
+    for (int i = 0; b.running() && i < 2000; ++i)
+        b.add(i % 20 == 0 ? 66 : 33.333f, 8, 12, 1, false);
+    r = b.report();
+    check(!r.passed && r.slowFrames > 5 && r.worstMs > 65, "mesure saccadee : refusee");
+    b.start(10, 30, false);
+    for (int i = 0; b.running() && i < 2000; ++i)
+        b.add(33.333f, 8, 25, 1, false);
+    check(!b.report().passed, "carte graphique trop chargee : refusee");
+    b.start(10, 30, false);
+    for (int i = 0; b.running() && i < 2000; ++i)
+        b.add(33.333f, 8, 12, 1, i > 200);
+    check(!b.report().passed && b.report().modeChanged, "dock branche pendant la mesure : refusee");
+}
+
 void street()
 {
     Gameplay gameplay;
@@ -203,6 +253,8 @@ int selfTest()
     crates();
     character();
     gaits();
+    resolution();
+    measure();
     street();
     log::info("Verifications : %d echec(s)", failures);
     return failures;

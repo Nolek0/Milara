@@ -1,5 +1,7 @@
 #pragma once
 
+#include "render/Graphics.h"
+
 #include <string>
 
 namespace milara {
@@ -12,6 +14,7 @@ struct Settings {
     float clearColor[3] = {0.10f, 0.14f, 0.22f};
     float stickDeadzone = 0.18f;
     bool overlay = true;
+    Graphics graphics;
 
     // En cas d'erreur, garde les valeurs par defaut et renvoie false.
     bool load(const std::string& path);

@@ -59,6 +59,8 @@ bool Level::load(const std::string& path, PhysicsWorld& world)
         }
         for (const nlohmann::json& item : root.at("crates"))
             crates_.push_back({vector(item, "center"), vector(item, "size") * 0.5f, vector(item, "color")});
+        for (const nlohmann::json& point : root.value("path", nlohmann::json::array()))
+            path_.emplace_back(point.at(0).get<float>(), point.at(1).get<float>(), point.at(2).get<float>());
     } catch (const nlohmann::json::exception& e) {
         log::error("Decor illisible (%s) : %s", path.c_str(), e.what());
         return false;

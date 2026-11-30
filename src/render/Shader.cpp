@@ -80,4 +80,19 @@ void Shader::set(const char* name, const glm::vec3& value) const
     glUniform3fv(glGetUniformLocation(program_, name), 1, glm::value_ptr(value));
 }
 
+void Shader::set(const char* name, const glm::vec2& value) const
+{
+    glUniform2fv(glGetUniformLocation(program_, name), 1, glm::value_ptr(value));
+}
+
+void Shader::set(const char* name, float value) const
+{
+    glUniform1f(glGetUniformLocation(program_, name), value);
+}
+
+void Shader::set(const char* name, int value) const
+{
+    glUniform1i(glGetUniformLocation(program_, name), value);
+}
+
 }

@@ -25,7 +25,7 @@ PAVEMENT = 3.6
 EDGE = ROAD / 2 + PAVEMENT
 CURB = 0.15
 
-box([0, -0.5, 0], [120, 1, LENGTH + 40], [0.15, 0.15, 0.17], "road")
+box([0, -0.5, 0], [120, 1, LENGTH + 40], [0.25, 0.25, 0.26], "road")
 
 # Marquages au sol : sans collision.
 z = -LENGTH / 2 + 4
@@ -41,7 +41,7 @@ for crossing in (-32, 34):
 # Trottoirs et bordures.
 for side in (-1, 1):
     box([side * (ROAD / 2 + PAVEMENT / 2), CURB / 2, 0], [PAVEMENT, CURB, LENGTH], [0.46, 0.44, 0.42], "paving")
-    box([side * (ROAD / 2 + 0.09), CURB / 2 + 0.004, 0], [0.18, CURB + 0.008, LENGTH], [0.62, 0.61, 0.58], solid="none")
+    box([side * (ROAD / 2 + 0.08), CURB / 2 + 0.004, 0], [0.18, CURB + 0.008, LENGTH], [0.62, 0.61, 0.58], solid="none")
 
 # Immeubles, tons chauds de Milan.
 WALLS = [[0.72, 0.56, 0.38], [0.66, 0.44, 0.32], [0.76, 0.68, 0.54],
@@ -109,7 +109,11 @@ for i in range(14):
 out = pathlib.Path(__file__).resolve().parent.parent / "assets" / "levels" / "street.json"
 out.parent.mkdir(parents=True, exist_ok=True)
 level = {"spawn": [0.0, 0.1, -14.0], "spawn_yaw": 0.0}
-lines = ["{", f'  "spawn": {json.dumps(level["spawn"])},', f'  "spawn_yaw": {level["spawn_yaw"]},']
+# Boucle de mesure : la route, puis les deux trottoirs.
+path = [[0, 0, 70], [6.9, 0, 66], [6.9, 0, 20], [2.0, 0, 8], [-2.0, 0, -6], [-6.9, 0, -20],
+        [-6.9, 0, -68], [0, 0, -72], [3.0, 0, -30], [0, 0, 0]]
+lines = ["{", f'  "spawn": {json.dumps(level["spawn"])},', f'  "spawn_yaw": {level["spawn_yaw"]},',
+         f'  "path": {json.dumps(path)},']
 for name, items, last in (("boxes", boxes, False), ("crates", crates, True)):
     lines.append(f'  "{name}": [')
     lines.append(",\n".join("    " + json.dumps(item) for item in items))

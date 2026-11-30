@@ -69,6 +69,11 @@ void Console::init()
     log::info("Console : %s, firmware %s", modelName(), firmware_.c_str());
 }
 
+void Console::keepAwake(bool on)
+{
+    appletSetMediaPlaybackState(on);
+}
+
 void Console::shutdown()
 {
     if (psmReady_)
@@ -122,6 +127,8 @@ void Console::init()
     firmware_ = SDL_GetPlatform();
     update();
 }
+
+void Console::keepAwake(bool) {}
 
 void Console::shutdown() {}
 

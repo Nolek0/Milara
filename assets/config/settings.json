@@ -3,5 +3,13 @@
   "video": { "target_fps": 30 },
   "clear_color": [0.10, 0.14, 0.22],
   "input": { "stick_deadzone": 0.18 },
+  "graphics": {
+    "shadows": true,
+    "bloom": true,
+    "grading": true,
+    "fog": true,
+    "reflections": true,
+    "resolution": 0
+  },
   "debug": { "overlay": true }
 }

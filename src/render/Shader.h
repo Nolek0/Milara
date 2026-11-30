@@ -15,6 +15,9 @@ public:
     void use() const { glUseProgram(program_); }
     void set(const char* name, const glm::mat4& value) const;
     void set(const char* name, const glm::vec3& value) const;
+    void set(const char* name, const glm::vec2& value) const;
+    void set(const char* name, float value) const;
+    void set(const char* name, int value) const;
 
 private:
     GLuint program_ = 0;

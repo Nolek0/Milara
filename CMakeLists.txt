@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(Milara VERSION 0.3.0 LANGUAGES C CXX)
+project(Milara VERSION 0.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -91,7 +91,9 @@ add_executable(milara
     src/core/Log.cpp
     src/core/SelfTest.cpp
     src/core/Settings.cpp
+    src/core/Benchmark.cpp
     src/core/FrameStats.cpp
+    src/core/OptionsMenu.cpp
     src/core/DebugMenu.cpp
     src/game/Calibration.cpp
     src/game/FollowCamera.cpp
@@ -101,9 +103,13 @@ add_executable(milara
     src/game/StreetScene.cpp
     src/physics/PhysicsWorld.cpp
     src/physics/WorkerPool.cpp
+    src/render/Graphics.cpp
+    src/render/GpuTimer.cpp
     src/render/InstancedMesh.cpp
+    src/render/PostProcess.cpp
     src/render/SceneRenderer.cpp
     src/render/Shader.cpp
+    src/render/ShadowMap.cpp
     src/platform/Console.cpp
     src/platform/Paths.cpp
     src/platform/Window.cpp

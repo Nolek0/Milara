@@ -12,6 +12,7 @@ public:
     void init();
     void shutdown();
     void update(); // une fois par image
+    void keepAwake(bool on); // empeche la mise en veille pendant une mesure
 
     Model model() const { return model_; }
     const char* modelName() const;

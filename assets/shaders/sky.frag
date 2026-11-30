@@ -8,8 +8,8 @@ void main()
 {
     vec3 d = normalize(vDirection);
     float up = max(d.y, 0.0);
-    vec3 color = mix(vec3(0.80, 0.70, 0.60), vec3(0.26, 0.45, 0.72), pow(up, 0.45));
+    vec3 color = mix(vec3(0.85, 0.62, 0.42), vec3(0.10, 0.24, 0.55), pow(up, 0.42));
     float sun = max(dot(d, uSunDirection), 0.0);
-    color += vec3(1.0, 0.72, 0.42) * (pow(sun, 12.0) * 0.22 + pow(sun, 900.0) * 1.5);
+    color += vec3(1.0, 0.62, 0.30) * (pow(sun, 10.0) * 0.30 + pow(sun, 1200.0) * 14.0);
     oColor = vec4(color, 1.0);
 }

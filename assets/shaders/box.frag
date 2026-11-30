@@ -4,12 +4,37 @@ in vec4 vColor;
 
 uniform vec3 uSunDirection; // vers le soleil
 uniform vec3 uCamera;
+uniform vec3 uEffects; // ombres, brume, reflets : 1 ou 0
+uniform sampler2DArrayShadow uShadow;
+uniform mat4 uShadowMatrix[2];
 
 out vec4 oColor;
 
 float hash(vec2 p)
 {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+// 1 au soleil, 0 a l'ombre.
+float sunlight(vec3 n)
+{
+    for (int i = 0; i < 2; ++i) {
+        float texel = i == 0 ? 0.0195 : 0.0703; // taille d'un point d'ombre, en metres
+        vec3 p = vWorld + n * texel * 1.6;
+        vec3 c = (uShadowMatrix[i] * vec4(p, 1.0)).xyz * 0.5 + 0.5;
+        vec2 edge = abs(c.xy - 0.5);
+        float border = max(edge.x, edge.y);
+        if (border > 0.485)
+            continue;
+        const float o = 0.75 / 1024.0;
+        float lit = 0.25 * (texture(uShadow, vec4(c.xy + vec2(-o, -o * 0.4), i, c.z))
+                          + texture(uShadow, vec4(c.xy + vec2(o * 0.4, -o), i, c.z))
+                          + texture(uShadow, vec4(c.xy + vec2(o, o * 0.4), i, c.z))
+                          + texture(uShadow, vec4(c.xy + vec2(-o * 0.4, o), i, c.z)));
+        // Le dernier niveau s'efface au loin.
+        return i == 1 ? mix(lit, 1.0, smoothstep(0.38, 0.485, border)) : lit;
+    }
+    return 1.0;
 }
 
 // Lignes fines de 1, qui s'effacent au loin au lieu de scintiller.
@@ -25,12 +50,12 @@ float lines(vec2 p, float width)
 void main()
 {
     vec3 n = normalize(vNormal);
-    vec3 albedo = vColor.rgb;
+    vec3 albedo = pow(vColor.rgb, vec3(1.8)); // couleurs en lumiere lineaire
     int material = int(vColor.a + 0.5);
     float gloss = 0.0;
 
     if (material == 4) { // lumiere : enseignes, lampadaires
-        oColor = vec4(albedo * 1.1, 1.0);
+        oColor = vec4(albedo * 2.6 + 0.02, 1.0);
         return;
     }
     if (material == 1 && n.y > 0.5) { // route : grain et plaques d'asphalte
@@ -55,7 +80,7 @@ void main()
         float border = frame.x * frame.y - window;
         float floorLine = 1.0 - smoothstep(0.03, 0.03 + edge.y, f.y);
         float alive = step(0.0, vWorld.y - 1.1);
-        vec3 glass = mix(vec3(0.10, 0.13, 0.17), vec3(0.22, 0.26, 0.31), hash(floor(cell)));
+        vec3 glass = mix(vec3(0.010, 0.016, 0.026), vec3(0.045, 0.060, 0.085), hash(floor(cell)));
         albedo *= 0.96 + 0.06 * hash(floor(cell * 3.0));
         albedo = mix(albedo, albedo * 0.78, floorLine * alive);
         albedo = mix(albedo, albedo * 1.22, border * alive);
@@ -64,18 +89,23 @@ void main()
     }
 
     float sun = max(dot(n, uSunDirection), 0.0);
-    vec3 bounce = vec3(0.24, 0.20, 0.17);
-    vec3 skyLight = vec3(0.38, 0.45, 0.58);
-    vec3 color = albedo * (mix(bounce, skyLight, n.y * 0.5 + 0.5) + sun * vec3(1.30, 1.06, 0.78));
+    if (sun > 0.0 && uEffects.x > 0.5)
+        sun *= sunlight(n);
+    vec3 bounce = vec3(0.30, 0.22, 0.16);
+    vec3 skyLight = vec3(0.56, 0.62, 0.74);
+    vec3 color = albedo * (mix(bounce, skyLight, n.y * 0.5 + 0.5) + sun * vec3(3.8, 3.15, 2.45));
 
-    vec3 toCamera = normalize(uCamera - vWorld);
-    vec3 reflected = reflect(-toCamera, n);
-    vec3 sky = mix(vec3(0.80, 0.70, 0.60), vec3(0.26, 0.45, 0.72), pow(max(reflected.y, 0.0), 0.45));
-    float fresnel = 0.10 + 0.60 * pow(1.0 - max(dot(n, toCamera), 0.0), 4.0);
-    color = mix(color, sky, gloss * fresnel);
-
-    float distance = length(vWorld - uCamera);
-    float fog = 1.0 - exp(-distance * distance * 0.00006);
-    color = mix(color, vec3(0.76, 0.69, 0.62), clamp(fog, 0.0, 1.0));
+    if (gloss > 0.0 && uEffects.z > 0.5) { // le ciel se reflete dans les vitres
+        vec3 toCamera = normalize(uCamera - vWorld);
+        vec3 reflected = reflect(-toCamera, n);
+        vec3 sky = mix(vec3(0.85, 0.62, 0.42), vec3(0.10, 0.24, 0.55), pow(max(reflected.y, 0.0), 0.42));
+        float fresnel = 0.08 + 0.62 * pow(1.0 - max(dot(n, toCamera), 0.0), 4.0);
+        color = mix(color, sky, gloss * fresnel);
+    }
+    if (uEffects.y > 0.5) {
+        float distance = length(vWorld - uCamera);
+        float fog = 1.0 - exp(-distance * distance * 0.00006);
+        color = mix(color, vec3(0.72, 0.55, 0.40), clamp(fog, 0.0, 1.0));
+    }
     oColor = vec4(color, 1.0);
 }

@@ -1,6 +1,8 @@
+#include "core/Benchmark.h"
 #include "core/DebugMenu.h"
 #include "core/FrameStats.h"
 #include "core/Log.h"
+#include "core/OptionsMenu.h"
 #include "core/SelfTest.h"
 #include "core/Settings.h"
 #include "game/Calibration.h"
@@ -10,15 +12,19 @@
 #include "platform/Input.h"
 #include "platform/Paths.h"
 #include "platform/Window.h"
+#include "render/GpuTimer.h"
 
 #include <glad/glad.h>
+#include <imgui.h>
 #include <SDL.h>
 
+#include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
-
 
 using namespace milara;
 
@@ -48,29 +54,66 @@ bool saveImage(const Window& window, const std::string& path)
     return saved;
 }
 
-void runLoop(Window& window, Console& console, Input& input, DebugMenu& menu, const Settings& settings,
-    const std::string& capturePath)
+struct Options {
+    std::string capture;      // --capture : enregistre une image puis quitte
+    int captureFrame = 150;
+    float benchmark = 0.0f;   // --benchmark : duree de la mesure, puis quitte
+    bool menu = false;        // --menu : ouvre le menu de debug
+};
+
+enum class Mode { Play, Menu, Calibration, Benchmark, Report };
+
+void saveReport(const Benchmark& benchmark)
 {
-    FrameStats stats;
-    const Calibration calibration;
-    int targetFps = settings.targetFps;
-    int frame = 0;
+    std::ofstream file(paths::writable(benchmark.docked() ? "mesure-dock.txt" : "mesure-portable.txt"));
+    for (const std::string& line : benchmark.lines()) {
+        log::info("Mesure : %s", line.c_str());
+        file << line << "\n";
+    }
+}
+
+void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, const Settings& settings,
+    const Options& options)
+{
+    constexpr float kBenchmarkSeconds = 600.0f;
     Gameplay gameplay;
     gameplay.load(paths::asset("config/gameplay.json"));
     auto scene = std::make_unique<StreetScene>();
     if (!scene->init(gameplay))
         log::error("Scene 3D indisponible");
-    bool calibrating = false;
-    float seconds = 0.0f;
+
+    FrameStats stats;
+    GpuTimer gpu;
+    gpu.init();
+    DynamicResolution automatic;
+    Benchmark benchmark;
+    OptionsMenu menu;
+    const Calibration calibration;
+    Graphics graphics = settings.graphics;
+    int targetFps = settings.targetFps;
+    bool overlay = settings.overlay;
+    Mode mode = options.menu ? Mode::Menu : Mode::Play;
+
+    const auto startBenchmark = [&](float seconds) {
+        scene->restart();
+        benchmark.start(seconds, targetFps, console.docked());
+        console.keepAwake(true);
+        mode = Mode::Benchmark;
+    };
+    if (options.benchmark > 0.0f)
+        startBenchmark(options.benchmark);
+
     bool running = true;
-    Uint64 previousStart = SDL_GetPerformanceCounter();
+    int frame = 0;
     float workMs = 0.0f;
+    Uint64 previousStart = SDL_GetPerformanceCounter();
 
     while (running) {
         const Uint64 start = SDL_GetPerformanceCounter();
-        seconds = elapsedMs(previousStart, start) / 1000.0f;
-        stats.add(seconds * 1000.0f, workMs);
+        const float totalMs = elapsedMs(previousStart, start);
+        const float seconds = totalMs / 1000.0f;
         previousStart = start;
+        stats.add(totalMs, workMs);
 
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
@@ -84,39 +127,105 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& menu, co
         console.update();
         if (input.quitRequested())
             running = false;
-        if (input.pressed(Button::Minus))
-            calibrating = !calibrating;
-        if (input.pressed(Button::Y)) {
-            targetFps = targetFps == 30 ? 60 : 30;
-            window.setTargetFps(targetFps);
-            stats = FrameStats{};
+
+        const int previousFps = targetFps;
+        const bool minus = input.pressed(Button::Minus);
+        switch (mode) {
+        case Mode::Play:
+            if (input.pressed(Button::Y))
+                targetFps = targetFps == 30 ? 60 : 30;
+            if (minus)
+                mode = Mode::Menu;
+            break;
+        case Mode::Menu: {
+            const MenuAction action = menu.update(input, graphics, targetFps, overlay);
+            if (minus || action == MenuAction::Close)
+                mode = Mode::Play;
+            else if (action == MenuAction::Calibration)
+                mode = Mode::Calibration;
+            else if (action == MenuAction::Benchmark)
+                startBenchmark(kBenchmarkSeconds);
+            else if (action == MenuAction::Quit)
+                running = false;
+            break;
         }
-        if (calibrating) {
+        case Mode::Calibration:
             if (input.pressed(Button::X))
                 input.rumble();
             if (input.pressed(Button::B))
                 input.resetDrift();
-        } else {
-            scene->update(input, seconds);
+            if (input.pressed(Button::Y))
+                targetFps = targetFps == 30 ? 60 : 30;
+            if (minus)
+                mode = Mode::Menu;
+            break;
+        case Mode::Benchmark:
+            if (benchmark.add(totalMs, workMs, gpu.ms(), graphics.resolution == 0 ? automatic.scale()
+                    : static_cast<float>(graphics.resolution) / 100.0f, console.docked())) {
+                saveReport(benchmark);
+                console.keepAwake(false);
+                mode = Mode::Report;
+                running = running && options.benchmark <= 0.0f;
+            } else if (minus) {
+                benchmark.cancel();
+                console.keepAwake(false);
+                mode = Mode::Menu;
+            }
+            break;
+        case Mode::Report:
+            if (minus || input.pressed(Button::B))
+                mode = Mode::Play;
+            break;
         }
+        if (targetFps != previousFps) {
+            window.setTargetFps(targetFps);
+            stats = FrameStats{};
+        }
+
+        if (mode != Mode::Calibration)
+            scene->update(input, seconds, mode == Mode::Play ? Control::Player
+                : mode == Mode::Benchmark ? Control::Automatic : Control::Camera);
 
         window.updateSize();
+        automatic.update(gpu.ms(), totalMs, targetFps, console.docked());
+        const float scale = graphics.resolution == 0 ? automatic.scale()
+            : static_cast<float>(graphics.resolution) / 100.0f;
+
+        gpu.begin();
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glViewport(0, 0, window.width(), window.height());
         glClearColor(settings.clearColor[0], settings.clearColor[1], settings.clearColor[2], 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        if (!calibrating)
-            scene->draw(window);
-        if (menu.beginFrame()) {
-            if (calibrating)
+        if (mode == Mode::Calibration)
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        else
+            scene->draw(window, graphics, scale);
+        if (ui.beginFrame()) {
+            const HudInfo info{targetFps, gpu.ms(), scale};
+            if (mode == Mode::Calibration)
                 calibration.draw(window, console, stats, input, targetFps);
-            else if (settings.overlay)
-                scene->drawOverlay(window, stats, targetFps);
-            menu.endFrame();
+            else if (overlay)
+                scene->drawOverlay(window, stats, info);
+            if (mode == Mode::Menu)
+                menu.draw(window, graphics, targetFps, overlay);
+            if (mode == Mode::Benchmark) {
+                char line[96];
+                const int left = static_cast<int>(std::ceil(benchmark.remaining()));
+                std::snprintf(line, sizeof(line), "Mesure en cours : encore %d min %02d s   - : annuler", left / 60, left % 60);
+                const float size = 22.0f * static_cast<float>(window.height()) / 720.0f;
+                ImGui::GetForegroundDrawList()->AddText(ImGui::GetFont(), size,
+                    {static_cast<float>(window.width()) * 0.43f, size}, IM_COL32(255, 220, 120, 255), line);
+            }
+            if (mode == Mode::Report)
+                drawPanel(window, "Bilan de la mesure", benchmark.lines(),
+                    "Prends une photo de ce bilan.   B : fermer", benchmark.report().passed);
+            ui.endFrame();
         }
+        gpu.end();
 
-        if (!capturePath.empty() && ++frame == 150) {
-            log::info("Capture %s : %.1f FPS", saveImage(window, capturePath) ? "reussie" : "ratee",
-                static_cast<double>(stats.fps()));
+        if (!options.capture.empty() && ++frame == options.captureFrame) {
+            log::info("Capture %s : %.1f FPS, carte graphique %.2f ms",
+                saveImage(window, options.capture) ? "reussie" : "ratee", static_cast<double>(stats.fps()),
+                static_cast<double>(gpu.ms()));
             running = false;
         }
 
@@ -129,6 +238,8 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& menu, co
         if (spent + 1.0f < frameMs)
             SDL_Delay(static_cast<Uint32>(frameMs - spent));
     }
+    console.keepAwake(false);
+    gpu.shutdown();
     scene->shutdown();
 }
 
@@ -136,9 +247,27 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& menu, co
 
 int main(int argc, char** argv)
 {
-    // --capture <fichier.bmp> [largeur hauteur]
-    const bool capture = argc >= 3 && std::strcmp(argv[1], "--capture") == 0;
-    const std::string capturePath = capture ? argv[2] : "";
+    // Options de verification sur PC.
+    Options options;
+    int width = 0;
+    int height = 0;
+    bool off = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string name = argv[i];
+        if (name == "--capture" && i + 1 < argc)
+            options.capture = argv[++i];
+        else if (name == "--size" && i + 2 < argc) {
+            width = SDL_atoi(argv[++i]);
+            height = SDL_atoi(argv[++i]);
+        } else if (name == "--frame" && i + 1 < argc)
+            options.captureFrame = SDL_atoi(argv[++i]);
+        else if (name == "--benchmark" && i + 1 < argc)
+            options.benchmark = static_cast<float>(SDL_atof(argv[++i]));
+        else if (name == "--menu")
+            options.menu = true;
+        else if (name == "--no-effects")
+            off = true;
+    }
     SDL_SetMainReady();
     const bool pathsReady = paths::init();
     log::open();
@@ -155,10 +284,12 @@ int main(int argc, char** argv)
     Settings settings;
     settings.load(paths::asset("config/settings.json"));
 
-    if (capture && argc >= 5) {
-        settings.windowWidth = SDL_atoi(argv[3]);
-        settings.windowHeight = SDL_atoi(argv[4]);
+    if (width > 0 && height > 0) {
+        settings.windowWidth = width;
+        settings.windowHeight = height;
     }
+    if (off)
+        settings.graphics = {false, false, false, false, false, 75};
 
     int result = 1;
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) {
@@ -173,7 +304,7 @@ int main(int argc, char** argv)
             input.init(settings.stickDeadzone);
             if (!menu.init(window))
                 log::error("Texte a l'ecran indisponible");
-            runLoop(window, console, input, menu, settings, capturePath);
+            runLoop(window, console, input, menu, settings, options);
             menu.shutdown();
             input.shutdown();
             console.shutdown();

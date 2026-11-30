@@ -10,12 +10,14 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace milara {
 
 bool StreetScene::init(const Gameplay& gameplay)
 {
+    gameplay_ = gameplay;
     if (!level_.load(paths::asset("levels/street.json"), world_))
         return false;
     world_.createCharacter(level_.spawn(), gameplay.player.radius, gameplay.player.height);
@@ -29,17 +31,60 @@ void StreetScene::shutdown()
     renderer_.shutdown();
 }
 
-void StreetScene::update(const Input& input, float seconds)
+void StreetScene::restart()
+{
+    level_.resetCrates(world_);
+    world_.placeCharacter(level_.spawn());
+    player_.init(gameplay_.player, level_.spawnYaw());
+    camera_.init(gameplay_.camera, level_.spawnYaw());
+    pathIndex_ = 0;
+    pathTime_ = pointTime_ = 0.0f;
+}
+
+void StreetScene::followPath(float seconds, glm::vec2& stick, bool& sprint)
+{
+    const std::vector<glm::vec3>& path = level_.path();
+    if (path.empty())
+        return;
+    pathTime_ += seconds;
+    pointTime_ += seconds;
+    const glm::vec3 position = world_.characterPosition();
+    const glm::vec3 to = path[pathIndex_] - position;
+    if (std::hypot(to.x, to.z) < 1.2f || pointTime_ > 45.0f) { // 45 s : coince, on passe au suivant
+        pathIndex_ = (pathIndex_ + 1) % path.size();
+        pointTime_ = 0.0f;
+        if (pathIndex_ == 0)
+            level_.resetCrates(world_);
+    }
+    const float wanted = std::atan2(to.x, to.z);
+    camera_.lookToward(wanted + 0.5f * std::sin(pathTime_ * 0.35f), seconds);
+    // Direction du monde ramenee au repere de la camera.
+    const float relative = wanted - camera_.yaw();
+    stick = {-std::sin(relative), std::cos(relative)};
+    sprint = std::fmod(pathTime_, 30.0f) > 18.0f;
+}
+
+void StreetScene::update(const Input& input, float seconds, Control control)
 {
     // Apres un gros ralentissement, on ralentit le monde au lieu de sauter.
     seconds = std::min(seconds, 0.05f);
-    camera_.turn(input.right().x, input.right().y, seconds);
-    if (input.pressed(Button::RightStick))
-        camera_.recenter(player_.yaw());
-    if (input.pressed(Button::X))
-        level_.resetCrates(world_);
+    glm::vec2 stick(0.0f);
+    bool sprint = false;
+    if (control == Control::Automatic) {
+        followPath(seconds, stick, sprint);
+    } else {
+        camera_.turn(input.right().x, input.right().y, seconds);
+        if (input.pressed(Button::RightStick))
+            camera_.recenter(player_.yaw());
+    }
+    if (control == Control::Player) {
+        if (input.pressed(Button::X))
+            level_.resetCrates(world_);
+        stick = {input.left().x, input.left().y};
+        sprint = input.held(Button::B);
+    }
 
-    player_.update(world_, {input.left().x, input.left().y}, input.held(Button::B), camera_.yaw(), seconds);
+    player_.update(world_, stick, sprint, camera_.yaw(), seconds);
     world_.update(seconds);
     physicsMs_ += (world_.lastMs() - physicsMs_) * 0.05f;
 
@@ -50,13 +95,13 @@ void StreetScene::update(const Input& input, float seconds)
     camera_.update(world_, world_.characterPosition(), seconds);
 }
 
-void StreetScene::draw(const Window& window)
+void StreetScene::draw(const Window& window, const Graphics& graphics, float scale)
 {
     world_.collect(boxes_);
 
     const glm::mat4 body = glm::rotate(
         glm::translate(glm::mat4(1.0f), world_.characterPosition()), player_.yaw(), glm::vec3(0, 1, 0));
-    characters_ = {{body, {0.20f, 0.24f, 0.36f, 0}}};
+    characters_ = {{body, {0.20f, 0.22f, 0.30f, 0}}};
     // Repere du regard et chemise, en attendant le vrai personnage.
     const auto piece = [&](glm::vec3 center, glm::vec3 half, glm::vec3 color) {
         boxes_.push_back({glm::scale(glm::translate(body, center), half), glm::vec4(color, 0.0f)});
@@ -66,10 +111,10 @@ void StreetScene::draw(const Window& window)
     piece({0, 1.13f, 0.29f}, {0.025f, 0.17f, 0.03f}, {0.62f, 0.10f, 0.12f});
 
     const float aspect = static_cast<float>(window.width()) / static_cast<float>(std::max(window.height(), 1));
-    renderer_.draw(camera_.view(aspect), boxes_, characters_);
+    renderer_.draw(camera_.view(aspect), boxes_, characters_, graphics, window.width(), window.height(), scale);
 }
 
-void StreetScene::drawOverlay(const Window& window, const FrameStats& stats, int targetFps) const
+void StreetScene::drawOverlay(const Window& window, const FrameStats& stats, const HudInfo& info) const
 {
     const float scale = static_cast<float>(window.height()) / 720.0f;
     const ImU32 green = IM_COL32(80, 220, 130, 255);
@@ -78,15 +123,16 @@ void StreetScene::drawOverlay(const Window& window, const FrameStats& stats, int
     const auto text = [&](float y, float size, ImU32 color, const char* line) {
         list->AddText(ImGui::GetFont(), size * scale, {26 * scale, y * scale}, color, line);
     };
-    list->AddRectFilled({12 * scale, 12 * scale}, {470 * scale, 148 * scale}, IM_COL32(12, 18, 32, 170), 10 * scale);
+    list->AddRectFilled({12 * scale, 12 * scale}, {566 * scale, 172 * scale}, IM_COL32(12, 18, 32, 170), 10 * scale);
     char line[160];
     std::snprintf(line, sizeof(line), "%.1f FPS", static_cast<double>(stats.fps()));
-    text(18, 36, stats.fps() >= static_cast<float>(targetFps) * 0.97f ? green : orange, line);
-    std::snprintf(line, sizeof(line), "Objectif %d   calcul %.1f ms   pire %.1f ms", targetFps,
-        static_cast<double>(stats.averageWorkMs()), static_cast<double>(stats.worstTotalMs()));
+    text(18, 36, stats.fps() >= static_cast<float>(info.targetFps) * 0.97f ? green : orange, line);
+    std::snprintf(line, sizeof(line), "Objectif %d   calcul %.1f ms   image %.1f ms   pire %.1f ms", info.targetFps,
+        static_cast<double>(stats.averageWorkMs()), static_cast<double>(info.gpuMs),
+        static_cast<double>(stats.worstTotalMs()));
     text(58, 17, IM_COL32_WHITE, line);
-    std::snprintf(line, sizeof(line), "Physique %.2f ms   boîtes %d", static_cast<double>(physicsMs_),
-        level_.boxCount() + level_.crateCount());
+    std::snprintf(line, sizeof(line), "Physique %.2f ms   boîtes %d sur %d", static_cast<double>(physicsMs_),
+        renderer_.visibleBoxes(), level_.boxCount() + level_.crateCount() + 3);
     text(84, 17, physicsMs_ < 5.0f ? green : orange, line);
     const glm::vec3 p = world_.characterPosition();
     const char* gaits[] = {"arrêt", "marche", "trot", "sprint"};
@@ -94,10 +140,13 @@ void StreetScene::drawOverlay(const Window& window, const FrameStats& stats, int
         static_cast<double>(p.y), static_cast<double>(p.z), static_cast<double>(player_.speed()),
         gaits[static_cast<int>(player_.gait())]);
     text(110, 17, IM_COL32_WHITE, line);
+    std::snprintf(line, sizeof(line), "Résolution %d x %d (%d %%)", renderer_.renderWidth(), renderer_.renderHeight(),
+        static_cast<int>(info.scale * 100.0f + 0.5f));
+    text(136, 17, IM_COL32_WHITE, line);
 #ifdef __SWITCH__
-    const char* help = "Stick G : marche / trot   B : sprint   Stick D : caméra (clic : recentrer)   X : caisses   Y : 30/60   - : calibration   + et - : quitter";
+    const char* help = "Stick G : marche / trot   B : sprint   Stick D : caméra (clic : recentrer)   X : caisses   Y : 30/60   - : menu   + et - : quitter";
 #else
-    const char* help = "ZQSD : trot   Ctrl : marche   Maj : sprint   Flèches : caméra   C : recentrer   F3 : caisses   F2 : 30/60   F1 : calibration   Échap : quitter";
+    const char* help = "ZQSD : trot   Ctrl : marche   Maj : sprint   Flèches : caméra   C : recentrer   F3 : caisses   F2 : 30/60   F1 : menu   Échap : quitter";
 #endif
     list->AddRectFilled({0, 686 * scale}, {static_cast<float>(window.width()), static_cast<float>(window.height())}, IM_COL32(12, 18, 32, 170));
     list->AddText(ImGui::GetFont(), 15.5f * scale, {26 * scale, 694 * scale}, IM_COL32(210, 218, 235, 255), help);

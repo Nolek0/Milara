@@ -17,6 +17,7 @@ public:
 
     glm::vec3 spawn() const { return spawn_; }
     float spawnYaw() const { return spawnYaw_; }
+    const std::vector<glm::vec3>& path() const { return path_; } // trajet de mesure
     int boxCount() const { return boxCount_; }
     int crateCount() const { return static_cast<int>(crates_.size()); }
 
@@ -28,6 +29,7 @@ private:
     };
 
     std::vector<Crate> crates_;
+    std::vector<glm::vec3> path_;
     glm::vec3 spawn_{0.0f};
     float spawnYaw_ = 0.0f;
     int boxCount_ = 0;

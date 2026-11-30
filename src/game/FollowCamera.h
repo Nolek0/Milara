@@ -12,6 +12,7 @@ class FollowCamera {
 public:
     void init(const Gameplay::Camera& settings, float yaw);
     void turn(float x, float y, float seconds); // stick droit
+    void lookToward(float yaw, float seconds); // suit doucement une direction
     void recenter(float yaw) { recentering_ = true; wantedYaw_ = yaw; }
     void update(const PhysicsWorld& world, glm::vec3 feet, float seconds);
 

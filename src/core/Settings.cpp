@@ -33,6 +33,15 @@ bool Settings::load(const std::string& path)
             root.value("input", empty).value("stick_deadzone", read.stickDeadzone), 0.0f, 0.9f);
         read.overlay = root.value("debug", empty).value("overlay", read.overlay);
 
+        const nlohmann::json graphics = root.value("graphics", empty);
+        read.graphics.shadows = graphics.value("shadows", read.graphics.shadows);
+        read.graphics.bloom = graphics.value("bloom", read.graphics.bloom);
+        read.graphics.grading = graphics.value("grading", read.graphics.grading);
+        read.graphics.fog = graphics.value("fog", read.graphics.fog);
+        read.graphics.reflections = graphics.value("reflections", read.graphics.reflections);
+        const int resolution = graphics.value("resolution", read.graphics.resolution);
+        read.graphics.resolution = resolution <= 0 ? 0 : std::clamp(resolution, 50, 100);
+
         *this = read;
         return true;
     } catch (const nlohmann::json::exception& e) {
