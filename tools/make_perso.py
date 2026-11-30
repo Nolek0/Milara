@@ -107,6 +107,21 @@ if PERSO == "don":  # Don Aurelio Ferrante, 65 ans : gros baron, visage lourd, c
                       "eyebrows/eyebrows-trans-forward": 0.6},
             "brows": "eyebrow009", "iris": (0.22, 0.15, 0.10), "beard": 1.0, "lift": 0.2, "locks": 0, "long": 1.0}
     HEIGHT = 1.76
+    if os.environ.get("DON", "2") == "2":  # variante plus vieille et plus virile
+        BODY.update({
+            "macrodetails/caucasian-male-young": 0.12, "macrodetails/caucasian-male-old": 0.88,
+            "macrodetails/universal-male-old-averagemuscle-averageweight": 0.20, "macrodetails/universal-male-young-averagemuscle-averageweight": 0.0,
+            "macrodetails/universal-male-old-averagemuscle-maxweight": 0.34, "macrodetails/universal-male-young-averagemuscle-maxweight": 0.0,
+            "macrodetails/universal-male-old-maxmuscle-averageweight": 0.28, "macrodetails/universal-male-old-maxmuscle-maxweight": 0.18,
+            "torso/torso-scale-horiz-incr": 0.30, "torso/torso-vshape-incr": 0.35, "stomach/stomach-pregnant-incr": 0.30,
+            "neck/neck-scale-horiz-incr": 0.40, "neck/neck-scale-depth-incr": 0.25, "neck/neck-double-incr": 0.20})
+        TETE["shape"].update({**both("cheek/cheek-volume-decr", 0.40), **both("cheek/cheek-bones-incr", 0.55), **both("cheek/cheek-inner-decr", 0.35),
+                              **both("eyes/eye-eyefold-down", 0.85), **both("eyes/eye-height2-decr", 0.50), **both("eyes/eye-bag-incr", 0.70),
+                              "head/head-age-incr": 0.25, "head/head-square": 0.40, "chin/chin-bones-incr": 0.70, "chin/chin-width-incr": 0.30,
+                              "chin/chin-prominent-incr": 0.45, "chin/chin-cleft-incr": 0.35, "nose/nose-hump-incr": 0.60,
+                              "eyebrows/eyebrows-trans-down": 0.50, "eyebrows/eyebrows-angle-down": 0.55, "eyebrows/eyebrows-trans-forward": 0.9,
+                              "forehead/forehead-nubian-incr": 0.20})
+        TETE["beard"] = 1.8
 SHAPE = {**BODY, **TETE["shape"]}
 BROWS = TETE["brows"]
 SHOES = "shoes01" if PERSO == "sofia" else "shoes03"
@@ -994,9 +1009,10 @@ def old_skin(a, crease, beard):
     stub = r.random((h, w))
     stub = np.maximum(stub, np.roll(stub, 1, 0) * 0.99)
     tone = r.random((h, w))
-    hairs = (stub > 1 - 0.16 * zone) & (zone > 0.05)
+    thick_ = 0.16 * TETE["beard"]
+    hairs = (stub > 1 - thick_ * zone) & (zone > 0.05)
     grey = np.where(tone > 0.42, 0.62 + 0.25 * r.random((h, w)), 0.10)
-    m = (hairs * 0.62)[..., None]
+    m = (hairs * (0.62 if TETE["beard"] < 1.5 else 0.72))[..., None]
     c = c * (1 - m) + grey[..., None] * m
     a[..., :3] = c
     relief = 0.72 - 0.55 * crease - 0.025 * pores + 0.06 * (fine_ - 0.5) + 0.05 * (blotch - 0.5) + 0.035 * hairs
@@ -1051,7 +1067,7 @@ def beard_paint(a):
     value = raster(face, h, w)
     a[..., :3] *= np.array((0.90, 0.80, 0.70))  # peau mate, mediterraneenne
     if PERSO == "don":
-        crease = wrinkles(a)
+        crease = wrinkles(a) if os.environ.get("DON", "2") != "2" else np.clip(wrinkles(a) * 1.5, 0, 1)
         above = np.clip(np.roll(crease, 3, 0) - crease, 0, 1)
         a[..., :3] = a[..., :3] * (1 - 0.12 * crease[..., None]) * (1 + 0.10 * above[..., None])
         a[..., :3] = a[..., :3].mean(-1, keepdims=True) * 0.12 + a[..., :3] * 0.88
@@ -1097,7 +1113,7 @@ if "cils" in parts:
 for name, part in parts.items():
     objects.append(build(name, part.posed, part.faces, part.uv, part.uvs, part.skin, looks[name]))
 hair = build("cheveux", hv, hf, huv, np.array(hf), hw, material("cheveux", *((fine_texture(((0.044, 0.0185, 0.0085), (0.052, 0.0230, 0.0105), (0.064, 0.0295, 0.0135), (0.048, 0.0205, 0.0095))), (1, 1, 1), 0.50) if PERSO == "sofia"
-        else (fine_texture(((0.030, 0.028, 0.027), (0.042, 0.040, 0.038), (0.055, 0.052, 0.050), (0.036, 0.034, 0.032)), (0.36, 0.35, 0.335), 0.58), (1, 1, 1), 0.52)
+        else (fine_texture(((0.030, 0.028, 0.027), (0.042, 0.040, 0.038), (0.055, 0.052, 0.050), (0.036, 0.034, 0.032)), (0.36, 0.35, 0.335) if os.environ.get("DON", "2") != "2" else (0.50, 0.485, 0.46), 0.58 if os.environ.get("DON", "2") != "2" else 0.76), (1, 1, 1), 0.52)
         if PERSO == "don" else (hair_texture(), (0.85, 0.80, 0.78), 0.46)), True), ALL, hn)
 objects.append(hair)
 objects.append(build("degrade", fade_v, fade_f, fade_uv, fade_q, fade_w, material("degrade", fade_texture(), (1, 1, 1), 0.85, True), ALL, fade_n))
