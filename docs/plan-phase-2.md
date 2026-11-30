@@ -1,6 +1,6 @@
 # Milara — Plan de la phase 2 (ville)
 
-Statut : **validé par Yrn le 30/11/2026**. Étape 1 écrite : un immeuble (5 008 triangles) s'affiche dans la rue, 46 vérifications réussies sur PC, **pas encore essayée sur Switch Lite**. À la demande de Yrn, les textures sont de vraies photos (Poly Haven, CC0) : `tools/make_materials.py` les assemble dans `assets/textures/materials.mta` (31 Mo, couleur + relief + poli). Pour refaire le modèle : `tools/make_building.py` puis `tools/convert_model.py` dans Blender.
+Statut : **validé par Yrn le 30/11/2026**. Étape 1 écrite : un immeuble (9 286 triangles) s'affiche dans la rue, 46 vérifications réussies sur PC, **pas encore essayée sur Switch Lite**. À la demande de Yrn, les textures sont de vraies photos (Poly Haven, CC0) : `tools/make_materials.py` les assemble dans `assets/textures/materials.mta` (34 Mo, couleur + relief + poli). Qualité d'image revue à la demande de Yrn : FXAA (menu de debug), anisotrope x8, exposition, occlusion pré-calculée, biseaux, vitrines, route. **30 FPS sur Switch Lite à mesurer.** Pour refaire le modèle : `tools/make_building.py` puis `tools/convert_model.py` dans Blender.
 
 ## But
 
