@@ -20,7 +20,7 @@ uniform sampler2D uGround; // r : bord de rue, g : axe, b : pointilles, a : herb
 uniform vec3 uGroundRect; // coin x, coin z, taille
 uniform float uTime;
 uniform float uPhotos; // 1 si les matieres sont chargees
-uniform mat4 uShadowMatrix[2];
+uniform mat4 uShadowMatrix[3];
 
 out vec4 oColor;
 
@@ -32,8 +32,8 @@ float hash(vec2 p)
 // 1 au soleil, 0 a l'ombre.
 float sunlight(vec3 n)
 {
-    for (int i = 0; i < 2; ++i) {
-        float texel = i == 0 ? 0.0195 : 0.0703; // taille d'un point d'ombre, en metres
+    for (int i = 0; i < 3; ++i) {
+        float texel = i == 0 ? 0.0195 : i == 1 ? 0.0703 : 0.203; // taille d'un point d'ombre, en metres
         vec3 p = vWorld + n * texel * 1.6;
         vec3 c = (uShadowMatrix[i] * vec4(p, 1.0)).xyz * 0.5 + 0.5;
         vec2 edge = abs(c.xy - 0.5);
@@ -45,8 +45,17 @@ float sunlight(vec3 n)
                           + texture(uShadow, vec4(c.xy + vec2(o * 0.4, -o), i, c.z))
                           + texture(uShadow, vec4(c.xy + vec2(o, o * 0.4), i, c.z))
                           + texture(uShadow, vec4(c.xy + vec2(-o * 0.4, o), i, c.z)));
-        // Le dernier niveau s'efface au loin.
-        return i == 1 ? mix(lit, 1.0, smoothstep(0.38, 0.485, border)) : lit;
+        // Chaque niveau se fond dans le suivant, le dernier s'efface au loin.
+        if (i == 2)
+            return mix(lit, 1.0, smoothstep(0.36, 0.485, border));
+        float t = smoothstep(0.40, 0.48, border);
+        if (t <= 0.0)
+            return lit;
+        vec3 q = (uShadowMatrix[i + 1] * vec4(vWorld + n * texel * 5.0, 1.0)).xyz * 0.5 + 0.5;
+        vec2 far = abs(q.xy - 0.5);
+        if (max(far.x, far.y) > 0.485)
+            return lit;
+        return mix(lit, texture(uShadow, vec4(q.xy, i + 1, q.z)), t);
     }
     return 1.0;
 }

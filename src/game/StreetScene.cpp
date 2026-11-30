@@ -32,7 +32,9 @@ bool StreetScene::init(const Gameplay& gameplay)
         return false;
     for (const Level::Prop& prop : level_.props()) {
         if (prop.high != prop.low) {
-            if (!renderer_.addSector(prop.file, prop.range, prop.ground, prop.low, prop.high))
+            // Les vrais immeubles jusqu'a 480 m ; plus loin, la version simplifiee de toute la ville suffit.
+            const float range = prop.file.find("base_") != std::string::npos ? std::min(prop.range, 480.0f) : prop.range;
+            if (!renderer_.addSector(prop.file, range, prop.ground, prop.low, prop.high))
                 log::error("Morceau absent : %s", prop.file.c_str());
             continue;
         }

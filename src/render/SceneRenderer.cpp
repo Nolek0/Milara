@@ -27,6 +27,8 @@ bool SceneRenderer::init(float characterRadius, float characterHeight)
     if (!ready_)
         return false;
     shadowsReady_ = shadows_.init();
+    if (!probe_.load("shadow.vert", "shadow.frag"))
+        log::error("Test d'occlusion indisponible");
     peopleReady_ = person_.load("person.vert", "person.frag") && personShadow_.load("person_shadow.vert", "shadow.frag");
     materials_.init(paths::asset("textures/materials.mta"));
     cube_.init(InstancedMesh::cube());
@@ -42,6 +44,7 @@ void SceneRenderer::shutdown()
     groundShader_.destroy();
     sky_.destroy();
     person_.destroy();
+    probe_.destroy();
     personShadow_.destroy();
     cube_.shutdown();
     capsule_.shutdown();
@@ -167,6 +170,8 @@ bool SceneRenderer::addSector(
     placed.file = file;
     placed.range = range;
     placed.ground = ground;
+    placed.low = low;
+    placed.high = high;
     placed.center = (low + high) * 0.5f;
     placed.radius = glm::length(high - low) * 0.5f;
     if (range <= 0.0f) {
@@ -242,7 +247,7 @@ bool SceneRenderer::loadProps(
 // Les objets proches et devant la camera, et ceux qui font de l'ombre autour.
 void SceneRenderer::gatherProps(const View& view)
 {
-    constexpr float kShade = 40.0f;
+    constexpr float kShade = 72.0f;
     constexpr float kShadeRange = 79.0f; // les tout petits objets ne font pas d'ombre
     for (std::vector<BoxInstance>& list : propVisible_)
         list.clear();
@@ -250,19 +255,39 @@ void SceneRenderer::gatherProps(const View& view)
         list.clear();
     const glm::vec2 eye(view.position.x, view.position.z);
     const glm::vec2 forward = glm::normalize(glm::vec2(view.forward.x, view.forward.z) + glm::vec2(1e-5f));
-    for (const PropCell& propCell : propCells_) {
+    for (PropCell& propCell : propCells_) {
         const glm::vec2 to = propCell.center - eye;
         const float away = glm::length(to) - 46.0f;
         if (away > propFar_)
             continue;
-        const bool ahead = glm::dot(to, forward) > -55.0f;
+        bool ahead = glm::dot(to, forward) > -55.0f;
+        if (ahead) { // hors du champ, ou cache derriere un immeuble
+            const glm::vec3 middle(propCell.center.x, view.position.y + 2.0f, propCell.center.y);
+            for (const glm::vec4& plane : planes_)
+                ahead = ahead && glm::dot(glm::vec3(plane), middle) + plane.w > -56.0f;
+        }
+        readSight(propCell.sight);
+        if (ahead && propCell.sight.hidden && propCell.sight.seen >= frame_ - 1)
+            ahead = false;
+        if (away <= propFar_ && glm::dot(to, forward) > -55.0f)
+            propCell.sight.seen = frame_;
+        if (!ahead && away > kShade)
+            continue;
         for (const auto& item : propCell.items) {
             const glm::vec3 p(item.second.transform[3]);
             const float d = glm::length(glm::vec2(p.x, p.z) - eye);
             const float range = propRanges_[static_cast<std::size_t>(item.first)];
-            if (ahead && d < range && glm::dot(glm::vec2(p.x, p.z) - eye, forward) > -6.0f)
-                propVisible_[static_cast<std::size_t>(item.first)].push_back(item.second);
-            if (d < kShade && range > kShadeRange)
+            if (ahead && d < range && glm::dot(glm::vec2(p.x, p.z) - eye, forward) > -6.0f) {
+                std::vector<BoxInstance>& list = propVisible_[static_cast<std::size_t>(item.first)];
+                list.push_back(item.second);
+                const float grow = (range - d) / (range * 0.10f); // grandit en arrivant, au lieu d'apparaitre d'un coup
+                if (grow < 1.0f) {
+                    const float size = std::max(grow * (2.0f - grow), 0.02f);
+                    for (int axis = 0; axis < 3; ++axis)
+                        list.back().transform[axis] *= size;
+                }
+            }
+            if (d < kShade * (range > 100.0f ? 1.0f : 0.5f) && range > kShadeRange)
                 propCasters_[static_cast<std::size_t>(item.first)].push_back(item.second);
         }
     }
@@ -285,6 +310,77 @@ void SceneRenderer::gatherMoving(const View& view)
     }
 }
 
+void SceneRenderer::readSight(Sight& sight)
+{
+    if (!sight.pending)
+        return;
+    GLuint ready = 0;
+    glGetQueryObjectuiv(sight.query, GL_QUERY_RESULT_AVAILABLE, &ready);
+    if (!ready)
+        return;
+    GLuint any = 1;
+    glGetQueryObjectuiv(sight.query, GL_QUERY_RESULT, &any);
+    sight.hidden = any == 0;
+    sight.pending = false;
+}
+
+void SceneRenderer::testSight(Sight& sight, const glm::vec3& center, const glm::vec3& half)
+{
+    if (sight.pending)
+        return;
+    if (!sight.query)
+        glGenQueries(1, &sight.query);
+    const glm::mat4 box = glm::scale(glm::translate(glm::mat4(1.0f), center), half);
+    glBeginQuery(GL_ANY_SAMPLES_PASSED_CONSERVATIVE, sight.query);
+    cube_.draw({{box, glm::vec4(1.0f)}});
+    glEndQuery(GL_ANY_SAMPLES_PASSED_CONSERVATIVE);
+    sight.pending = true;
+}
+
+// Apres le decor opaque : les boites des morceaux, sans rien ecrire a l'ecran.
+void SceneRenderer::testHidden(const View& view)
+{
+    probe_.use();
+    probe_.set("uViewProjection", view.projection * view.view);
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    glDepthMask(GL_FALSE);
+    glDisable(GL_CULL_FACE);
+    int tests = 0;
+    for (Placed& placed : models_) {
+        if (placed.range <= 0.0f || placed.sight.seen != frame_ || !placed.model.loaded() || placed.all.size() != 1)
+            continue;
+        const glm::vec3 half = (placed.high - placed.low) * 0.5f + glm::vec3(2.0f);
+        const glm::vec3 to = glm::abs(view.position - placed.center) - half;
+        if (std::max({to.x, to.y, to.z}) < 10.0f) { // la camera est dedans ou tout pres
+            placed.sight.hidden = false;
+            continue;
+        }
+        // Un morceau visible n'est retesté qu'une image sur quatre.
+        if (!placed.sight.hidden && (frame_ + static_cast<int>(&placed - models_.data())) % 4 != 0)
+            continue;
+        if (++tests > 90)
+            break;
+        testSight(placed.sight, placed.center, half);
+    }
+    for (PropCell& cell : propCells_) {
+        if (cell.sight.seen != frame_)
+            continue;
+        const glm::vec3 center(cell.center.x, 7.0f, cell.center.y);
+        const glm::vec3 half(35.0f, 9.0f, 35.0f);
+        const glm::vec3 to = glm::abs(view.position - center) - half;
+        if (std::max(to.x, to.z) < 10.0f) {
+            cell.sight.hidden = false;
+            continue;
+        }
+        if (!cell.sight.hidden && (frame_ + static_cast<int>(&cell - propCells_.data())) % 4 != 0)
+            continue;
+        testSight(cell.sight, center, half);
+    }
+    glEnable(GL_CULL_FACE);
+    glDepthMask(GL_TRUE);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+}
+
 void SceneRenderer::cull(const View& view, const std::vector<BoxInstance>& boxes)
 {
     // Les 6 plans de ce que voit la camera.
@@ -292,6 +388,7 @@ void SceneRenderer::cull(const View& view, const std::vector<BoxInstance>& boxes
     glm::vec4 planes[6] = {m[3] + m[0], m[3] - m[0], m[3] + m[1], m[3] - m[1], m[3] + m[2], m[3] - m[2]};
     for (glm::vec4& plane : planes)
         plane /= glm::length(glm::vec3(plane));
+    hidden_ = 0;
 
     triangles_ = 0;
     drawn_ = 0;
@@ -306,10 +403,19 @@ void SceneRenderer::cull(const View& view, const std::vector<BoxInstance>& boxes
             const float away = glm::length(center - view.position) - placed.radius;
             if (placed.range > 0.0f && away > placed.range)
                 continue;
+            if (placed.range > 0.0f && placed.all.size() == 1 && away > 12.0f) {
+                readSight(placed.sight);
+                if (placed.sight.hidden && placed.sight.seen >= frame_ - 1) {
+                    placed.sight.seen = frame_;
+                    ++hidden_;
+                    continue;
+                }
+            }
             if (std::all_of(std::begin(planes), std::end(planes), [&](const glm::vec4& plane) {
                     return glm::dot(glm::vec3(plane), center) + plane.w > -placed.radius;
                 })) {
                 placed.visible.push_back(item);
+                placed.sight.seen = frame_;
                 placed.distance = std::min(placed.distance, glm::length(center - view.position));
             }
         }
@@ -350,6 +456,11 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     if (!ready_)
         return;
     const bool shadows = graphics.shadows && shadowsReady_;
+    ++frame_;
+    const glm::mat4 rows = glm::transpose(view.projection * view.view);
+    const glm::vec4 sides[6] = {rows[3] + rows[0], rows[3] - rows[0], rows[3] + rows[1], rows[3] - rows[1], rows[3] + rows[2], rows[3] - rows[2]};
+    for (int i = 0; i < 6; ++i)
+        planes_[i] = sides[i] / glm::length(glm::vec3(sides[i]));
     gatherProps(view);
     gatherMoving(view);
     for (CharacterInstance* who : people)
@@ -441,6 +552,8 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         }
         glEnable(GL_CULL_FACE);
     }
+
+    testHidden(view);
 
     // Le ciel en dernier : seulement la ou rien n'est dessine.
     glDisable(GL_CULL_FACE);

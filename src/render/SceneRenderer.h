@@ -48,16 +48,29 @@ public:
     int visibleTriangles() const { return triangles_; } // modeles seulement
     int loadedModels() const { return loaded_; }
     int visibleModels() const { return drawn_; }
+    int hiddenModels() const { return hidden_; } // caches par d'autres
     int renderWidth() const { return post_.renderWidth(); }
     int renderHeight() const { return post_.renderHeight(); }
 
 private:
+    // Ce qui est cache derriere les immeubles n'est pas dessine : la carte graphique
+    // teste la boite englobante, le resultat sert a l'image suivante.
+    struct Sight {
+        GLuint query = 0;
+        bool pending = false;
+        bool hidden = false;
+        int seen = -10; // derniere image dans le champ
+    };
+
     struct Placed {
+        Sight sight;
         std::string file;
         StaticModel model;
         std::vector<BoxInstance> all;
         std::vector<BoxInstance> visible;
         glm::vec3 center{0.0f};
+        glm::vec3 low{0.0f};
+        glm::vec3 high{0.0f};
         float radius = 0.0f;
         float range = 0.0f;
         std::string ground;
@@ -70,11 +83,15 @@ private:
 
     // Objets d'un carre de 64 m.
     struct PropCell {
+        Sight sight;
         glm::vec2 center{0.0f};
         std::vector<std::pair<int, BoxInstance>> items; // modele, place
     };
 
     void unload(Placed& placed);
+    void readSight(Sight& sight);
+    void testSight(Sight& sight, const glm::vec3& center, const glm::vec3& half);
+    void testHidden(const View& view);
     void gatherProps(const View& view);
     void gatherMoving(const View& view);
     void cull(const View& view, const std::vector<BoxInstance>& boxes);
@@ -102,6 +119,10 @@ private:
     float time_ = 0.0f;
     int triangles_ = 0;
     int drawn_ = 0;
+    int hidden_ = 0;
+    int frame_ = 0;
+    Shader probe_;
+    glm::vec4 planes_[6];
     int loaded_ = 0;
     std::unique_ptr<ModelStreamer> streamer_;
     PostProcess post_;

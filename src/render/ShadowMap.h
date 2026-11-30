@@ -12,7 +12,7 @@ namespace milara {
 // Ombres du soleil en deux niveaux : net pres de la camera, plus grossier ensuite.
 class ShadowMap {
 public:
-    static constexpr int kCascades = 2;
+    static constexpr int kCascades = 3;
     static constexpr int kSize = 1024;
 
     bool init();
@@ -25,6 +25,8 @@ public:
 
 private:
     Shader shader_;
+    int turn_ = 0;
+    bool drawn_ = false;
     GLuint texture_ = 0;
     GLuint framebuffers_[kCascades] = {};
     std::array<glm::mat4, kCascades> matrices_{};

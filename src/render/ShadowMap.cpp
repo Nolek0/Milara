@@ -16,7 +16,7 @@ struct Cascade {
     float radius;
 };
 
-constexpr Cascade kLayout[ShadowMap::kCascades] = {{7.0f, 10.0f}, {28.0f, 36.0f}};
+constexpr Cascade kLayout[ShadowMap::kCascades] = {{7.0f, 10.0f}, {28.0f, 36.0f}, {88.0f, 104.0f}};
 constexpr float kDepth = 120.0f; // jusqu'ou chercher ce qui fait de l'ombre
 
 }
@@ -76,7 +76,11 @@ void ShadowMap::render(const glm::vec3& camera, const glm::vec3& forward, const 
     glViewport(0, 0, kSize, kSize);
     shader_.use();
 
+    // Le niveau proche a chaque image ; le moyen deux fois sur trois, le lointain une fois sur trois.
+    turn_ = (turn_ + 1) % 3;
     for (int i = 0; i < kCascades; ++i) {
+        if (drawn_ && ((i == 1 && turn_ == 0) || (i == 2 && turn_ != 0)))
+            continue;
         const float radius = kLayout[i].radius;
         const glm::mat4 rotation = glm::lookAt(glm::vec3(0.0f), -sun, glm::vec3(0, 1, 0));
         glm::vec3 center = glm::vec3(rotation * glm::vec4(camera + forward * kLayout[i].ahead, 1.0f));
@@ -107,9 +111,11 @@ void ShadowMap::render(const glm::vec3& camera, const glm::vec3& forward, const 
         capsule.draw(characters);
         // Ce qui fait de l'ombre ici : autour du niveau, et vers le soleil.
         drawModels(camera + forward * kLayout[i].ahead + sun * (kDepth * 0.35f), radius + kDepth * 0.4f);
-        drawPeople(matrices_[static_cast<std::size_t>(i)]);
+        if (i < 2)
+            drawPeople(matrices_[static_cast<std::size_t>(i)]);
         shader_.use();
     }
+    drawn_ = true;
     glDisable(GL_POLYGON_OFFSET_FILL);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
