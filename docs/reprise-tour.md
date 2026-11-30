@@ -6,6 +6,7 @@ Pour le Claude de la tour : lis d'abord `CLAUDE.md`, `docs/plan-phase-1.md` et c
 - Étapes 1 à 4 : essayées par Yrn sur sa Switch, tout marche.
 - Console de Yrn : **Switch Lite**, donc pas de dock. On ne teste qu'en portable (720p), le dock reste non testé.
 - **Phase 1 validée** le 30/11/2026 sur Switch Lite (portable, 10 minutes, RÉUSSI) : 30,00 FPS, 0 image lente sur 18 001, pire image 34,1 ms, processeur 1,05 ms, attente écran 32,03 ms, carte graphique 7,62 ms (pire 9,67), résolution 100 %. Le premier essai disait À AMÉLIORER car l'attente de l'écran était comptée comme du calcul (corrigé). À surveiller : l'affichage du jeu indiquait « calcul 8,3 ms » sur l'écran de bilan, pas expliqué.
+- **Travail à deux** : le Claude du MacBook fait l'IA des PNJ sur la branche `mac/ia-pnj` (consigne : `docs/reprise-mac.md`), dans `ai/`, `assets/ai/` et `docs/ia-pnj.md` seulement. La tour n'écrit pas dans ces dossiers ; elle lit les « Demandes à la tour » et fusionne quand Yrn le dit.
 - **Décision de Yrn (30/11/2026)** : `.nro` pendant le développement ; le NSP final sera fabriqué directement sur la tour, puis installé en USB avec DBI. Les fichiers de plus de 30 Mo ne passent pas par la conversation.
 - NSP : pas fabriqué. Il faut `prod.keys`, extrait par Yrn de sa propre console et posé dans `%USERPROFILE%\.switch\prod.keys` (jamais dans le chat ni sur GitHub), l'accord de Yrn pour hacBrewPack (copie `ITotalJustice/hacBrewPack`), et l'identifiant `01004d494c410000` à écrire dans `control.nacp`.
 - Points du scénario à trancher : fin de `docs/plan-phase-1.md`.
