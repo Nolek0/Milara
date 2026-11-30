@@ -74,7 +74,7 @@ View FollowCamera::view(float aspect) const
     View view;
     view.position = position_;
     view.forward = forward;
-    view.projection = glm::perspective(glm::radians(settings_.fieldOfView), aspect, 0.1f, 400.0f);
+    view.projection = glm::perspective(glm::radians(settings_.fieldOfView), aspect, 0.12f, 1800.0f);
     view.view = glm::lookAt(position_, position_ + forward, glm::vec3(0, 1, 0));
     return view;
 }

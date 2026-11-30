@@ -2,6 +2,7 @@
 
 #include <glm/glm.hpp>
 
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -30,6 +31,8 @@ public:
 
     void addStatic(glm::vec3 center, glm::vec3 halfSize, glm::vec3 color,
         Material material = Material::Plain, Solidity solidity = Solidity::Solid);
+    // Decor fixe en triangles, sans dessin.
+    bool addMesh(const std::vector<glm::vec3>& points, const std::vector<std::uint32_t>& indices, Solidity solidity);
     bool addBox(glm::vec3 center, glm::vec3 halfSize, glm::vec3 color); // false si le monde est plein
     void removeBoxes();
     void explode(glm::vec3 center, float radius, float speed);

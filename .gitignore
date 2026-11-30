@@ -2,3 +2,4 @@ build/
 *.nro
 *.nsp
 *.log
+__pycache__/

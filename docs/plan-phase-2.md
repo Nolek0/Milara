@@ -27,6 +27,11 @@ Le premier Centro de 600 m était beaucoup trop petit. Milara fait maintenant 15
 - On construit la 3D par quartiers : le streaming par secteurs devient obligatoire. Tous les bâtiments ne seront pas détaillés : façades modulaires et LOD.
 - À régler en 3D : rues presque parallèles aux canaux, bretelles qui touchent des rues, fin de la carte.
 
+## Ordre de travail (décision de Yrn, 30/11/2026)
+
+1. **Maquettes d'abord** : toute la ville en formes simples (volumes, tailles, emplacements), jouable et à 30 FPS.
+2. **Textures ensuite, toutes d'un coup** : matières, marbre et vitraux de la cathédrale, façades. Une maquette unie n'est pas la version finale.
+
 ## Chemin des données
 
 ```

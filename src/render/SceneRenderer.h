@@ -27,13 +27,16 @@ public:
     bool init(float characterRadius, float characterHeight);
     void shutdown();
     // Pose un modele de assets/models. Chaque fichier n'est charge qu'une fois.
-    bool addModel(const std::string& file, const glm::mat4& transform);
+    // range : distance d'affichage en metres, 0 = sans limite.
+    bool addModel(const std::string& file, const glm::mat4& transform, float range = 0.0f);
+    bool setGround(const std::string& path); // carte du sol de la ville
     void draw(const View& view, const std::vector<BoxInstance>& boxes,
         const std::vector<BoxInstance>& characters, const Graphics& graphics,
         int outputWidth, int outputHeight, float scale);
 
     int visibleBoxes() const { return static_cast<int>(visible_.size()); }
     int visibleTriangles() const { return triangles_; } // modeles seulement
+    int visibleModels() const { return drawn_; }
     int renderWidth() const { return post_.renderWidth(); }
     int renderHeight() const { return post_.renderHeight(); }
 
@@ -43,6 +46,8 @@ private:
         StaticModel model;
         std::vector<BoxInstance> all;
         std::vector<BoxInstance> visible;
+        float range = 0.0f;
+        float distance = 0.0f; // du plus proche exemplaire visible
     };
 
     void cull(const View& view, const std::vector<BoxInstance>& boxes);
@@ -54,7 +59,11 @@ private:
     ShadowMap shadows_;
     Materials materials_;
     std::vector<Placed> models_;
+    std::vector<const Placed*> ordered_;
+    GLuint ground_ = 0;
+    float groundHalf_ = 0.0f;
     int triangles_ = 0;
+    int drawn_ = 0;
     PostProcess post_;
     std::vector<std::pair<float, const BoxInstance*>> order_;
     std::vector<BoxInstance> visible_;

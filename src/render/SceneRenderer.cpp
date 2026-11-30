@@ -1,14 +1,18 @@
 #include "render/SceneRenderer.h"
 
+#include "core/Log.h"
 #include "platform/Paths.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <fstream>
 
 namespace milara {
 
 namespace {
-const glm::vec3 kSun = glm::normalize(glm::vec3(-0.34f, 0.62f, 0.46f)); // fin d'apres-midi
+const glm::vec3 kSun = glm::normalize(glm::vec3(0.50f, 0.56f, 0.16f)); // fin d'apres-midi
 }
 
 bool SceneRenderer::init(float characterRadius, float characterHeight)
@@ -34,6 +38,8 @@ void SceneRenderer::shutdown()
         placed.model.shutdown();
     models_.clear();
     materials_.shutdown();
+    glDeleteTextures(1, &ground_);
+    ground_ = 0;
     shadows_.shutdown();
     post_.shutdown();
     glDeleteVertexArrays(1, &emptyArray_);
@@ -41,13 +47,14 @@ void SceneRenderer::shutdown()
     ready_ = false;
 }
 
-bool SceneRenderer::addModel(const std::string& file, const glm::mat4& transform)
+bool SceneRenderer::addModel(const std::string& file, const glm::mat4& transform, float range)
 {
     auto found = std::find_if(models_.begin(), models_.end(), [&](const Placed& p) { return p.file == file; });
     if (found == models_.end()) {
         ModelData data;
         Placed placed;
         placed.file = file;
+        placed.range = range;
         if (!data.load(paths::asset("models/" + file)))
             return false;
         placed.model.init(data);
@@ -55,6 +62,35 @@ bool SceneRenderer::addModel(const std::string& file, const glm::mat4& transform
         found = models_.end() - 1;
     }
     found->all.push_back({transform, {1.0f, 1.0f, 1.0f, static_cast<float>(Material::Textured)}});
+    return true;
+}
+
+bool SceneRenderer::setGround(const std::string& path)
+{
+    std::ifstream stream(path, std::ios::binary);
+    char magic[4] = {};
+    std::uint32_t head[2] = {}; // version, taille
+    float half = 0.0f;
+    if (!stream.read(magic, 4) || !stream.read(reinterpret_cast<char*>(head), sizeof(head))
+        || !stream.read(reinterpret_cast<char*>(&half), sizeof(half)) || std::memcmp(magic, "MILG", 4) != 0
+        || head[0] != 1 || head[1] == 0 || head[1] > 4096u) {
+        log::error("Carte du sol illisible : %s", path.c_str());
+        return false;
+    }
+    std::vector<char> bytes(static_cast<std::size_t>(head[1]) * head[1] * 4);
+    if (!stream.read(bytes.data(), static_cast<std::streamsize>(bytes.size())))
+        return false;
+    const GLsizei size = static_cast<GLsizei>(head[1]);
+    glGenTextures(1, &ground_);
+    glBindTexture(GL_TEXTURE_2D, ground_);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, bytes.data());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    groundHalf_ = half;
     return true;
 }
 
@@ -67,17 +103,31 @@ void SceneRenderer::cull(const View& view, const std::vector<BoxInstance>& boxes
         plane /= glm::length(glm::vec3(plane));
 
     triangles_ = 0;
+    drawn_ = 0;
+    ordered_.clear();
     for (Placed& placed : models_) {
         placed.visible.clear();
+        placed.distance = 1.0e9f;
         for (const BoxInstance& item : placed.all) {
             const glm::vec3 center(item.transform * glm::vec4(placed.model.center(), 1.0f));
+            const float away = glm::length(center - view.position) - placed.model.radius();
+            if (placed.range > 0.0f && away > placed.range)
+                continue;
             if (std::all_of(std::begin(planes), std::end(planes), [&](const glm::vec4& plane) {
                     return glm::dot(glm::vec3(plane), center) + plane.w > -placed.model.radius();
-                }))
+                })) {
                 placed.visible.push_back(item);
+                placed.distance = std::min(placed.distance, glm::length(center - view.position));
+            }
         }
         triangles_ += placed.model.triangles() * static_cast<int>(placed.visible.size());
+        if (!placed.visible.empty()) {
+            ordered_.push_back(&placed);
+            ++drawn_;
+        }
     }
+    // Du plus proche au plus loin : moins de pixels calcules pour rien.
+    std::sort(ordered_.begin(), ordered_.end(), [](const Placed* a, const Placed* b) { return a->distance < b->distance; });
 
     order_.clear();
     for (const BoxInstance& box : boxes) {
@@ -108,9 +158,14 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         return;
     const bool shadows = graphics.shadows && shadowsReady_;
     if (shadows)
-        shadows_.render(view.position, view.forward, kSun, boxes, characters, cube_, capsule_, [this] {
-            for (const Placed& placed : models_)
-                placed.model.draw(placed.all);
+        shadows_.render(view.position, view.forward, kSun, boxes, characters, cube_, capsule_, [this](const glm::vec3& center, float radius) {
+            for (const Placed& placed : models_) {
+                if (placed.all.empty() || placed.model.center().y + placed.model.radius() < 0.5f)
+                    continue;
+                const glm::vec3 c(placed.all.front().transform * glm::vec4(placed.model.center(), 1.0f));
+                if (placed.all.size() > 1 || glm::length(c - center) < placed.model.radius() + radius)
+                    placed.model.draw(placed.all);
+            }
         });
     cull(view, boxes);
 
@@ -132,8 +187,13 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         graphics.reflections ? 1.0f : 0.0f));
     shadows_.bind(surface_);
     materials_.bind(surface_);
-    for (const Placed& placed : models_)
-        placed.model.draw(placed.visible);
+    glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D, ground_);
+    glActiveTexture(GL_TEXTURE0);
+    surface_.set("uGround", 3);
+    surface_.set("uGroundHalf", groundHalf_);
+    for (const Placed* placed : ordered_)
+        placed->model.draw(placed->visible);
     cube_.draw(visible_);
     capsule_.draw(characters);
 

@@ -13,6 +13,7 @@
 #include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
+#include <Jolt/Physics/Collision/Shape/MeshShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/PhysicsSystem.h>
@@ -204,6 +205,35 @@ void PhysicsWorld::addStatic(
     glm::vec3 center, glm::vec3 halfSize, glm::vec3 color, Material material, Solidity solidity)
 {
     impl_->add(center, halfSize, glm::vec4(color, static_cast<float>(material)), false, solidity);
+}
+
+bool PhysicsWorld::addMesh(
+    const std::vector<glm::vec3>& points, const std::vector<std::uint32_t>& indices, Solidity solidity)
+{
+    if (indices.empty())
+        return true;
+    JPH::VertexList vertices;
+    vertices.reserve(points.size());
+    for (const glm::vec3& p : points)
+        vertices.push_back(JPH::Float3(p.x, p.y, p.z));
+    JPH::IndexedTriangleList triangles;
+    triangles.reserve(indices.size() / 3);
+    for (std::size_t i = 0; i + 2 < indices.size(); i += 3)
+        triangles.push_back(JPH::IndexedTriangle(indices[i], indices[i + 1], indices[i + 2], 0));
+    JPH::MeshShapeSettings mesh(std::move(vertices), std::move(triangles));
+    mesh.Sanitize();
+    const JPH::ShapeSettings::ShapeResult shape = mesh.Create();
+    if (shape.HasError()) {
+        log::error("Collision refusee : %s", shape.GetError().c_str());
+        return false;
+    }
+    const JPH::BodyCreationSettings settings(shape.Get(), JPH::RVec3::sZero(), JPH::Quat::sIdentity(),
+        JPH::EMotionType::Static, solidity == Solidity::Thin ? layer::thin : layer::fixed);
+    const JPH::BodyID body = impl_->system.GetBodyInterface().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
+    if (body.IsInvalid())
+        return false;
+    impl_->items.push_back({body, glm::vec3(0.0f), glm::vec4(0, 0, 0, static_cast<float>(Material::Hidden)), false, glm::mat4(1.0f)});
+    return true;
 }
 
 bool PhysicsWorld::addBox(glm::vec3 center, glm::vec3 halfSize, glm::vec3 color)

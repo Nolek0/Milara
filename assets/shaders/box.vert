@@ -17,6 +17,7 @@ out vec3 vLocal;
 flat out vec3 vHalf;  // demi-taille de la boite, en metres
 flat out mat3 vTurn; // axes de la boite
 flat out float vLayer;
+flat out vec3 vPaint; // teinte sans interpolation : graine stable des facades
 
 void main()
 {
@@ -34,6 +35,7 @@ void main()
     vLocal = aPosition;
     vHalf = sqrt(size2);
     vTurn = mat3(iTransform[0].xyz / vHalf.x, iTransform[1].xyz / vHalf.y, iTransform[2].xyz / vHalf.z);
+    vPaint = floor(aShade.rgb * 255.0 + 0.5);
     vLayer = floor(aShade.a * 255.0 + 0.5);
     gl_Position = uViewProjection * world;
 }

@@ -18,7 +18,7 @@ namespace milara {
 bool StreetScene::init(const Gameplay& gameplay)
 {
     gameplay_ = gameplay;
-    if (!level_.load(paths::asset("levels/street.json"), world_))
+    if (!level_.load(paths::asset("levels/centro.json"), world_))
         return false;
     world_.createCharacter(level_.spawn(), gameplay.player.radius, gameplay.player.height);
     player_.init(gameplay.player, level_.spawnYaw());
@@ -28,9 +28,11 @@ bool StreetScene::init(const Gameplay& gameplay)
     for (const Level::Prop& prop : level_.props()) {
         const glm::mat4 place = glm::rotate(
             glm::translate(glm::mat4(1.0f), prop.position), prop.yaw, glm::vec3(0, 1, 0));
-        if (!renderer_.addModel(prop.file, place))
+        if (!renderer_.addModel(prop.file, place, prop.range))
             log::error("Modele absent : %s", prop.file.c_str());
     }
+    if (!level_.ground().empty())
+        renderer_.setGround(paths::asset(level_.ground()));
     return true;
 }
 
@@ -139,8 +141,9 @@ void StreetScene::drawOverlay(const Window& window, const FrameStats& stats, con
         static_cast<double>(stats.averageWorkMs()), static_cast<double>(info.gpuMs),
         static_cast<double>(stats.worstTotalMs()));
     text(58, 17, IM_COL32_WHITE, line);
-    std::snprintf(line, sizeof(line), "Physique %.2f ms   boîtes %d sur %d   modèles %d tri.", static_cast<double>(physicsMs_),
-        renderer_.visibleBoxes(), level_.boxCount() + level_.crateCount() + 3, renderer_.visibleTriangles());
+    std::snprintf(line, sizeof(line), "Physique %.2f ms   boîtes %d sur %d   modèles %d, %d k tri.", static_cast<double>(physicsMs_),
+        renderer_.visibleBoxes(), level_.boxCount() + level_.crateCount() + 3, renderer_.visibleModels(),
+        renderer_.visibleTriangles() / 1000);
     text(84, 17, physicsMs_ < 5.0f ? green : orange, line);
     const glm::vec3 p = world_.characterPosition();
     const char* gaits[] = {"arrêt", "marche", "trot", "sprint"};
