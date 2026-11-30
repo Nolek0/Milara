@@ -11,7 +11,7 @@ Branche `mac/ia-pnj`, faite sur le MacBook. Consigne : `docs/reprise-mac.md`.
 | 3. Déplacement | fait |
 | 4. Perception | fait |
 | 5. Décision | fait |
-| 6. Vie en ville | à faire |
+| 6. Vie en ville | fait |
 | 7. Réactions | à faire |
 | 8. Police et clans | à faire |
 | 9. Conduite avancée | à faire |
@@ -111,6 +111,20 @@ Chaque action a des « considérations » : une entrée (peur, colère, courage,
 
 Tests : coup de feu (presque tous fuient ou se cachent), braquage (le peureux lève les mains, le courageux fuit), bousculades répétées (insulte puis pousse ou se bat, et le jeu reçoit les coups), coup de poing (le costaud riposte, le timide fuit), témoin (appelle la police), accident (un passant civique vient aider), hésitation.
 
+## Vie en ville (étape 6)
+
+La population (`population.h`, réglée dans `assets/ai/population.json`) s'active avec `AiConfig::population.enabled = true` : l'IA crée alors seule les passants et le trafic autour de Luca.
+
+- **10 types de passants** : employé, étudiant, retraité, touriste, commerçant, livreur, joggeur, vendeur de rue, fêtard, dealer. Chacun a sa vitesse, son caractère, ses quartiers préférés et un **emploi du temps** par tranche horaire.
+- **19 activités** : travail, école, maison, hôtel (il entre et disparaît quand personne ne regarde), café, déjeuner, terrasse (souvent assis), courses, bar, fête, balade, marche, banc, visite (il prend des photos), devant sa boutique, livraison, jogging, vente de rue, deal (dans les ruelles, la nuit).
+- **Météo** : sous la pluie, moitié moins de monde, parapluies, moins de terrasses et de balades ; pas de joggeurs sous la pluie ou la neige.
+- **Densité** heure par heure (piétons et voitures), multipliée par la zone (Centro animé, collines calmes) et la météo.
+- **Groupes et couples** qui marchent côte à côte et discutent quand le meneur s'arrête.
+- **Apparition** entre 55 et 140 m de Luca (voitures 80 à 200 m), **disparition** au-delà de 175 m (voitures 260 m), **jamais dans le champ de la caméra** (marge d'un pas autour du point d'apparition).
+- **Niveau de détail** : les 40 piétons et 25 voitures les plus proches sont simulés en détail ; au-delà, ils réfléchissent une fois par seconde.
+
+Test `une_journee_de_jeu_complete` : 48 minutes réelles (une journée de jeu), Luca qui se promène dans Centro. Résultat : environ 920 apparitions de piétons et 840 de voitures, **aucune vue par la caméra**, aucun blocage ni plantage, de 5 passants à 3h jusqu'à 68 à 18h, des fêtards et dealers la nuit, et moins de 0,25 ms par image sur le Mac.
+
 ## Réglages
 
 Tout est dans `assets/ai/` :
@@ -118,6 +132,7 @@ Tout est dans `assets/ai/` :
 | Fichier | Ce qu'on y règle |
 | --- | --- |
 | `graphe_regles.json` | Zones, voies et vitesses par type de rue, feux, proportion de lieux par zone |
+| `population.json` | Types de passants, emplois du temps, activités, densité par heure, zone et météo, distances d'apparition |
 | `decisions.json` | Les 14 actions des passants : poids, durée minimale, recharge, considérations |
 | `perception.json` | Portée et angles de vue, portée de chaque bruit, durée des souvenirs, fréquence de réflexion |
 

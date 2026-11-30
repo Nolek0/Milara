@@ -206,7 +206,10 @@ void AiWorld::enterAction(int i, Action a) {
     switch (a) {
         case Action::Routine:
             p.anim = PedAnim::Idle;
-            wander(i);
+            p.atActivity = false;
+            p.activity = -1;
+            if (p.archetype < 0 || !cfg_.population.enabled) wander(i);
+            else if (p.leader < 0) chooseActivity(i);
             break;
         case Action::Idle:
             pedStop(i);
@@ -376,10 +379,7 @@ void AiWorld::runBehavior(int i, float dt) {
     float d = dist(p.pos, p.focusPos);
     switch (p.action) {
         case Action::Routine:
-            if ((p.move == PedMove::Route && p.route.arrived && !p.route.ticket) || p.move == PedMove::None) {
-                // Petite pause en arrivant, puis on repart (l'étape 6 remplace ceci par l'emploi du temps).
-                if (p.timer > 4.f) { p.timer = 0; wander(i); }
-            }
+            routineTick(i, dt);
             break;
         case Action::Flee:
             if (p.move == PedMove::Route) p.speedFactor = 2.0f + 1.2f * m.emo.fear;

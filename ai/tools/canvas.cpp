@@ -129,6 +129,14 @@ void Canvas::cone(Vec2 apex, float heading, float half, float range, Color c, fl
     polygon(pts, c, alpha);
 }
 
+void Canvas::blit(const Canvas& src, int x, int y) {
+    for (int j = 0; j < src.h_; ++j)
+        for (int i = 0; i < src.w_; ++i) {
+            const uint8_t* p = &src.rgb_[(size_t(j) * size_t(src.w_) + size_t(i)) * 3];
+            pixel(x + i, y + j, {p[0], p[1], p[2]});
+        }
+}
+
 // ---- Police 3x5 ----
 static const char* glyph(char ch) {
     switch (ch) {

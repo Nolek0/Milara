@@ -267,6 +267,7 @@ void AiWorld::update(float dt) {
             if (c.pathFails < 255) c.pathFails++;
         }
     }
+    updatePopulation(dt);
     rebuildCarLists();
     rebuildPedGrid();
     ingestEvents();

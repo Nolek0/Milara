@@ -4,6 +4,7 @@
 #include "agents.h"
 #include "nav_graph.h"
 #include "pathfinder.h"
+#include "population.h"
 #include "profiler.h"
 #include "rng.h"
 #include "settings.h"
@@ -21,6 +22,7 @@ struct AiConfig {
     uint64_t seed = 0x4d696c617261ull;
     PerceptionSettings perception;
     DecisionSettings decisions;   // setDefaults() si non chargé
+    PopulationSettings population; // enabled = true pour que l'IA gère seule les passants et le trafic
     bool decisionsLoaded = false;
 };
 
@@ -105,6 +107,8 @@ public:
         uint64_t pedArrivals = 0, carArrivals = 0, pathFailures = 0, crossings = 0, deadlocks = 0;
         uint64_t thinks = 0, rays = 0, eventsHeard = 0, eventsSeen = 0;
         uint64_t decisions = 0, actionChanges = 0, policeCalls = 0, punchesThrown = 0;
+        uint64_t pedSpawns = 0, pedDespawns = 0, carSpawns = 0, carDespawns = 0;
+        uint64_t spawnsInView = 0, despawnsInView = 0, groupsSpawned = 0;
     } stats;
 
     // Rayon autour des carrefours (m) : où les piétons se rangent et où les voitures s'arrêtent.
@@ -159,6 +163,21 @@ private:
     bool pickFleeTarget(int i, Vec2 threat, Vec2& out);
     void sayBark(PedAgent& p, Bark b, float cooldown);
     void wander(int i);
+    // Population
+    float popTimer_ = 0, spawnBudget_ = 0;
+    void updatePopulation(float dt);
+    void routineTick(int i, float dt);
+    bool chooseActivity(int i);
+    int spawnCitizen(Vec2 at, int archetype, int leader, int slot);
+    bool findPoiNear(Vec2 from, const PoiType* types, int nTypes, float radius, uint32_t& out, bool alley);
+    int pickArchetype(Zone z);
+    void carWander(int i);
+    float targetPeds() const;
+    float targetCars() const;
+public:
+    int activeCount() const;
+    int activeCarCount() const;
+private:
     // Piétons
     void updatePeds(float dt);
     void pedRouteTarget(int i, float dt, Vec2& target, float& speed, bool& hold);

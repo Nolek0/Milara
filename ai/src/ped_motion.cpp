@@ -515,6 +515,11 @@ void AiWorld::updatePeds(float dt) {
         if (special && sp < 0.6f) { /* on garde l'animation du comportement */ }
         else if (p.route.waitingToCross && hold) p.anim = PedAnim::Wait;
         else if (sp < 0.15f) p.anim = PedAnim::Idle;
+        else if (p.umbrella && sp < 2.2f && p.action == Action::Routine) p.anim = PedAnim::Umbrella;
+        else if (p.action == Action::Routine && p.archetype >= 0 && p.activity >= 0 &&
+                 cfg_.population.activities[size_t(p.activity)].run) p.anim = PedAnim::Jog;
+        else if (p.action == Action::Routine && p.activity >= 0 &&
+                 cfg_.population.activities[size_t(p.activity)].anim == PedAnim::Carry && sp < 2.2f) p.anim = PedAnim::Carry;
         else if (sp < 2.2f) p.anim = PedAnim::Walk;
         else if (sp < 4.f) p.anim = PedAnim::Run;
         else p.anim = PedAnim::Sprint;

@@ -95,6 +95,17 @@ struct PedAgent {
     Vec3 lookAt;                 // où il regarde (tête)
     bool thoughtThisFrame = false;
     bool urgent = false;          // vient d'être touché : peut changer d'action tout de suite
+    // Vie en ville (population).
+    int8_t archetype = -1;        // type de passant (-1 : placé à la main)
+    int8_t activity = -1;         // activité de l'emploi du temps en cours
+    bool atActivity = false;      // arrivé, en train de la faire
+    float activityTimer = 0;
+    PedAnim activityAnim = PedAnim::Idle;
+    bool wantsDespawn = false;    // est entré dans un bâtiment
+    bool umbrella = false;
+    int16_t leader = -1;          // groupe : indice du meneur
+    int8_t groupSlot = 0;
+    bool detailedThink = true;
 };
 
 // Style de conduite (étape 9 : prudent, pressé, taxi, police...).
@@ -156,6 +167,7 @@ struct CarAgent {
     float pedWait = 0;
     uint8_t pathFails = 0;        // échecs de chemin d'affilée (la population la retire)            // temps passé arrêté devant des piétons         // > 0 : sort d'un interblocage (ignore les autres voitures)
     EntityId driver = kNoEntity;
+    bool populated = false;       // créée par la population (elle la gère et la retire)
 };
 
 } // namespace mai

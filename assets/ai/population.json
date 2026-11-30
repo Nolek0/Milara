@@ -1,0 +1,185 @@
+{
+  "_info": "Population de Milara : types de passants, emplois du temps, densité. Heures de jeu (0-24). Distances en mètres.",
+
+  "autour_de_luca": {
+    "apparition_min": 55,
+    "apparition_max": 140,
+    "disparition": 175,
+    "detail_pietons": 40,
+    "detail_voitures": 25,
+    "rayon_detail": 120,
+    "voitures_apparition_min": 80,
+    "voitures_apparition_max": 200,
+    "voitures_disparition": 260,
+    "max_apparitions_par_seconde": 6
+  },
+
+  "densite_heure": {
+    "_info": "nombre de piétons visés autour de Luca, heure par heure (0 à 23), avant les coefficients de zone et de météo",
+    "pietons": [10, 7, 5, 4, 4, 6, 14, 30, 45, 42, 40, 46, 55, 52, 45, 44, 48, 55, 58, 52, 42, 32, 24, 16],
+    "voitures": [6, 4, 3, 3, 4, 8, 16, 24, 25, 22, 20, 22, 24, 23, 22, 22, 24, 25, 25, 22, 18, 14, 11, 8]
+  },
+
+  "zones": {
+    "centro":  {"pietons": 1.2, "voitures": 1.0},
+    "canali":  {"pietons": 1.0, "voitures": 0.8},
+    "porto":   {"pietons": 0.5, "voitures": 1.0},
+    "colline": {"pietons": 0.35, "voitures": 0.5}
+  },
+
+  "meteo": {
+    "Sun":    {"pietons": 1.0,  "voitures": 1.0, "parapluie": 0.0},
+    "Cloudy": {"pietons": 0.95, "voitures": 1.0, "parapluie": 0.0},
+    "Rain":   {"pietons": 0.5,  "voitures": 1.1, "parapluie": 0.85},
+    "Storm":  {"pietons": 0.25, "voitures": 0.8, "parapluie": 0.9},
+    "Fog":    {"pietons": 0.8,  "voitures": 0.8, "parapluie": 0.0},
+    "Snow":   {"pietons": 0.55, "voitures": 0.7, "parapluie": 0.3}
+  },
+
+  "groupes": {"seul": 0.68, "couple": 0.2, "groupe": 0.12, "taille_groupe_max": 4},
+
+  "types": {
+    "employe": {
+      "frequence": 26, "vitesse": [1.3, 1.6],
+      "caractere": {"courage": 0.45, "agressivite": 0.25, "curiosite": 0.35, "civisme": 0.55, "nervosite": 0.4},
+      "zones": {"centro": 1.4, "canali": 0.8, "porto": 1.0, "colline": 0.4},
+      "horaires": [
+        {"de": 6.5, "a": 9.5, "activites": {"travail": 7, "cafe": 3}},
+        {"de": 9.5, "a": 12, "activites": {"travail": 6, "course": 2, "cafe": 1}},
+        {"de": 12, "a": 14, "activites": {"dejeuner": 6, "cafe": 2, "balade": 1}},
+        {"de": 14, "a": 18, "activites": {"travail": 6, "course": 2}},
+        {"de": 18, "a": 21, "activites": {"maison": 5, "bar": 3, "course": 2}},
+        {"de": 21, "a": 24, "activites": {"maison": 8, "bar": 2}},
+        {"de": 0, "a": 6.5, "activites": {"maison": 1}}
+      ]
+    },
+    "etudiant": {
+      "frequence": 12, "vitesse": [1.35, 1.7],
+      "caractere": {"courage": 0.5, "agressivite": 0.3, "curiosite": 0.7, "civisme": 0.45, "nervosite": 0.4, "sociabilite": 0.75},
+      "zones": {"centro": 1.2, "canali": 1.3, "porto": 0.4, "colline": 0.3},
+      "horaires": [
+        {"de": 7.5, "a": 12.5, "activites": {"ecole": 6, "cafe": 2}},
+        {"de": 12.5, "a": 14, "activites": {"dejeuner": 4, "balade": 3}},
+        {"de": 14, "a": 17, "activites": {"ecole": 4, "balade": 2, "course": 1}},
+        {"de": 17, "a": 21, "activites": {"balade": 3, "bar": 3, "terrasse": 2, "course": 1}},
+        {"de": 21, "a": 24, "activites": {"bar": 4, "fete": 3, "maison": 2}},
+        {"de": 0, "a": 3, "activites": {"fete": 3, "maison": 3}},
+        {"de": 3, "a": 7.5, "activites": {"maison": 1}}
+      ]
+    },
+    "retraite": {
+      "frequence": 10, "vitesse": [0.9, 1.2],
+      "caractere": {"courage": 0.35, "agressivite": 0.2, "curiosite": 0.65, "civisme": 0.75, "nervosite": 0.55},
+      "zones": {"centro": 1.0, "canali": 1.1, "porto": 0.3, "colline": 1.2},
+      "horaires": [
+        {"de": 7, "a": 11, "activites": {"marche": 3, "course": 3, "cafe": 2, "balade": 2}},
+        {"de": 11, "a": 14, "activites": {"dejeuner": 2, "maison": 2, "balade": 1}},
+        {"de": 14, "a": 18, "activites": {"balade": 3, "banc": 3, "course": 1}},
+        {"de": 18, "a": 20, "activites": {"maison": 3, "terrasse": 1}},
+        {"de": 20, "a": 24, "activites": {"maison": 1}},
+        {"de": 0, "a": 7, "activites": {"maison": 1}}
+      ]
+    },
+    "touriste": {
+      "frequence": 10, "vitesse": [0.95, 1.3],
+      "caractere": {"courage": 0.4, "agressivite": 0.15, "curiosite": 0.85, "civisme": 0.45, "nervosite": 0.5, "sociabilite": 0.7},
+      "zones": {"centro": 2.0, "canali": 1.0, "porto": 0.3, "colline": 0.5},
+      "horaires": [
+        {"de": 9, "a": 12.5, "activites": {"visite": 5, "cafe": 2, "course": 1}},
+        {"de": 12.5, "a": 14.5, "activites": {"dejeuner": 4, "terrasse": 2}},
+        {"de": 14.5, "a": 19, "activites": {"visite": 5, "course": 2, "banc": 1}},
+        {"de": 19, "a": 23, "activites": {"terrasse": 4, "balade": 2, "hotel": 2}},
+        {"de": 23, "a": 24, "activites": {"hotel": 1}},
+        {"de": 0, "a": 9, "activites": {"hotel": 1}}
+      ]
+    },
+    "commercant": {
+      "frequence": 6, "vitesse": [1.1, 1.4],
+      "caractere": {"courage": 0.55, "agressivite": 0.35, "curiosite": 0.4, "civisme": 0.6, "nervosite": 0.35},
+      "zones": {"centro": 1.2, "canali": 1.2, "porto": 0.6, "colline": 0.4},
+      "horaires": [
+        {"de": 7, "a": 9, "activites": {"travail": 4, "cafe": 1}},
+        {"de": 9, "a": 19.5, "activites": {"devant_boutique": 5, "travail": 3}},
+        {"de": 19.5, "a": 24, "activites": {"maison": 3, "bar": 1}},
+        {"de": 0, "a": 7, "activites": {"maison": 1}}
+      ]
+    },
+    "livreur": {
+      "frequence": 6, "vitesse": [1.5, 1.8],
+      "caractere": {"courage": 0.6, "agressivite": 0.4, "curiosite": 0.3, "civisme": 0.4, "nervosite": 0.3},
+      "zones": {"centro": 1.0, "canali": 1.0, "porto": 1.3, "colline": 0.6},
+      "horaires": [
+        {"de": 7, "a": 21, "activites": {"livraison": 8, "cafe": 1}},
+        {"de": 21, "a": 23.5, "activites": {"livraison": 3, "maison": 2}},
+        {"de": 23.5, "a": 24, "activites": {"maison": 1}},
+        {"de": 0, "a": 7, "activites": {"maison": 1}}
+      ]
+    },
+    "joggeur": {
+      "frequence": 5, "vitesse": [2.6, 3.4],
+      "caractere": {"courage": 0.6, "agressivite": 0.25, "curiosite": 0.3, "civisme": 0.5, "nervosite": 0.3},
+      "zones": {"centro": 0.8, "canali": 1.3, "porto": 0.5, "colline": 1.2},
+      "meteo_interdite": ["Rain", "Storm", "Snow"],
+      "horaires": [
+        {"de": 6, "a": 9.5, "activites": {"jogging": 6}},
+        {"de": 17.5, "a": 21, "activites": {"jogging": 5}},
+        {"de": 9.5, "a": 17.5, "activites": {"jogging": 1, "maison": 2}},
+        {"de": 21, "a": 24, "activites": {"maison": 1}},
+        {"de": 0, "a": 6, "activites": {"maison": 1}}
+      ]
+    },
+    "vendeur": {
+      "frequence": 3, "vitesse": [1.0, 1.3],
+      "caractere": {"courage": 0.55, "agressivite": 0.3, "curiosite": 0.5, "civisme": 0.4, "nervosite": 0.45, "sociabilite": 0.85},
+      "zones": {"centro": 1.5, "canali": 1.0, "porto": 0.6, "colline": 0.2},
+      "horaires": [
+        {"de": 9, "a": 22, "activites": {"vente": 8, "cafe": 1}},
+        {"de": 22, "a": 24, "activites": {"maison": 1}},
+        {"de": 0, "a": 9, "activites": {"maison": 1}}
+      ]
+    },
+    "fetard": {
+      "frequence": 6, "vitesse": [1.2, 1.6],
+      "caractere": {"courage": 0.6, "agressivite": 0.5, "curiosite": 0.6, "civisme": 0.3, "nervosite": 0.35, "sociabilite": 0.9},
+      "zones": {"centro": 1.3, "canali": 1.6, "porto": 0.8, "colline": 0.2},
+      "horaires": [
+        {"de": 20, "a": 24, "activites": {"fete": 5, "bar": 4}},
+        {"de": 0, "a": 4, "activites": {"fete": 5, "bar": 2, "maison": 1}},
+        {"de": 4, "a": 20, "activites": {"maison": 1}}
+      ]
+    },
+    "dealer": {
+      "frequence": 2, "vitesse": [1.1, 1.4],
+      "caractere": {"courage": 0.75, "agressivite": 0.7, "curiosite": 0.4, "civisme": 0.0, "nervosite": 0.5},
+      "zones": {"centro": 0.4, "canali": 1.4, "porto": 1.8, "colline": 0.1},
+      "horaires": [
+        {"de": 21, "a": 24, "activites": {"deal": 1}},
+        {"de": 0, "a": 4.5, "activites": {"deal": 1}},
+        {"de": 4.5, "a": 21, "activites": {"maison": 1}}
+      ]
+    }
+  },
+
+  "activites": {
+    "_info": "lieu = type de lieu du graphe ; duree en minutes réelles [min, max] ; anim = animation sur place ; entre = disparaît dans le bâtiment (si personne ne regarde) ; dehors = reste sur le trottoir devant",
+    "travail":         {"lieu": ["office", "shop", "warehouse", "garage"], "duree": [0.5, 1.5], "entre": true},
+    "ecole":           {"lieu": ["school"], "duree": [0.5, 1.5], "entre": true},
+    "maison":          {"lieu": ["home"], "duree": [0.5, 1.5], "entre": true},
+    "hotel":           {"lieu": ["hotel"], "duree": [0.5, 1.0], "entre": true},
+    "cafe":            {"lieu": ["cafe"], "duree": [0.6, 1.8], "anim": "drink", "dehors": true, "assis": 0.6},
+    "dejeuner":        {"lieu": ["restaurant", "cafe"], "duree": [1.0, 2.5], "anim": "eat", "dehors": true, "assis": 0.9},
+    "terrasse":        {"lieu": ["restaurant", "bar", "cafe"], "duree": [1.5, 3.0], "anim": "drink", "dehors": true, "assis": 0.85},
+    "course":          {"lieu": ["shop", "market"], "duree": [0.4, 1.2], "anim": "shop", "dehors": true},
+    "bar":             {"lieu": ["bar"], "duree": [1.0, 3.0], "anim": "drink", "dehors": true},
+    "fete":            {"lieu": ["club", "bar"], "duree": [1.5, 4.0], "anim": "talk", "dehors": true},
+    "balade":          {"lieu": ["park", "square", "viewpoint"], "duree": [0.5, 1.5], "anim": "look_around", "dehors": true},
+    "marche":          {"lieu": ["park", "square"], "duree": [0.5, 1.5], "anim": "look_around", "dehors": true},
+    "banc":            {"lieu": ["bench"], "duree": [1.0, 3.0], "anim": "read", "dehors": true, "assis": 1.0},
+    "visite":          {"lieu": ["church", "square", "park", "viewpoint", "market"], "duree": [0.4, 1.2], "anim": "film", "dehors": true},
+    "devant_boutique": {"lieu": ["shop", "cafe", "restaurant"], "duree": [1.0, 3.0], "anim": "smoke", "dehors": true},
+    "livraison":       {"lieu": ["shop", "restaurant", "office", "home"], "duree": [0.15, 0.4], "anim": "carry", "dehors": true},
+    "jogging":         {"lieu": ["park", "square", "viewpoint", "bench"], "duree": [0.05, 0.2], "anim": "jog", "dehors": true, "course_a_pied": true},
+    "vente":           {"lieu": ["square", "market", "church", "bus_stop"], "duree": [3.0, 8.0], "anim": "sell", "dehors": true},
+    "deal":            {"lieu": ["bar", "club", "warehouse", "home"], "duree": [3.0, 8.0], "anim": "smoke", "dehors": true, "ruelle": true}
+  }
+}

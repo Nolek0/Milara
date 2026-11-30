@@ -288,7 +288,7 @@ void AiWorld::updatePerception(float dt) {
         decide(i);
         const Emotions& e = p.mind.emo;
         float hz = (e.fear > 0.3f || e.anger > 0.3f) ? ps.thinkHzAlert : ps.thinkHzCalm;
-        if (distSq(p.pos, playerPos) > 150.f * 150.f) hz = ps.thinkHzFar;
+        if (distSq(p.pos, playerPos) > 150.f * 150.f || !p.detailedThink) hz = ps.thinkHzFar;
         // Petite variation pour que les réflexions restent étalées.
         p.mind.thinkTimer += 1.f / hz * (0.9f + 0.2f * hashUnit(p.id * 31u + uint32_t(stats.thinks)));
         if (p.mind.thinkTimer < 0) p.mind.thinkTimer = 0.05f;

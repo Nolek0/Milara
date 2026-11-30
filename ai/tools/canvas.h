@@ -38,6 +38,9 @@ public:
     void text(int x, int y, const std::string& s, int size, Color c);
     void rectPx(int x0, int y0, int x1, int y1, Color c, float alpha = 1.f);
 
+    // Copie une autre image à la position (x, y) en pixels.
+    void blit(const Canvas& src, int x, int y);
+
     bool savePng(const std::string& path) const;
 
 private:
