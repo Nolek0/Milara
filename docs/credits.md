@@ -17,3 +17,7 @@
 | Photo de matière wood_cabinet_worn_long | 1k | CC0 | https://polyhaven.com/a/wood_cabinet_worn_long |
 | Photo de matière beige_wall_001 | 1k | CC0 | https://polyhaven.com/a/beige_wall_001 |
 | Tracé de la ville (modifié) | 30/11/2026 | ODbL, © OpenStreetMap contributors | https://www.openstreetmap.org/copyright |
+
+## Personnages
+
+- **MakeHuman 1.3** (maillage de base, morphologies, squelette, vêtements de base) : données CC0, https://static.makehumancommunity.org/. Luca est généré par `tools/make_luca.py` ; ses cheveux et leurs textures sont créés par le script.
