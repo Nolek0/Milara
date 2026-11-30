@@ -17,7 +17,7 @@ OUT = pathlib.Path(args[0])
 PICTURES = "images" in args[1:]
 DATA = pathlib.Path(os.environ["LOCALAPPDATA"]) / "makehuman-community" / "makehuman" / "data"
 PERSO = os.environ.get("PERSO", "luca")
-REAL = ("don", "enzo", "marco")  # peau detaillee, avec relief
+REAL = ("don", "enzo", "marco", "dante")  # peau detaillee, avec relief
 OUT.mkdir(parents=True, exist_ok=True)
 
 # Luca Moretti, 24 ans. Plusieurs tetes proposees : LUCA_TETE choisit, Yrn valide.
@@ -89,6 +89,23 @@ if PERSO == "sofia":  # Sofia Ferrante, 25 ans : elegante, froide, pommettes hau
                       "mouth/mouth-cupidsbow-incr": 0.35, "eyebrows/eyebrows-angle-up": 0.15},
             "brows": "eyebrow002", "iris": (0.26, 0.40, 0.24), "beard": 0.0, "lift": 0.3, "locks": 0, "long": 1.0}
     HEIGHT = 1.79  # 1,71 m plus les talons
+if PERSO == "dante":  # Dante Varrone, 50 ans : chef du clan rival, trapu, crane rase, barbe, regard noir
+    BODY = {
+        "macrodetails/caucasian-male-young": 0.62, "macrodetails/caucasian-male-old": 0.38,
+        "macrodetails/universal-male-young-maxmuscle-averageweight": 0.30, "macrodetails/universal-male-young-averagemuscle-maxweight": 0.20,
+        "macrodetails/universal-male-young-averagemuscle-averageweight": 0.12, "macrodetails/universal-male-old-averagemuscle-averageweight": 0.22,
+        "macrodetails/universal-male-old-averagemuscle-maxweight": 0.16,
+        "torso/torso-scale-horiz-incr": 0.25, "stomach/stomach-pregnant-incr": 0.10, "neck/neck-scale-horiz-incr": 0.40, "neck/neck-scale-depth-incr": 0.25,
+    }
+    TETE = {"shape": {**both("eyes/eye-height2-decr", 0.35), **both("eyes/eye-eyefold-down", 0.45), **both("eyes/eye-bag-incr", 0.45),
+                      **both("eyes/eye-corner2-up", 0.25), **both("cheek/cheek-bones-incr", 0.60), **both("cheek/cheek-volume-decr", 0.15),
+                      "head/head-round": 0.25, "head/head-square": 0.25, "head/head-scale-vert-decr": 0.10, "chin/chin-width-incr": 0.40, "chin/chin-bones-incr": 0.30,
+                      "nose/nose-width2-incr": 0.35, "nose/nose-scale-horiz-incr": 0.30, "nose/nose-flaring-incr": 0.35, "nose/nose-hump-incr": 0.15,
+                      "nose/nose-volume-incr": 0.20, "mouth/mouth-scale-horiz-incr": 0.15, "mouth/mouth-lowerlip-volume-incr": 0.20,
+                      "eyebrows/eyebrows-trans-down": 0.45, "eyebrows/eyebrows-angle-down": 0.55, "eyebrows/eyebrows-trans-forward": 0.7,
+                      "forehead/forehead-nubian-incr": 0.10},
+            "brows": "eyebrow012", "iris": (0.13, 0.085, 0.055), "beard": 2.4, "lift": 0.2, "locks": 0, "long": 1.0, "poils": 0.80}
+    HEIGHT = 1.75
 if PERSO == "marco":  # Marco Rinaldi, 25 ans : mecano, boucle, visage ouvert, un peu fatigue
     BODY = {
         "macrodetails/caucasian-male-young": 1.0,
@@ -159,7 +176,7 @@ SHAPE = {**BODY, **TETE["shape"]}
 BROWS = TETE["brows"]
 SHOES = "shoes01" if PERSO == "sofia" else "shoes03"
 EYES = "brownlight"
-SUIT = "male_worksuit01" if PERSO == "marco" else "female_elegantsuit01" if PERSO == "sofia" else "male_elegantsuit01"
+SUIT = "male_casualsuit01" if PERSO == "dante" else "male_worksuit01" if PERSO == "marco" else "female_elegantsuit01" if PERSO == "sofia" else "male_elegantsuit01"
 
 
 def load(path):
@@ -348,6 +365,9 @@ ANGLES = [0.0, 0.35, 0.62, 0.85, 1.05, 1.22, 1.36, 1.50, 1.85, 2.05, 2.3, 2.7, 3
 LOW = [0.59, 0.60, 0.66, 0.54, 0.16, -0.22, -0.32, -0.10, -0.15, -0.62, -0.95, -1.15, -1.18]
 FULL = [0.76, 0.78, 0.86, 0.82, 0.60, 0.22, 0.12, 0.10, 0.06, -0.36, -0.66, -0.86, -0.88]
 WAVE = 0.42
+if PERSO == "dante":  # crane rase : la repousse suit l'implantation
+    LOW = [0.66, 0.74, 0.86, 0.66, 0.16, -0.22, -0.32, -0.02, -0.06, -0.46, -0.74, -0.88, -0.90]
+    FULL = [1.00, 1.04, 1.12, 0.96, 0.50, 0.20, 0.14, 0.28, 0.24, -0.02, -0.28, -0.44, -0.48]
 if PERSO == "marco":  # naturel, a peine degrade
     LOW = [0.60, 0.62, 0.60, 0.44, 0.12, -0.20, -0.28, -0.06, -0.10, -0.46, -0.72, -0.86, -0.88]
     FULL = [0.74, 0.76, 0.76, 0.66, 0.42, 0.24, 0.20, 0.24, 0.18, -0.08, -0.32, -0.46, -0.48]
@@ -744,7 +764,7 @@ def material(name, image=None, color=(1, 1, 1), rough=0.6, alpha=False, skin=Fal
     m.use_nodes = True
     b = m.node_tree.nodes["Principled BSDF"]
     b.inputs["Roughness"].default_value = rough
-    b.inputs["Specular IOR Level"].default_value = (0.11 if PERSO == "sofia" else 0.08) if name == "cheveux" else 0.06 if name == "degrade" else 0.35
+    b.inputs["Specular IOR Level"].default_value = 0.10 if name == "costume" and PERSO == "dante" else (0.11 if PERSO == "sofia" else 0.08) if name == "cheveux" else 0.06 if name == "degrade" else 0.35
     if image:
         t = m.node_tree.nodes.new("ShaderNodeTexImage")
         t.image = bpy.data.images.load(str(image))
@@ -820,6 +840,20 @@ def repaint(source, name, paint):
 
 
 def suit_paint(a):
+    if PERSO == "dante":  # chemise bordeaux en tissu mat, jean presque noir
+        h, w = a.shape[:2]
+        r = np.random.default_rng(22)
+        c = a[..., :3]
+        light = c.mean(-1, keepdims=True)
+        X, Y = np.meshgrid(np.arange(w) / w, np.arange(h) / h)
+        shirt_ = ((X < 0.355) & (Y < 0.70) & (Y > 0.0) & ~((X > 0.36) & (Y < 0.5)) | (X > 0.715) & (Y < 0.80)) & ~((X < 0.31) & (Y > 0.69))
+        shade = np.clip(light / 0.30, 0.40, 1.5) ** 1.15
+        XX, YY = np.meshgrid(np.arange(w), np.arange(h))
+        weave = 1 + 0.10 * np.sin(XX * 1.57) * np.sin(YY * 1.57) + 0.16 * (soft_noise(r, h, w, 3) - 0.5) + 0.10 * (soft_noise(r, h, w, 40) - 0.5)
+        silk = np.array((0.260, 0.040, 0.048)) * shade * weave[..., None]
+        jean = c * np.array((0.34, 0.34, 0.36)) * (1 + 0.20 * (soft_noise(r, h, w, 3) - 0.5))[..., None]
+        a[..., :3] = np.where(shirt_[..., None], silk, jean)
+        return a
     if PERSO == "marco":  # salopette delavee, t-shirt gris, taches de cambouis
         h, w = a.shape[:2]
         r = np.random.default_rng(12)
@@ -976,6 +1010,11 @@ def fade_texture():
     alpha = np.clip(dots * (0.45 + 0.5 * d) * np.clip(d / 0.06, 0, 1) + 0.80 * d ** 1.1, 0, 1)
     alpha = np.maximum(alpha, np.clip((d - 0.55) / 0.2, 0, 1))
     tone = (0.6 + 0.8 * r.random((h, w)))[..., None]
+    if PERSO == "dante":  # ombre de repousse tres courte, poivre et sel
+        salt = (r.random((h, w)) < 0.22)[..., None]
+        shadow = np.clip(dots * 0.34 + 0.16 * d, 0, 0.5) * np.clip(d / 0.6, 0, 1) ** 1.3
+        shadow = shadow * (1 - 0.45 * np.clip((high - 0.95) / 0.35, 0, 1))  # plus clairseme sur le dessus
+        return save_image("degrade", np.where(salt, np.array((0.22, 0.21, 0.20)), np.array((0.020, 0.018, 0.017))) * tone, shadow)
     if PERSO == "enzo":  # tempes grises
         temple = np.exp(-((turn - 1.40) / 0.55) ** 4) * np.clip((0.62 - high) / 0.25, 0, 1)
         salt = (r.random((h, w)) < 0.12 + 0.55 * temple)[..., None]
@@ -1063,7 +1102,7 @@ def old_skin(a, crease, beard):
     fine_ = soft_noise(r, h, w, 5)
     pores = np.clip((soft_noise(r, h, w, 3) - 0.66) * 4, 0, 1)
     c = a[..., :3] * np.array((0.93, 0.90, 0.88))
-    worn = {"don": 1.0, "enzo": 0.35, "marco": 0.22}[PERSO]
+    worn = {"don": 1.0, "enzo": 0.35, "marco": 0.22, "dante": 0.55}[PERSO]
     red = worn * np.clip((0.48 * nose_ + 0.42 * cheeks + 0.25 * ears) * (0.35 + 1.1 * blotch) + 0.22 * (blotch - 0.45), 0, 0.85)[..., None]
     c = c * (1 - red) + c * np.array((1.02, 0.72, 0.66)) * red
     veins = np.exp(-((soft_noise(r, h, w, 22) - 0.5) / 0.012) ** 2) * np.clip(nose_ + 0.8 * cheeks, 0, 1)  # petites veines
@@ -1081,9 +1120,42 @@ def old_skin(a, crease, beard):
     tone = r.random((h, w))
     thick_ = 0.16 * TETE["beard"]
     hairs = (stub > 1 - thick_ * zone) & (zone > 0.05)
-    grey = np.where(tone > (0.42 if PERSO == "don" else 0.80 if PERSO == "enzo" else 2.0), 0.62 + 0.25 * r.random((h, w)), 0.10)
+    grey = np.where(tone > (0.42 if PERSO == "don" else 0.80 if PERSO == "enzo" else 0.66 if PERSO == "dante" else 2.0), 0.62 + 0.25 * r.random((h, w)), 0.10)
+    if PERSO == "dante":  # cou : repousse a peine visible
+        hairs = hairs * (1 - 0.85 * raster((high < -1.22) * 1.0, h, w))
     m = (hairs * (0.62 if TETE["beard"] < 1.5 else 0.72))[..., None]
     c = c * (1 - m) + grey[..., None] * m
+    if PERSO == "dante":  # tatouages du cou : un serpent a gauche, une rose des vents a droite
+        turn_ = np.arctan2(p[:, 0], p[:, 2] + 0.95)
+        neck_ = (high < -1.05) & (high > -3.2) & (side < 1.5)
+        U = raster(np.where(neck_, turn_ + 10, 0), h, w) - 10
+        V = raster(np.where(neck_, high + 10, 0), h, w) - 10
+        good = (U > -4) & (V > -4)
+        rows = np.clip((V + 2.75) / 1.35, 0, 1)
+        middle = 1.02 + 0.30 * np.sin(V * 6.6 + 0.6)
+        off = (U - middle) * 0.62
+        thick = 0.075 * np.clip((V + 2.80) / 0.5, 0.15, 1) * np.clip((-1.36 - V) / 0.02, 0, 1)
+        inside = np.clip((thick - np.abs(off)) / 0.008, 0, 1)
+        scales = np.maximum(np.abs(((off * 22 + V * 24) % 1) - 0.5), np.abs(((off * 22 - V * 24) % 1) - 0.5)) > 0.36
+        edge = np.clip(1 - np.abs(np.abs(off) - thick) / 0.013, 0, 1) * (thick > 0)
+        ink = np.maximum(edge, inside * np.where(scales, 0.85, 0.30))
+        hx, hy = (U - 0.86) * 0.62, V + 1.32  # la tete
+        skull = np.hypot(hx / 0.085, hy / 0.11)
+        ink = np.maximum(ink, np.clip((1 - skull) * 8, 0, 1) * np.where(np.hypot(hx + 0.03, hy - 0.02) < 0.016, 0, 0.85))
+        su, sv = (U + 1.08) * 0.62, V + 1.78  # la rose des vents
+        sr, sa = np.hypot(su, sv), np.arctan2(su, sv)
+        big = 0.075 + 0.225 * np.abs(np.cos(sa * 2)) ** 9
+        small = 0.07 + 0.11 * np.abs(np.sin(sa * 2)) ** 9
+        half_ = (np.sin(sa * 4) > 0)
+        ink = np.maximum(ink, np.where(sr < big, np.where(half_, 0.90, 0.28), 0))
+        ink = np.maximum(ink, np.where((sr < small) & (sr >= big), 0.60, 0))
+        for ring_ in (0.135, 0.205):
+            ink = np.maximum(ink, np.clip(1 - np.abs(sr - ring_) / 0.007, 0, 1) * 0.9)
+        ink = np.where(good, ink, 0)
+        for _ in range(2):  # encre un peu diffusee dans la peau
+            ink = (ink * 2 + np.roll(ink, 1, 0) + np.roll(ink, -1, 0) + np.roll(ink, 1, 1) + np.roll(ink, -1, 1)) / 6
+        ink = (ink * (0.70 + 0.12 * fine_))[..., None]
+        c = c * (1 - ink) + np.array((0.075, 0.090, 0.105)) * ink
     if PERSO == "marco":  # cambouis : joue, front, machoire
         smear = raster((np.exp(-((p[:, 0] + 0.52) / 0.13) ** 2 - ((high + 0.36 + 0.4 * (p[:, 0] + 0.52)) / 0.07) ** 2)
                         + 0.8 * np.exp(-((p[:, 0] - 0.22) / 0.15) ** 2 - ((high - 0.45) / 0.045) ** 2)
@@ -1153,7 +1225,7 @@ def beard_paint(a):
     value = raster(face, h, w)
     a[..., :3] *= np.array((0.90, 0.80, 0.70))  # peau mate, mediterraneenne
     if PERSO in REAL:
-        crease = wrinkles(a) * (0.55 if PERSO == "enzo" else 0.10) if PERSO in ("enzo", "marco") else wrinkles(a) if os.environ.get("DON", "2") != "2" else np.clip(wrinkles(a) * 1.5, 0, 1)
+        crease = wrinkles(a) * {"enzo": 0.55, "marco": 0.10, "dante": 0.95}[PERSO] if PERSO in ("enzo", "marco", "dante") else wrinkles(a) if os.environ.get("DON", "2") != "2" else np.clip(wrinkles(a) * 1.5, 0, 1)
         above = np.clip(np.roll(crease, 3, 0) - crease, 0, 1)
         a[..., :3] = a[..., :3] * (1 - 0.12 * crease[..., None]) * (1 + 0.10 * above[..., None])
         a[..., :3] = a[..., :3].mean(-1, keepdims=True) * 0.12 + a[..., :3] * 0.88
@@ -1178,7 +1250,7 @@ if PERSO == "sofia":  # les orteils sont dans l'escarpin
 skin_faces = np.array([groups[g] == "body" for g in base["group"]])
 skin_faces &= ~hidden[base["fvert"]].any(1)
 objects = [build("corps", body_t, base["fvert"][skin_faces], base["texco"], base["fuvs"][skin_faces], weights,
-                 material("peau", repaint(DATA / f"skins/textures/{'old' if PERSO == 'don' else 'middleage' if PERSO == 'enzo' else 'young'}_lightskinned_{'female' if PERSO == 'sofia' else 'male'}_diffuse.png", "peau",
+                 material("peau", repaint(DATA / f"skins/textures/{'old' if PERSO == 'don' else 'middleage' if PERSO in ('enzo', 'dante') else 'young'}_lightskinned_{'female' if PERSO == 'sofia' else 'male'}_diffuse.png", "peau",
                                           makeup_paint if PERSO == "sofia" else beard_paint), (1, 1, 1), 0.48, skin=True))]
 if PERSO in REAL:  # relief des rides
     nodes, links = objects[0].data.materials[0].node_tree.nodes, objects[0].data.materials[0].node_tree.links
@@ -1189,23 +1261,32 @@ if PERSO in REAL:  # relief des rides
     links.new(tex.outputs["Color"], bump.inputs["Height"])
     links.new(bump.outputs["Normal"], nodes["Principled BSDF"].inputs["Normal"])
 looks = {
-    "costume": material("costume", repaint(DATA / f"clothes/{SUIT}/{SUIT}_diffuse.png", "costume", suit_paint), (1, 1, 1), 0.85),
+    "costume": material("costume", repaint(DATA / f"clothes/{SUIT}/{SUIT}_diffuse.png", "costume", suit_paint), (1, 1, 1), 0.95 if PERSO == "dante" else 0.85),
     "yeux": material("yeux", repaint(DATA / f"eyes/materials/{EYES}_eye.png", "yeux", eye_paint), (1, 1, 1), 0.12),
-    "sourcils": material("sourcils", repaint(DATA / f"eyebrows/{BROWS}/{BROWS}.png", "sourcils", grey_brows) if PERSO == "don" else DATA / f"eyebrows/{BROWS}/{BROWS}.png", (1, 1, 1) if PERSO == "don" else (0.16, 0.13, 0.11) if PERSO in ("enzo", "marco") else (0.30, 0.22, 0.17), 0.7, True),
+    "sourcils": material("sourcils", repaint(DATA / f"eyebrows/{BROWS}/{BROWS}.png", "sourcils", grey_brows) if PERSO == "don" else DATA / f"eyebrows/{BROWS}/{BROWS}.png", (1, 1, 1) if PERSO == "don" else (0.16, 0.13, 0.11) if PERSO in ("enzo", "marco", "dante") else (0.30, 0.22, 0.17), 0.7, True),
     "chaussures": material("chaussures", DATA / f"clothes/{SHOES}/{SHOES}_diffuse.png", (1, 1, 1), 0.35),
 }
+if PERSO == "dante":  # plis du tissu
+    tree_ = looks["costume"].node_tree
+    tex, bend = tree_.nodes.new("ShaderNodeTexImage"), tree_.nodes.new("ShaderNodeNormalMap")
+    tex.image = bpy.data.images.load(str(DATA / f"clothes/{SUIT}/{SUIT}_normal.png"))
+    tex.image.colorspace_settings.name = "Non-Color"
+    tree_.links.new(tex.outputs["Color"], bend.inputs["Color"])
+    tree_.links.new(bend.outputs["Normal"], tree_.nodes["Principled BSDF"].inputs["Normal"])
 looks["dents"] = material("dents", DATA / "teeth/materials/teeth.png", (0.62, 0.56, 0.46), 0.35)
 looks["langue"] = material("langue", DATA / "tongue/tongue01/tongue01_diffuse.png", (1, 1, 1), 0.4)
 if "cils" in parts:
     looks["cils"] = material("cils", DATA / f"eyelashes/{LASHES}/{LASHES}.png", (0.16, 0.15, 0.14) if PERSO == "don" else (0.02, 0.015, 0.012), 0.8, True)
 for name, part in parts.items():
     objects.append(build(name, part.posed, part.faces, part.uv, part.uvs, part.skin, looks[name]))
-hair = build("cheveux", hv, hf, huv, np.array(hf), hw, material("cheveux", *((fine_texture(((0.044, 0.0185, 0.0085), (0.052, 0.0230, 0.0105), (0.064, 0.0295, 0.0135), (0.048, 0.0205, 0.0095))), (1, 1, 1), 0.50) if PERSO == "sofia"
+hair_look = material("cheveux", *((fine_texture(((0.044, 0.0185, 0.0085), (0.052, 0.0230, 0.0105), (0.064, 0.0295, 0.0135), (0.048, 0.0205, 0.0095))), (1, 1, 1), 0.50) if PERSO == "sofia"
         else (fine_texture(((0.030, 0.028, 0.027), (0.042, 0.040, 0.038), (0.055, 0.052, 0.050), (0.036, 0.034, 0.032)), (0.36, 0.35, 0.335) if os.environ.get("DON", "2") != "2" else (0.50, 0.485, 0.46), 0.58 if os.environ.get("DON", "2") != "2" else 0.76), (1, 1, 1), 0.52)
         if PERSO == "don" else (fine_texture(((0.016, 0.0115, 0.0085), (0.022, 0.0160, 0.0115), (0.030, 0.0220, 0.0160), (0.019, 0.0140, 0.0100)), (0.20, 0.19, 0.18), 0.13), (1, 1, 1), 0.52)
         if PERSO == "enzo" else (fine_texture(((0.022, 0.0125, 0.0075), (0.030, 0.0170, 0.0100), (0.042, 0.0245, 0.0140), (0.026, 0.0145, 0.0085))), (1, 1, 1), 0.48)
-        if PERSO == "marco" else (hair_texture(), (0.85, 0.80, 0.78), 0.46)), True), ALL, hn)
-objects.append(hair)
+        if PERSO == "marco" else (fine_texture(((0.014, 0.0110, 0.0090), (0.020, 0.0155, 0.0125), (0.028, 0.0220, 0.0175), (0.017, 0.0135, 0.0110)), (0.34, 0.33, 0.31), 0.20), (1, 1, 1), 0.52)
+        if PERSO == "dante" else (hair_texture(), (0.85, 0.80, 0.78), 0.46)), True)
+if len(hv):  # Dante est rase
+    objects.append(build("cheveux", hv, hf, huv, np.array(hf), hw, hair_look, ALL, hn))
 objects.append(build("degrade", fade_v, fade_f, fade_uv, fade_q, fade_w, material("degrade", fade_texture(), (1, 1, 1), 0.85, True), ALL, fade_n))
 if PERSO == "sofia":  # la raie : un fin trait de peau entre les deux cotes
     rv, rn = [], []
@@ -1249,6 +1330,9 @@ exec(compile(face_file.read_text(encoding="utf-8"), face_file.name, "exec"))
 if PERSO == "sofia":
     shoe_ = pathlib.Path(__file__).parent / "talons_sofia.py"
     exec(compile(shoe_.read_text(encoding="utf-8"), shoe_.name, "exec"))
+if PERSO == "dante":
+    gold_file = pathlib.Path(__file__).parent / "bijoux_dante.py"
+    exec(compile(gold_file.read_text(encoding="utf-8"), gold_file.name, "exec"))
 if PERSO != "luca":
     extra = lambda *_: None  # noqa: E731
 gold = material("or", None, (0.83, 0.58, 0.22), 0.25)

@@ -33,3 +33,4 @@ Phase 2 (ville) : proposer un plan à Yrn avant d'installer Blender et Blosm.
 - **Visages animés, demandé par Yrn** : clignement des yeux, bouche qui s'ouvre (parole), dents et langue, expressions (peur, choc, colère, tristesse, joie, dégoût…). Barbe, moustache, sourcils et cils doivent suivre.
 - Cheveux à alléger pour la Switch, mouvement des cheveux par leurs os.
 - Les costumes actuels sont provisoires : chaque personnage aura sa tenue.
+- **Magasins de vêtements, demandé par Yrn** : Luca doit pouvoir acheter et changer d'habits (pièces séparées sur le même squelette, listes et prix en JSON, garde-robe sauvegardée). Tissus mats, pas d'effet brillant.

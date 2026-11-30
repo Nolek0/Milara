@@ -34,7 +34,7 @@ near_face = KDTree(len(face_verts))
 for k_, v_ in enumerate(face_verts):
     near_face.insert(Vector(body_t[v_]), k_)
 near_face.balance()
-HAIRY = {"cheveux": hv, "degrade": fade_v}
+HAIRY = {"cheveux": hv, "degrade": fade_v} if len(hv) else {"degrade": fade_v}
 if BEARD["f"]:
     HAIRY["barbe"] = np.array(BEARD["v"])
 follow = {}
