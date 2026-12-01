@@ -133,3 +133,12 @@ Pas fait : dégâts visibles, phares allumés, aiguilles qui bougent sur le comp
 - **Images par seconde** : passants cachés derrière un mur non dessinés, moins de morceaux au loin, ombres lointaines moins chères, réglage graphique portable officiel à 460 MHz, Y ne change plus le nombre d'images visé, et une image en retard ne fait plus tomber à 20.
 - **Distance** : arbres 460 m, voitures 330 m (silhouettes au loin), trafic 280 m, passants 120 m. La qualité automatique ne baisse plus la distance que de 22 % au pire.
 - En haut à gauche : FPS, calcul (processeur), image (puce graphique), résolution, niveau de qualité. Une photo suffit pour savoir quoi optimiser.
+
+## Optimisation 0.7.1
+
+- Mesure de la puce graphique par étape (`GpuPasses`) : affichée en fin de `--capture`, et sur Switch écrite toutes les 10 s dans `vitesse.txt` (dossier du jeu) avec le détail du processeur.
+- Villa, sur PC : 0,79 ms → 0,53 ms. Rue : environ 0,57 → 0,48 ms. Sur Switch les rapports peuvent différer.
+- Profondeur des murs proches dessinée d'abord ; shader des modèles sans les calculs des boîtes ; ombres : une seule rotation par sommet, carte en 16 bits ; bruit pris dans une texture ; relief jusqu'à 54 m ; pierres et volets des façades seulement où on les voit ; halo plus léger ; filtrage x4 sur Switch.
+- Occlusion : boîtes envoyées d'un coup, moins de tests. Carte (4 407 morceaux) : seuls les proches sont parcourus. Minicarte : seules les rues du cadre. Un seul gros morceau envoyé par image.
+- Lointains : arbres et voitures gardent leurs matières et leur lumière (silhouettes) ; balcons à 240 m, petit mobilier à 125 m au moins.
+- Essayé puis retiré : occlusion sur une petite copie de la profondeur (plus lent).
