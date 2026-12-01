@@ -60,7 +60,7 @@ void main()
         sun = max((vec3(facing) + vec3(0.30, 0.12, 0.08)) / vec3(1.30, 1.12, 1.08), vec3(0.0));
     sun *= shade;
     vec3 bounce = vec3(0.36, 0.27, 0.20);
-    vec3 skyLight = vec3(0.66, 0.72, 0.84);
+    vec3 skyLight = vec3(0.76, 0.74, 0.72);
     vec3 ambient = mix(bounce, skyLight, n.y * 0.5 + 0.5);
     vec3 light = vec3(3.1, 2.56, 2.0);
     vec3 middle = normalize(uSunDirection + eye);
@@ -83,7 +83,7 @@ void main()
     if (uEffects.y > 0.5) {
         float distance = length(vWorld - uCamera);
         float fog = 1.0 - exp(-distance * distance * 0.0000035);
-        color = mix(color, vec3(0.72, 0.55, 0.40), clamp(fog, 0.0, 1.0));
+        color = mix(color, vec3(0.80, 0.66, 0.50), clamp(fog, 0.0, 1.0));
     }
     oColor = vec4(color, (uFlags & 2) != 0 ? texel.a : 1.0);
 }

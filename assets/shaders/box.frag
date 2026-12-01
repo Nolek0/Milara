@@ -101,7 +101,7 @@ void ground(float metres, float layer, float light, inout vec3 albedo, inout vec
 // Ce qu'une vitre reflete : le ciel, ou les facades d'en face.
 vec3 mirrored(vec3 r)
 {
-    vec3 sky = mix(vec3(0.85, 0.62, 0.42), vec3(0.10, 0.24, 0.55), pow(max(r.y, 0.0), 0.42));
+    vec3 sky = mix(vec3(0.92, 0.76, 0.56), vec3(0.30, 0.42, 0.58), smoothstep(0.0, 0.9, r.y));
     float roofs = 0.30 + 0.10 * hash(vec2(floor(atan(r.x, r.z) * 5.0), 3.0)); // ligne des toits
     vec3 wall = vec3(0.30, 0.22, 0.15) * (0.8 + 0.4 * hash(vec2(floor(atan(r.x, r.z) * 5.0), 7.0)));
     vec2 cell = fract(vec2(atan(r.x, r.z) * 30.0, r.y * 22.0));
@@ -437,7 +437,7 @@ void main()
     if (sun > 0.0 && uEffects.x > 0.5)
         sun *= sunlight(n);
     vec3 bounce = vec3(0.36, 0.27, 0.20);
-    vec3 skyLight = vec3(0.66, 0.72, 0.84);
+    vec3 skyLight = vec3(0.76, 0.74, 0.72);
     vec3 color = albedo * (mix(bounce, skyLight, n.y * 0.5 + 0.5) * sky + sun * mix(0.75, 1.0, sky) * vec3(3.1, 2.56, 2.0));
 
     if (polish > 0.05 && sun > 0.0) { // eclat du soleil sur les matieres polies
@@ -457,7 +457,7 @@ void main()
     if (uEffects.y > 0.5) {
         float distance = length(vWorld - uCamera);
         float fog = 1.0 - exp(-distance * distance * 0.0000035);
-        color = mix(color, vec3(0.72, 0.55, 0.40), clamp(fog, 0.0, 1.0));
+        color = mix(color, vec3(0.80, 0.66, 0.50), clamp(fog, 0.0, 1.0));
     }
     oColor = vec4(color, 1.0);
 }

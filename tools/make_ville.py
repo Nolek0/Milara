@@ -941,6 +941,14 @@ plan(ROOT / "build" / "passages_3.png", *(wide or crossings)[0]["c"])
 PROPS = streetprops.build()
 placed = {name: [] for name in PROPS}
 taken = set()
+walkway = np.zeros((SPAN, SPAN), bool)  # l'axe des rues reste degage : Luca et les passants y marchent
+for r in roads:
+    if r["level"] == 0:
+        for a, b in zip(r["points"], r["points"][1:]):
+            n = math.dist(a, b)
+            if n > 0.1:
+                vx, vy = -(b[1] - a[1]) / n * 1.7, (b[0] - a[0]) / n * 1.7
+                mask([(a[0] + vx, a[1] + vy), (b[0] + vx, b[1] + vy), (b[0] - vx, b[1] - vy), (a[0] - vx, a[1] - vy)], walkway)
 
 
 def put(name, p, yaw=0.0, scale=1.0, height=0.0, trunk=0.0):
@@ -961,7 +969,7 @@ for item in FACADE:
 def free(p, road=0.9):
     c = cell(p)
     key = (int(p[0] // 4), int(p[1] // 4))
-    if keepout[c] or landing[c] or edge[c] < road or shown[c] < 1.5 or key in taken or lanes[c] < 2:
+    if keepout[c] or landing[c] or edge[c] < road or shown[c] < 1.5 or key in taken or lanes[c] < 2 or walkway[c]:
         return False
     taken.add(key)
     return True
@@ -980,19 +988,19 @@ for r in roads:
         dx, dy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
         for kind in ("lamp", "tree"):
             target = next_lamp if kind == "lamp" else next_tree
-            gap = 28.0 if kind == "lamp" else 11.0 if avenue else 17.0
+            gap = 28.0 if kind == "lamp" else 9.0 if avenue else 13.0
             while target < travelled + length:
                 t = target - travelled
                 for s in (-1, 1):
                     if kind == "lamp" and (int(target / gap) % 2 == 0) != (s > 0):
                         continue
-                    off = (r["width"] / 2 + (1.3 if not walk else -0.8)) * s
+                    off = (r["width"] / 2 + (1.8 if not walk else -0.8)) * s
                     p = (a[0] + dx * t - dy * off, a[1] + dy * t + dx * off)
                     if not free(p):
                         continue
                     if kind == "lamp":
                         put("lampe", p, math.atan2(-dx * s, dy * s), trunk=0.16)
-                    elif avenue or rng.random() < 0.3:
+                    elif avenue or rng.random() < 0.42:
                         put(f"arbre_{int(rng.integers(4))}", p, rng.uniform(0, 6.28), rng.uniform(0.85, 1.35), trunk=0.22)
                         if rng.random() < 0.15:
                             e = (p[0] + dx * 2.2, p[1] + dy * 2.2)
@@ -1043,7 +1051,7 @@ border = np.argwhere(spread(built, 6) & ~spread(built, 4) & (edge > 4.0) & ~gras
 for j, i in border[rng.choice(len(border), min(30000, len(border)), replace=False)]:
     p = (float(gx[i]), float(gy[j]))
     far = math.hypot(p[0] - origin[0], p[1] - origin[1])
-    if cafes < 1500 and (far < 520 or canal[j, i] < 8 or rng.random() < 0.10) and not in_cathedral(p, 6) and free(p, 3.5):
+    if cafes < 2400 and (far < 520 or canal[j, i] < 8 or rng.random() < 0.22) and not in_cathedral(p, 6) and free(p, 3.5):
         turn = rng.uniform(0, 6.28)
         put(f"terrasse_{int(p[0] // 30 + p[1] // 30) % 4}", p, turn, trunk=0.4)
         for seat in circle(p[0], p[1], 0.95, 3, 0.4 + turn):
@@ -1072,7 +1080,7 @@ count = 0
 for r in roads:
     if r["kind"] not in ("residential", "unclassified", "tertiary", "secondary") or r["width"] < 8 or r["level"] != 0:
         continue
-    fill = 0.30 + 0.45 * life.random()
+    fill = 0.50 + 0.42 * life.random()
     pos = life.uniform(2, 6)
     travelled = 0.0
     for a, b in zip(r["points"], r["points"][1:]):
@@ -1084,9 +1092,9 @@ for r in roads:
             t = pos - travelled
             pos += 5.7
             for s in (-1, 1):
-                off = (r["width"] / 2 - 1.0) * s
+                off = (r["width"] / 2 - 0.3) * s  # deux roues sur le trottoir, a l'italienne : l'IA garde sa voie
                 p = (a[0] + dx * t - dy * off, a[1] + dy * t + dx * off)
-                if life.random() > fill or not -1.7 < edge[cell(p)] < -0.5 or no_parking[cell(p)] or lanes[cell(p)] < 1 or any(
+                if life.random() > fill or not -1.0 < edge[cell(p)] < 0.2 or no_parking[cell(p)] or lanes[cell(p)] < 1 or any(
                         math.dist(p, q) < 11 for i in (-1, 0, 1) for j in (-1, 0, 1)
                         for q in buckets.get((int(p[0] // 16) + i, int(p[1] // 16) + j), ())):
                     continue
@@ -1119,9 +1127,9 @@ for r in roads:
         dx, dy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
         while pos < travelled + length:
             t = pos - travelled
-            pos += 7.0
+            pos += 5.6
             for s in (-1, 1):
-                off = (r["width"] / 2 + (0.9 if not walk else -0.9)) * s
+                off = (r["width"] / 2 + (2.0 if not walk else -0.9)) * s  # les passants marchent a 1,1 m du bord
                 p = (a[0] + dx * t - dy * off, a[1] + dy * t + dx * off)
                 c = cell(p)
                 toward = math.atan2(-dx * s, dy * s)  # vers la chaussee
@@ -1134,7 +1142,7 @@ for r in roads:
                             turn = life.uniform(0, 6.28)
                             put(f"passant_{int(life.integers(8))}", (e[0] + 0.75 * k, e[1] + 0.2 * k), math.pi if k else 0.0 if life.random() < 0.5 else turn)
                             people += 1
-                if life.random() > 0.46 or not free(p, 0.35):
+                if life.random() > 0.60 or not free(p, 0.35):
                     continue
                 name = table[int(life.choice(len(table), p=weights))][0]
                 if name == "scooters":
@@ -1166,7 +1174,7 @@ rim = inner & ~(np.roll(inner, 2, 0) & np.roll(inner, -2, 0) & np.roll(inner, 2,
 near_town = np.zeros((SPAN, SPAN), bool)
 for k in range(0, SPAN, 512):
     near_town[k:k + 512] = limit(gx[None, :], gy[k:k + 512][:, None]) < 0
-for spots, amount, choice in ((rim & near_town, 13000, "bord"), (inner & near_town, 9000, "milieu")):
+for spots, amount, choice in ((rim & near_town, 20000, "bord"), (inner & near_town, 16000, "milieu")):
     where = np.argwhere(spots)
     for j, i in where[life.choice(len(where), min(amount, len(where)), replace=False)]:
         p, dice = (float(gx[i]), float(gy[j])), life.random()
@@ -1179,12 +1187,60 @@ for spots, amount, choice in ((rim & near_town, 13000, "bord"), (inner & near_to
         else:
             put(f"buisson_{int(dice * 100) % 3}" if dice < 0.6 else f"fleurs_{int(dice * 100) % 3}", p, dice * 6.28, life.uniform(0.8, 1.6))
 
+# Places vides : petits ilots (arbre, jardinieres, bancs), tous les 11 m, en laissant des passages.
+plaza = ~grass & ~spread(built, 6) & (edge > 4.5) & (shown > 4) & ~land_fill & (lanes > 4) & ~square_mask & near_town & ~keepout & ~spread(walkway, 4)
+islands = 0
+for j in range(20, SPAN - 20, 11):
+    for i in range(20, SPAN - 20, 11):
+        jj, ii = j + int(life.integers(-2, 3)), i + int(life.integers(-2, 3))
+        p = (float(gx[ii]), float(gy[jj]))
+        if not plaza[jj, ii] or in_cathedral(p, 8) or life.random() > 0.72 or not free(p, 4.0):
+            continue
+        dice, turn = life.random(), int(life.integers(4)) * math.pi / 2
+        c_, s_ = math.cos(turn), math.sin(turn)
+        around = lambda a, b: (p[0] + a * c_ - b * s_, p[1] + a * s_ + b * c_)
+        if dice < 0.42:
+            put(f"arbre_{int(life.integers(4))}", p, turn, life.uniform(0.9, 1.25), trunk=0.22)
+            for b in (-1.5, 1.5):
+                if life.random() < 0.7:
+                    put("banc", around(0, b), turn + (math.pi / 2 if b < 0 else -math.pi / 2))
+        elif dice < 0.64:
+            for a in (-1.6, 0, 1.6):
+                put(f"jardiniere_{int(life.integers(3))}", around(a, 0), turn, trunk=0.3)
+        elif dice < 0.76:
+            put(f"etal_{int(life.integers(4))}", p, turn, trunk=0.8)
+        elif dice < 0.86:
+            put(f"terrasse_{int(life.integers(4))}", p, turn, trunk=0.4)
+        elif dice < 0.92:
+            put("kiosque" if life.random() < 0.4 else "colonne", p, turn, trunk=0.8)
+        else:
+            put("banc", around(-0.9, 0), turn)
+            put("lampe", around(0.9, 0), turn, trunk=0.16)
+            put("poubelle", around(1.7, 0), turn)
+        islands += 1
+step(f"{islands} ilots de place")
+
 # La grande place : marche, passants, jardinieres, statues.
 for u in np.arange(70, 250, 8.0):
     for v in (-70, -62):
         p = plain(u, v)
         if free(p, 1.0):
             put(f"etal_{int(life.integers(4))}", p, math.atan2(uy, ux), trunk=0.8)
+for u in np.arange(128, 256, 16.0):  # deux allees plantees, bancs et lampadaires entre les arbres
+    for v in (-40, 40):
+        p, q = plain(u, v), plain(u + 8, v)
+        yaw = math.atan2(uy, ux)
+        if free(p, 1.0):
+            put(f"arbre_{int(life.integers(4))}", p, life.uniform(0, 6.28), 1.1, trunk=0.22)
+        if free(q, 1.0):
+            put("banc" if int(u) % 32 else "lampe", q, yaw + (math.pi / 2 if v < 0 else -math.pi / 2))
+        e = plain(u + 4, v * 1.25)
+        if life.random() < 0.6 and free(e, 1.0):
+            put(f"jardiniere_{int(life.integers(3))}", e, yaw, trunk=0.3)
+for _ in range(16):
+    p = plain(life.uniform(130, 250), life.choice([-1, 1]) * life.uniform(46, 58))
+    if free(p, 1.0):
+        put(f"terrasse_{int(life.integers(4))}", p, life.uniform(0, 6.28), trunk=0.4)
 for _ in range(420):
     p = plain(life.uniform(125, 255), life.uniform(-80, 80))
     if not built[cell(p)] and math.dist(p, frame(112, 0)) > 11 and edge[cell(p)] > 1:
