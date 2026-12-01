@@ -17,4 +17,22 @@ LAYERS = {
     "awning": {"scale": 0.0},
     "metal": {"scale": 1.0},
     "road": {"photo": "asphalt_04", "scale": 4.0},  # asphalte propre ; les fissures viennent de "asphalt"
+    "grass": {"photo": "grass_ground", "scale": 3.0},
+    "bark": {"photo": "bark_platanus", "scale": 1.2},
+    "brick": {"photo": "brick_wall_006", "scale": 3.0},
+    "marble": {"photo": "marble_01", "scale": 3.0, "neutral": True},
+    "cobble": {"photo": "cobblestone_floor_08", "scale": 1.8, "neutral": True},
+    "concrete": {"photo": "concrete_wall_007", "scale": 3.0, "neutral": True},
+    "corrugated": {"photo": "corrugated_iron_02", "scale": 2.4, "neutral": True},
+    "fabric": {"photo": "cotton_jersey", "scale": 0.35, "neutral": True},
+    "planks": {"photo": "weathered_brown_planks", "scale": 1.6},
+    "slates": {"photo": "roof_slates_02", "scale": 3.0, "neutral": True},
+    "oldplaster": {"photo": "plastered_wall_04", "scale": 3.0, "neutral": True},
+    "clay": {"photo": "clay_plaster", "scale": 1.0, "neutral": True},
+    "rollshutter": {"photo": "painted_metal_shutter", "scale": 2.0, "neutral": True},
+    "gravel": {"photo": "gravel_floor_02", "scale": 2.0, "neutral": True},
+    "leafcard": {"scale": 0.0},  # couche 26 : feuilles decoupees
+    "foliage": {"scale": 0.9},  # couche 27 : feuillage serre
+    "coat": {"scale": 1.0},  # couche 28 : metal peint et plastique
+    "bronze": {"photo": "metal_plate_02", "scale": 2.0, "neutral": True},
 }

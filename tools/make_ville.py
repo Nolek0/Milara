@@ -18,6 +18,7 @@ from mathutils import Vector
 from mathutils.geometry import tessellate_polygon
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import details  # noqa: E402
 import streetprops  # noqa: E402
 from citymesh import Mesh, Solid, cathedral, circle, local, tower, write_solids  # noqa: E402
 
@@ -453,7 +454,9 @@ for b in buildings:
                 FACADE.append((name, c, dice * 6.28, h))
     loops = [b["outline"]] + b["holes"]
     flat = [q for ring in loops for q in ring]
-    top, color = ("roof", (0.70, 0.60, 0.54)) if b["height"] < 24 and not b["landmark"] and not quay else ("trim", (0.42, 0.40, 0.38))
+    top, color = ("concrete", (0.62, 0.59, 0.55))
+    if b["height"] < 24 and not b["landmark"] and not quay:
+        top, color = ("slates", (0.50, 0.48, 0.47)) if style > 0.72 else ("roof", (0.70, 0.60, 0.54))
     for tri in tessellate_polygon([[Vector((q[0], q[1], 0)) for q in ring] for ring in loops]):
         t = [(*flat[i], h) for i in tri]
         if np.cross(np.subtract(t[1], t[0]), np.subtract(t[2], t[0]))[2] < 0:
@@ -503,7 +506,7 @@ for p, height, width in decks:
         solid.face(deck)
         thick = -1.6 if low > 2.5 else -height[i] - 0.5
         if low > 2.5:
-            mesh.face([q(w, thick, 0), q(w, thick, 1), q(-w, thick, 1), q(-w, thick, 0)], "trim", grey, sky=0.45)
+            mesh.face([q(w, thick, 0), q(w, thick, 1), q(-w, thick, 1), q(-w, thick, 0)], "concrete", grey, sky=0.45)
         rail = low > 1.5 or width > 10
         for s in (-1, 1):
             out, inn = s * w, s * (w - 0.3)
@@ -514,7 +517,7 @@ for p, height, width in decks:
                 faces += [[q(inn, 0, 0), q(inn, top, 0), q(inn, top, 1), q(inn, 0, 1)],
                           [q(inn, top, 0), q(out, top, 0), q(out, top, 1), q(inn, top, 1)]]
             for f in faces:
-                mesh.face(f if s < 0 else f[::-1], "trim", grey)
+                mesh.face(f if s < 0 else f[::-1], "concrete", grey)
                 solid.face(f)
         if width > 10:
             mesh.face([q(-0.1, 0.02, 0), q(-0.1, 0.02, 1), q(0.1, 0.02, 1), q(0.1, 0.02, 0)], "trim", (0.95, 0.93, 0.85))
@@ -525,7 +528,7 @@ for p, height, width in decks:
                 c = (a[0] + na[0] * w * s, a[1] + na[1] * w * s)
                 if edge[cell(c)] > 0.8 and not built[cell(c)]:
                     foot_h = WATER - 1 if shown[cell(c)] < 0 else float(altitude(*c)) - 1
-                    mesh.prism(circle(*c, 1.0 if width > 10 else 0.6, 8), foot_h, ha - 1.6, "trim", grey, cap=False)
+                    mesh.prism(circle(*c, 1.0 if width > 10 else 0.6, 8), foot_h, ha - 1.6, "concrete", grey, cap=False)
                     solid.ring(circle(*c, 1.0 if width > 10 else 0.6, 6), foot_h, ha - 1.6)
         if low < 3:  # remblai : les cotes sont pleins
             solid.face([q(-w, thick, 0), q(-w, thick, 1), q(-w, 0, 1), q(-w, 0, 0)])
@@ -1304,7 +1307,7 @@ m.prism(circle(fx, fy, 9.0, 24), 0.0, 0.5, "stone", stone)
 m.prism(circle(fx, fy, 8.4, 24), 0.5, 0.95, "stone", stone)
 m.prism(circle(fx, fy, 7.8, 24), 0.95, 0.97, "glass", (0.5, 0.8, 0.9))
 for r, h0, h1, k in ((1.5, 0.9, 4.0, 0.7), (1.0, 3.6, 4.2, 3.4), (0.8, 4.2, 6.6, 0.7), (0.6, 6.4, 6.9, 2.9), (0.55, 6.9, 11.5, 0.25)):
-    m.prism(circle(fx, fy, r, 12), h0, h1, "trim", stone, taper=k)
+    m.prism(circle(fx, fy, r, 12), h0, h1, "marble", stone, taper=k)
 m.prism(circle(fx, fy, 0.5, 6), 11.4, 12.6, "trim", (1.0, 0.72, 0.22), taper=0.2)
 get(solids, (fx, fy), Solid).ring(circle(fx, fy, 8.7, 16), 0, 0.95, True)
 step("objets " + str({k: len(v) for k, v in placed.items()}))
@@ -1499,6 +1502,9 @@ names = [n for n in PROPS if placed[n]]
 RANGES = {n: PROPS[n][1] for n in names}
 for n in names:
     PROPS[n][0].write(OUT / f"objet_{n}.mdl")
+NEAR = {n: mesh_ for n, mesh_ in details.build().items() if placed.get(n)}
+for n, mesh_ in NEAR.items():
+    print("PRES", n, mesh_.write(OUT / f"pres_{n}.mdl"), "au loin", len(PROPS[n][0].index) // 3)
 with open(OUT / "ville.prp", "wb") as out:
     out.write(struct.pack("<4sII", b"MILP", 1, len(names)))
     for n in names:
@@ -1559,6 +1565,7 @@ spawn = frame(150, 6)
 level = {"spawn": [round(float(spawn[0]), 2), 0.2, round(float(-spawn[1]), 2)], "spawn_yaw": round(float(math.atan2(-ux, uy)), 3),
          "path": [[round(p[0], 1), 0, round(-p[1], 1)] for p in path], "boxes": [], "crates": [], "models": models,
          "collisions": collisions, "prop_models": [f"ville/objet_{n}.mdl" for n in names], "prop_ranges": [RANGES[n] for n in names],
+         "prop_near": [f"ville/pres_{n}.mdl" if n in NEAR else "" for n in names],
          "props": "ville/ville.prp"}
 (ROOT / "assets" / "levels" / "ville.json").write_text(json.dumps(level, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
 size = sum(f.stat().st_size for f in OUT.iterdir())

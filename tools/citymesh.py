@@ -14,12 +14,14 @@ from materials import LAYERS  # noqa: E402
 
 LAYER = {name: i for i, name in enumerate(LAYERS)}
 # Matieres dessinees par assets/shaders/box.frag, sans photo.
-LAYER.update(shop=64, facade=65, curtain=66, ground=67, glow=68, leaves=69, water=70, earth=71)
+LAYER.update(shop=64, facade=65, curtain=66, ground=67, glow=68, leaves=69, water=70, earth=71, paint=72, carglass=73, chrome=74, carred=75)
 SCALE = {name: spec["scale"] for name, spec in LAYERS.items()}
 VERTEX = np.dtype([("p", "<f4", 3), ("n", "i1", 4), ("uv", "<f4", 2), ("c", "u1", 4)])
 
 
 class Mesh:
+    rounded = False  # colonnes a normales lisses
+
     def __init__(self):
         self.p, self.n, self.uv, self.c, self.sky, self.index = [], [], [], [], [], []
 
@@ -53,6 +55,17 @@ class Mesh:
         for i in range(1, len(pts) - 1):
             self.index += [base, base + i, base + i + 1]
 
+    def smooth(self, points, normals, layer, tint=(1, 1, 1), sky=1.0, uv=None):
+        """Polygone convexe dont chaque point a sa normale."""
+        before = len(self.n)
+        self.face(points, layer, tint, uv, sky)
+        if len(self.n) == before:
+            return
+        for k, n in enumerate(normals):
+            n = np.array(n, float)
+            n /= max(np.linalg.norm(n), 1e-9)
+            self.n[before + k] = (n[0], n[2], -n[1])
+
     def box(self, frame, u0, u1, v0, v1, h0, h1, layer, tint=(1, 1, 1), bottom=False, sky=1.0):
         a, b, c, d = (frame(u0, v0), frame(u1, v0), frame(u1, v1), frame(u0, v1))
 
@@ -71,10 +84,15 @@ class Mesh:
         cy = sum(q[1] for q in ring) / len(ring)
         high = [(cx + (q[0] - cx) * taper, cy + (q[1] - cy) * taper) for q in ring]
         for a, b, c, d in zip(ring, ring[1:] + ring[:1], high[1:] + high[:1], high):
-            if taper < 1e-3:
-                self.face([(*a, h0), (*b, h0), (cx, cy, h1)], layer, tint)
+            pts = [(*a, h0), (*b, h0), (cx, cy, h1)] if taper < 1e-3 else [(*a, h0), (*b, h0), (*c, h1), (*d, h1)]
+            if self.rounded and len(ring) > 4:
+                span = max(math.hypot(a[0] - cx, a[1] - cy), 1e-6)
+                up = span * (1 - taper) / max(h1 - h0, 1e-6)
+                na, nb = (a[0] - cx, a[1] - cy, up * span), (b[0] - cx, b[1] - cy, up * span)
+                nm = (na[0] + nb[0], na[1] + nb[1], 2 * up * span)
+                self.smooth(pts, [na, nb, nm] if taper < 1e-3 else [na, nb, nb, na], layer, tint)
             else:
-                self.face([(*a, h0), (*b, h0), (*c, h1), (*d, h1)], layer, tint)
+                self.face(pts, layer, tint)
         if cap and taper > 1e-3:
             self.face([(*q, h1) for q in high], top or layer, tint)
 
@@ -144,7 +162,7 @@ def cathedral(mesh, solid, x, y, ux, uy):
     marble, shadow, dark = (1.0, 0.92, 0.84), (0.86, 0.78, 0.71), (0.30, 0.30, 0.34)
     gold = (1.0, 0.72, 0.22)
 
-    def box(u0, u1, v0, v1, h0, h1, tint=marble, layer="trim", sky=1.0):
+    def box(u0, u1, v0, v1, h0, h1, tint=marble, layer="marble", sky=1.0):
         mesh.box(f, u0, u1, v0, v1, h0, h1, layer, tint, sky=sky)
 
     def block(u0, u1, v0, v1, h):
@@ -154,11 +172,11 @@ def cathedral(mesh, solid, x, y, ux, uy):
         """Pinacle : un fut carre, puis une fleche."""
         box(u - w, u + w, v - w, v + w, h0, h0 + body)
         box(u - w * 1.3, u + w * 1.3, v - w * 1.3, v + w * 1.3, h0 + body, h0 + body + 0.5, shadow)
-        mesh.prism([f(u - w, v - w), f(u + w, v - w), f(u + w, v + w), f(u - w, v + w)], h0 + body + 0.5, h1, "trim", marble, taper=0.0)
+        mesh.prism([f(u - w, v - w), f(u + w, v - w), f(u + w, v + w), f(u - w, v + w)], h0 + body + 0.5, h1, "marble", marble, taper=0.0)
 
     def slope(u0, u1, v0, h0, v1, h1, tint=shadow):
         pts = [(*f(u0, v0), h0), (*f(u1, v0), h0), (*f(u1, v1), h1), (*f(u0, v1), h1)]
-        mesh.face(pts if v0 < v1 else pts[::-1], "trim", tint)
+        mesh.face(pts if v0 < v1 else pts[::-1], "marble", tint)
 
     def arch(cu, cv, w, h0, h1, axis, push, layer="glass", tint=(1, 1, 1)):
         """Baie en arc brise, posee contre un mur. axis 'u' : mur le long de u, 'v' : mur en travers."""
@@ -191,10 +209,10 @@ def cathedral(mesh, solid, x, y, ux, uy):
     box(-24, 4, -43, 43, g, 40)
     for a, b, rise in ((-24, -10, 1), (4, -10, -1)):
         pts = [(*f(a, -43), 40), (*f(a, 43), 40), (*f(b, 43), 49), (*f(b, -43), 49)]
-        mesh.face(pts[::-1] if rise > 0 else pts, "trim", shadow)
+        mesh.face(pts[::-1] if rise > 0 else pts, "marble", shadow)
     for s in (-1, 1):
         tri = [(*f(-24, s * 43), 40), (*f(4, s * 43), 40), (*f(-10, s * 43), 49)]
-        mesh.face(tri if s < 0 else tri[::-1], "trim", marble)
+        mesh.face(tri if s < 0 else tri[::-1], "marble", marble)
         arch(-10, s * 43, 5.2, 10, 37, "u", 0.2 * s)
         for u in (-19, -1):
             arch(u, s * 43, 2.0, 9, 30, "u", 0.2 * s)
@@ -204,8 +222,8 @@ def cathedral(mesh, solid, x, y, ux, uy):
     # Abside a pans.
     ring = [f(-58 + 21 * math.cos(t), 21 * math.sin(t)) for t in np.linspace(math.pi / 2, math.pi * 1.5, 7)]
     ring = ring + [f(-58, -21)] if False else ring
-    mesh.prism(ring, g, 38, "trim", marble)
-    mesh.prism(ring, 38, 50, "trim", shadow, taper=0.12)
+    mesh.prism(ring, g, 38, "marble", marble)
+    mesh.prism(ring, 38, 50, "marble", shadow, taper=0.12)
     solid.ring(ring, 0, 38, True)
     for i, t in enumerate(np.linspace(math.pi / 2, math.pi * 1.5, 7)):
         c, s_ = math.cos(t), math.sin(t)
@@ -230,9 +248,9 @@ def cathedral(mesh, solid, x, y, ux, uy):
                 a, b = s * v0, s * v1
                 for du, flip in ((-0.35, 1), (0.35, -1)):
                     pts = [(*f(u + du, a), h0 - 1.2), (*f(u + du, a), h0), (*f(u + du, b), h1), (*f(u + du, b), h1 - 1.6)]
-                    mesh.face(pts if flip * s > 0 else pts[::-1], "trim", marble)
+                    mesh.face(pts if flip * s > 0 else pts[::-1], "marble", marble)
                 top = [(*f(u - 0.35, a), h0), (*f(u + 0.35, a), h0), (*f(u + 0.35, b), h1), (*f(u - 0.35, b), h1)]
-                mesh.face(top[::-1] if s > 0 else top, "trim", marble)
+                mesh.face(top[::-1] if s > 0 else top, "marble", marble)
             if u + 9.5 < 60 and not -28 < u + 9.5 < 8:
                 arch(u + 4.75, s * 27, 2.2, 7, 21, "u", 0.15 * s)
                 arch(u + 4.75, s * 18, 1.6, 28.5, 34.4, "u", 0.15 * s)
@@ -256,13 +274,13 @@ def cathedral(mesh, solid, x, y, ux, uy):
             box(64, 69.6 - i * 0.2, v - 2.0, v + 2.0, 8 + i * (h - 12) / 3, 8.6 + i * (h - 12) / 3, shadow)
         spire(66.5, v, 1.5, h, h + 19, 6)
     for v, w, h in ((-25, 3.0, 11), (-13.2, 3.4, 13), (0, 4.6, 18), (13.2, 3.4, 13), (25, 3.0, 11)):
-        arch(66, v, w + 0.9, g, h + 2.2, "v", 0.25, "trim", shadow)
+        arch(66, v, w + 0.9, g, h + 2.2, "v", 0.25, "marble", shadow)
         arch(66, v, w, g, h, "v", 0.45, "wood", (0.55, 0.42, 0.34))
         tri = [(*f(66.7, v - w - 1.4), h * 0.72), (*f(66.7, v + w + 1.4), h * 0.72), (*f(66.7, v), h + 6)]
         rim = [(*f(66.6, v - w - 1.4), h * 0.72), (*f(66.6, v), h + 6), (*f(66.6, v), h + 4.6), (*f(66.6, v - w - 0.2), h * 0.72)]
-        mesh.face(rim[::-1], "trim", marble)
+        mesh.face(rim[::-1], "marble", marble)
         rim = [(*f(66.6, v + w + 1.4), h * 0.72), (*f(66.6, v), h + 6), (*f(66.6, v), h + 4.6), (*f(66.6, v + w + 0.2), h * 0.72)]
-        mesh.face(rim, "trim", marble)
+        mesh.face(rim, "marble", marble)
         del tri
     rose = [(*f(66.3, 8.0 * 0.82 * math.cos(t)), 34 + 6.6 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 28, endpoint=False)]
     mesh.face(rose, "glass")
@@ -271,7 +289,7 @@ def cathedral(mesh, solid, x, y, ux, uy):
         c, s_ = math.cos(t), math.sin(t)
         p = [(1.0 * c - 0.16 * s_, 1.0 * s_ + 0.16 * c), (6.5 * c - 0.16 * s_, 6.5 * s_ + 0.16 * c),
              (6.5 * c + 0.16 * s_, 6.5 * s_ - 0.16 * c), (1.0 * c + 0.16 * s_, 1.0 * s_ - 0.16 * c)]
-        mesh.face([(*f(66.5, a), 34 + b) for a, b in p][::-1], "trim", marble)
+        mesh.face([(*f(66.5, a), 34 + b) for a, b in p][::-1], "marble", marble)
     for v in (-13.2, 13.2):
         arch(66, v, 2.4, 22, 38, "v", 0.2)
     for v in (-25, 25):
@@ -279,8 +297,8 @@ def cathedral(mesh, solid, x, y, ux, uy):
     # Tour-lanterne et fleche.
     def octagon(r):
         return [f(-10 + r * math.cos(math.pi / 8 + math.pi * i / 4), r * math.sin(math.pi / 8 + math.pi * i / 4)) for i in range(8)]
-    mesh.prism(octagon(13.5), 44, 64, "trim", marble)
-    mesh.prism(octagon(14.4), 64, 65.2, "trim", shadow)
+    mesh.prism(octagon(13.5), 44, 64, "marble", marble)
+    mesh.prism(octagon(14.4), 64, 65.2, "marble", shadow)
     for i in range(8):
         t = math.pi * i / 4
         c, s_ = math.cos(t), math.sin(t)
@@ -290,12 +308,12 @@ def cathedral(mesh, solid, x, y, ux, uy):
         t += math.pi / 8
         spire(-10 + 14.2 * math.cos(t), 14.2 * math.sin(t), 1.1, 60, 84, 7)
         spire(-10 + 8.2 * math.cos(t), 8.2 * math.sin(t), 0.8, 74, 92, 5)
-    mesh.prism(octagon(10.5), 65.2, 76, "trim", marble, taper=0.72)
-    mesh.prism(octagon(6.0), 76, 92, "trim", marble, taper=0.7)
-    mesh.prism(octagon(4.6), 92, 93, "trim", shadow)
-    mesh.prism(octagon(3.6), 93, 124, "trim", marble, taper=0.06)
-    mesh.prism(octagon(0.9), 123, 125, "trim", gold)
-    mesh.prism(octagon(0.5), 125, 130, "trim", gold, taper=0.0)
+    mesh.prism(octagon(10.5), 65.2, 76, "marble", marble, taper=0.72)
+    mesh.prism(octagon(6.0), 76, 92, "marble", marble, taper=0.7)
+    mesh.prism(octagon(4.6), 92, 93, "marble", shadow)
+    mesh.prism(octagon(3.6), 93, 124, "marble", marble, taper=0.06)
+    mesh.prism(octagon(0.9), 123, 125, "marble", gold)
+    mesh.prism(octagon(0.5), 125, 130, "marble", gold, taper=0.0)
     for c in ((-60, 70, -31.5, 31.5, 26), (-24, 4, -46.5, 46.5, 40)):
         block(*c)
     return dark
@@ -399,7 +417,9 @@ def lamp(mesh, x, y, dx, dy):
 
 def bench(mesh, x, y, dx, dy):
     f = local(x, y, dx, dy)
-    mesh.box(f, -0.9, 0.9, -0.22, 0.22, 0.40, 0.47, "wood", bottom=True)
-    mesh.box(f, -0.9, 0.9, 0.20, 0.26, 0.47, 0.92, "wood", bottom=True)
+    for k in range(3):
+        mesh.box(f, -0.9, 0.9, -0.22 + 0.15 * k, -0.10 + 0.15 * k, 0.42, 0.46, "planks", bottom=True)
+    for k in range(2):
+        mesh.box(f, -0.9, 0.9, 0.22, 0.25, 0.56 + 0.20 * k, 0.70 + 0.20 * k, "planks", bottom=True)
     for u in (-0.75, 0.68):
         mesh.box(f, u, u + 0.07, -0.2, 0.24, 0, 0.40, "metal")

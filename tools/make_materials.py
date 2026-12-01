@@ -79,7 +79,47 @@ def layer(name, spec):
     if name == "metal":  # fer forge peint
         grain = 1 + 0.12 * (rng.random((SIZE, SIZE)) - 0.5)
         return np.repeat((0.16 * grain)[..., None], 3, -1), slope(grain, 1.5), np.full((SIZE, SIZE), 0.45)
+    if name in ("leafcard", "foliage"):
+        return leaves(name == "leafcard")
+    if name == "coat":  # peinture : tres fin grain d'orange
+        g = rng.random((SIZE, SIZE))
+        for _ in range(3):
+            g = (g + np.roll(g, 1, 0) + np.roll(g, 1, 1) + np.roll(g, (1, 1), (0, 1))) / 4
+        g = (g - g.mean()) / g.std()
+        return np.repeat(np.clip(0.74 + 0.012 * g, 0, 1)[..., None], 3, -1), slope(g, 0.10), np.full((SIZE, SIZE), 0.45)
     raise ValueError(name)
+
+
+def leaves(cut):
+    """Feuilles dessinees une a une : grappe decoupee, ou feuillage qui se repete."""
+    r = np.random.default_rng(21 if cut else 22)
+    y, x = np.mgrid[0:SIZE, 0:SIZE] / SIZE
+    color = np.ones((SIZE, SIZE, 3)) * np.array([0.40, 0.46, 0.30]) * (1.0 if cut else 0.45)
+    height, alpha = np.zeros((SIZE, SIZE)), np.zeros((SIZE, SIZE))
+    count = 170 if cut else 900
+    for k in range(count):
+        if cut:
+            a, d = r.uniform(0, 6.283), 0.40 * np.sqrt(r.random())
+            cx, cy = 0.5 + d * np.cos(a), 0.5 + d * np.sin(a)
+            turn = a + r.normal(0, 0.7)
+        else:
+            cx, cy, turn = r.random(), r.random(), r.uniform(0, 6.283)
+        length, depth = r.uniform(0.050, 0.085), k / count
+        dx, dy = x - cx, y - cy
+        if not cut:
+            dx, dy = (dx + 0.5) % 1 - 0.5, (dy + 0.5) % 1 - 0.5
+        u = (dx * np.cos(turn) + dy * np.sin(turn)) / length
+        v = (-dx * np.sin(turn) + dy * np.cos(turn)) / length
+        half_ = 0.52 * np.sqrt(np.clip(1 - u * u, 0, 1)) * (1 - 0.28 * u)  # ovale, pointu au bout
+        inside = (np.abs(u) < 1) & (np.abs(v) < half_)
+        tone = r.uniform(0.72, 1.18) * (0.62 + 0.45 * depth)
+        hue = np.array([0.84 + r.uniform(-0.10, 0.12), 1.0, 0.52 + r.uniform(-0.08, 0.08)]) * 0.72
+        vein = 1 + 0.16 * np.exp(-(v / 0.06) ** 2) - 0.06 * (np.sin((u * 5 - np.abs(v) * 4) * 6.283) > 0.6)
+        shade = tone * vein * (0.92 + 0.16 * np.clip(v / np.maximum(half_, 1e-3), -1, 1))
+        color = np.where(inside[..., None], hue * shade[..., None], color)
+        height = np.where(inside, depth + 0.25 * (1 - np.abs(v) / np.maximum(half_, 1e-3)), height)
+        alpha = np.where(inside, 1.0, alpha)
+    return np.clip(color, 0, 1), slope(height, 2.0), alpha if cut else np.full((SIZE, SIZE), 0.12)
 
 
 def blocks(channel):
@@ -141,8 +181,17 @@ relief = [[] for _ in range(mips)]
 for name, spec in LAYERS.items():
     color, normal, polish = layer(name, spec)
     color, n = np.clip(color, 0, 1) ** 2.2, normal * 2 - 1
+    cover = (polish > 0.4).mean()
     for m in range(mips):
-        albedo[m].append(join(bc4(polish), bc1(color ** (1 / 2.2))))
+        if name == "leafcard" and 0 < m < 8:  # garde la meme quantite de feuilles au loin
+            lo, hi = 0.3, 6.0
+            for _ in range(18):
+                k = (lo + hi) / 2
+                lo, hi = (k, hi) if (np.clip(polish * k, 0, 1) > 0.4).mean() < cover else (lo, k)
+            shown = np.clip(polish * lo, 0, 1)
+        else:
+            shown = polish
+        albedo[m].append(join(bc4(shown), bc1(color ** (1 / 2.2))))
         relief[m].append(join(bc4(np.clip(n[..., 0] * 0.5 + 0.5, 0, 1)), bc4(np.clip(n[..., 1] * 0.5 + 0.5, 0, 1))))
         if m + 1 < mips:
             color, n, polish = half(color), half(n), half(polish)

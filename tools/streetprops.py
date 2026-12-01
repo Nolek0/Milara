@@ -5,9 +5,16 @@ Dessins propres a Milara : aucune marque, aucun modele existant.
 import math
 import random
 
-from citymesh import Mesh, bench, circle, lamp, local, tree
+import details
+from citymesh import Mesh as Flat, bench, circle, lamp, local
 
-PLAIN = "trim"  # matiere neutre, teintee
+
+
+class Mesh(Flat):
+    rounded = True
+
+
+PLAIN = "coat"  # metal peint ou plastique, teinte
 DARK = (0.10, 0.10, 0.11)
 GREY = (0.45, 0.45, 0.46)
 F = local(0, 0, 1, 0)
@@ -26,14 +33,19 @@ def wheel(m, x, y, r, half):
         m.face([(ax, y + half, az), (bx, y + half, bz), (bx, y - half, bz), (ax, y - half, az)], PLAIN, DARK)
 
 
-def blob(m, x, y, z, r, h, tint, layer="leaves", n=6):
+def blob(m, x, y, z, r, h, tint, layer="foliage", n=8):
+    if layer == "foliage":
+        tint = tuple(min(c * 1.55 + 0.03, 1.0) for c in tint)
     rows = [(0.0, 0.75), (0.45, 1.0), (0.85, 0.62), (1.0, 0.0)]
     for (z0, r0), (z1, r1) in zip(rows, rows[1:]):
         for i in range(n):
             a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
             p = [(x + r * r0 * math.cos(a), y + r * r0 * math.sin(a), z + h * z0), (x + r * r0 * math.cos(b), y + r * r0 * math.sin(b), z + h * z0),
                  (x + r * r1 * math.cos(b), y + r * r1 * math.sin(b), z + h * z1), (x + r * r1 * math.cos(a), y + r * r1 * math.sin(a), z + h * z1)]
-            m.face(p[:3] if r1 == 0 else p, layer, tint, sky=0.65 + 0.35 * z1)
+            na, nb = (math.cos(a), math.sin(a)), (math.cos(b), math.sin(b))
+            n0, n1 = z0 * 1.6 - 0.5, z1 * 1.6 - 0.5
+            nn = [(*na, n0), (*nb, n0), (*nb, n1), (*na, n1)] if r1 else [(*na, n0), (*nb, n0), (0, 0, 1)]
+            m.smooth(p[:3] if r1 == 0 else p, nn, layer, tint, 0.65 + 0.35 * z1)
 
 
 def car(kind, paint):
@@ -49,24 +61,24 @@ def car(kind, paint):
     w = width / 2
     for s in (-1, 1):
         pts = [(x, s * w, z) for x, z in body]
-        m.face(pts if s > 0 else pts[::-1], PLAIN, paint)
+        m.face(pts if s > 0 else pts[::-1], "paint", paint)
     for (x0, z0), (x1, z1) in zip(body, body[1:]):
-        m.face([(x0, w, z0), (x0, -w, z0), (x1, -w, z1), (x1, w, z1)], PLAIN, paint)
+        m.face([(x0, w, z0), (x0, -w, z0), (x1, -w, z1), (x1, w, z1)], "paint", paint)
     m.face([(body[0][0], -w, 0.35), (body[0][0], w, 0.35), (body[-1][0], w, 0.35), (body[-1][0], -w, 0.35)], PLAIN, DARK, sky=0.3)
     if cabin:
         t = w - 0.18
         for (x0, z0), (x1, z1) in zip(cabin, cabin[1:]):
             y0, y1 = (w - 0.03 if z0 < 1.2 else t), (w - 0.03 if z1 < 1.2 else t)
             glass = abs(z0 - z1) > 0.2
-            m.face([(x0, y0, z0), (x0, -y0, z0), (x1, -y1, z1), (x1, y1, z1)], "glass" if glass else PLAIN, (1, 1, 1) if glass else paint)
+            m.face([(x0, y0, z0), (x0, -y0, z0), (x1, -y1, z1), (x1, y1, z1)], "carglass" if glass else PLAIN, (1, 1, 1) if glass else paint)
         for s in (-1, 1):
             pts = [(x, s * (w - 0.03 if z < 1.2 else t), z) for x, z in cabin]
-            m.face(pts if s > 0 else pts[::-1], "glass")
+            m.face(pts if s > 0 else pts[::-1], "carglass")
     else:
         for s in (-1, 1):
             pts = [(0.35, s * (w + 0.01), 1.25), (0.35, s * (w + 0.01), 1.85), (0.95, s * (w + 0.01), 1.85), (1.5, s * (w + 0.01), 1.25)]
-            m.face(pts if s > 0 else pts[::-1], "glass")
-        m.face([(1.66, w - 0.12, 1.2), (1.66, -w + 0.12, 1.2), (0.98, -w + 0.12, 2.0), (0.98, w - 0.12, 2.0)][::-1], "glass")
+            m.face(pts if s > 0 else pts[::-1], "carglass")
+        m.face([(1.66, w - 0.12, 1.2), (1.66, -w + 0.12, 1.2), (0.98, -w + 0.12, 2.0), (0.98, w - 0.12, 2.0)][::-1], "carglass")
     for x in (-length * 0.31, length * 0.31):
         for s in (-1, 1):
             wheel(m, x, s * (w - 0.08), 0.31, 0.11)
@@ -84,8 +96,8 @@ def scooter(paint):
     box(m, -0.75, 0.0, -0.17, 0.17, 0.38, 0.72, paint)
     box(m, -0.70, 0.02, -0.15, 0.15, 0.72, 0.82, DARK)
     box(m, -0.05, 0.42, -0.16, 0.16, 0.24, 0.32, paint, bottom=True)
-    m.face([(0.40, -0.2, 0.3), (0.40, 0.2, 0.3), (0.56, 0.17, 1.0), (0.56, -0.17, 1.0)], PLAIN, paint)
-    m.face([(0.56, -0.17, 1.0), (0.56, 0.17, 1.0), (0.40, 0.2, 0.3), (0.40, -0.2, 0.3)], PLAIN, paint)
+    m.face([(0.40, -0.2, 0.3), (0.40, 0.2, 0.3), (0.56, 0.17, 1.0), (0.56, -0.17, 1.0)], "paint", paint)
+    m.face([(0.56, -0.17, 1.0), (0.56, 0.17, 1.0), (0.40, 0.2, 0.3), (0.40, -0.2, 0.3)], "paint", paint)
     box(m, 0.42, 0.50, -0.33, 0.33, 1.0, 1.05, DARK, bottom=True)
     box(m, 0.50, 0.60, -0.08, 0.08, 0.86, 1.0, (0.9, 0.9, 0.85))
     return m
@@ -98,7 +110,7 @@ def bicycle(paint):
     for x0, z0, x1, z1 in ((-0.52, 0.33, -0.1, 0.85), (-0.1, 0.85, 0.42, 0.85), (0.0, 0.35, 0.42, 0.85), (0.0, 0.35, -0.15, 0.9), (0.52, 0.33, 0.40, 1.0)):
         for y in (-0.02, 0.02):
             p = [(x0, y, z0 - 0.025), (x1, y, z1 - 0.025), (x1, y, z1 + 0.025), (x0, y, z0 + 0.025)]
-            m.face(p if y < 0 else p[::-1], PLAIN, paint)
+            m.face(p if y < 0 else p[::-1], "paint", paint)
     box(m, -0.26, -0.04, -0.07, 0.07, 0.90, 0.95, DARK, bottom=True)
     box(m, 0.36, 0.42, -0.26, 0.26, 1.0, 1.03, DARK, bottom=True)
     return m
@@ -137,7 +149,7 @@ def bollard():
 
 def planter(flowers):
     m = Mesh()
-    box(m, -0.3, 0.3, -0.8, 0.8, 0, 0.5, (0.62, 0.52, 0.44), "stone")
+    box(m, -0.3, 0.3, -0.8, 0.8, 0, 0.5, (0.80, 0.74, 0.66), "concrete")
     for k, y in enumerate((-0.5, 0.0, 0.5)):
         blob(m, 0, y, 0.45, 0.36, 0.55 + 0.1 * (k % 2), (0.13, 0.25, 0.08))
         blob(m, 0.05, y + 0.1, 0.80, 0.16, 0.2, flowers, PLAIN, 5)
@@ -146,7 +158,7 @@ def planter(flowers):
 
 def pot():
     m = Mesh()
-    m.prism(circle(0, 0, 0.26, 8), 0, 0.5, PLAIN, (0.60, 0.28, 0.18), taper=1.25)
+    m.prism(circle(0, 0, 0.26, 10), 0, 0.5, "clay", (0.72, 0.36, 0.24), taper=1.25)
     blob(m, 0, 0, 0.48, 0.5, 0.95, (0.12, 0.24, 0.09))
     return m
 
@@ -162,7 +174,7 @@ def bush(seed):
 
 def hedge():
     m = Mesh()
-    m.box(F, -1.6, 1.6, -0.35, 0.35, 0, 1.05, "leaves", (0.11, 0.22, 0.07))
+    m.box(F, -1.6, 1.6, -0.35, 0.35, 0, 1.05, "foliage", (0.24, 0.34, 0.15))
     return m
 
 
@@ -189,7 +201,7 @@ def cypress():
 
 
 def kiosk():
-    m = Mesh()
+    m = Flat()
     ring = circle(0, 0, 1.6, 6)
     m.prism(ring, 0, 2.4, PLAIN, (0.08, 0.20, 0.15))
     m.prism(circle(0, 0, 2.1, 6), 2.4, 2.55, PLAIN, (0.06, 0.15, 0.11))
@@ -206,7 +218,7 @@ def shelter():
     box(m, -0.7, 0.7, -2.0, 2.0, 2.45, 2.55, DARK, bottom=True)
     for y in (-1.9, 1.9):
         box(m, -0.65, -0.55, y - 0.05, y + 0.05, 0, 2.45, DARK)
-    box(m, -0.62, -0.58, -1.85, 1.85, 0.3, 2.2, (1, 1, 1), "glass")
+    box(m, -0.62, -0.58, -1.85, 1.85, 0.3, 2.2, (1, 1, 1), "carglass")
     box(m, -0.5, -0.1, -1.2, 1.2, 0.42, 0.48, (0.7, 0.5, 0.4), "wood", bottom=True)
     box(m, -0.6, 0.5, 1.95, 2.02, 0.5, 2.1, (0.85, 0.80, 0.70))
     return m
@@ -283,10 +295,10 @@ def stall(cloth):
             box(m, x - 0.03, x + 0.03, y - 0.03, y + 0.03, 0, 2.3, GREY)
     for s in (-1, 1):
         p = [(s * 1.25, -1.6, 2.2), (s * 1.25, 1.6, 2.2), (0, 1.6, 2.75), (0, -1.6, 2.75)]
-        m.face(p if s > 0 else p[::-1], PLAIN, cloth)
+        m.face(p if s > 0 else p[::-1], "fabric", cloth)
         p = [(a, b, c - 0.02) for a, b, c in p]
-        m.face(p[::-1] if s > 0 else p, PLAIN, cloth, sky=0.5)
-    box(m, -0.6, 0.6, -1.4, 1.4, 0.0, 0.85, (0.6, 0.5, 0.42), "wood")
+        m.face(p[::-1] if s > 0 else p, "fabric", cloth, sky=0.5)
+    box(m, -0.6, 0.6, -1.4, 1.4, 0.0, 0.85, (0.9, 0.85, 0.8), "planks")
     r = random.Random(2)
     for i in range(3):
         for j in range(5):
@@ -300,8 +312,8 @@ def cafe(cloth):
     m.prism(circle(0, 0, 0.04, 5), 0, 2.5, "metal", cap=False)
     ring = circle(0, 0, 1.6, 8)
     for a, b in zip(ring, ring[1:] + ring[:1]):
-        m.face([(*a, 2.15), (*b, 2.15), (0, 0, 2.75)], PLAIN, cloth)
-        m.face([(*b, 2.14), (*a, 2.14), (0, 0, 2.72)], PLAIN, cloth, sky=0.5)
+        m.face([(*a, 2.15), (*b, 2.15), (0, 0, 2.75)], "fabric", cloth)
+        m.face([(*b, 2.14), (*a, 2.14), (0, 0, 2.72)], "fabric", cloth, sky=0.5)
     m.prism(circle(0, 0, 0.45, 8), 0.70, 0.75, "wood")
     for q in circle(0, 0, 0.95, 3, 0.4):
         f = local(*q, 1, 0)
@@ -320,7 +332,7 @@ def person(shirt, trousers, skin, hair, sitting=False):
         else:
             box(m, -0.08, 0.08, y - 0.07, y + 0.07, 0.06, 0.85, trousers)
             box(m, -0.09, 0.17, y - 0.07, y + 0.07, 0.0, 0.08, DARK)
-    m.prism([(-0.12, -0.2), (0.12, -0.2), (0.12, 0.2), (-0.12, 0.2)], 0.82 + z, 1.45 + z, PLAIN, shirt, taper=0.92)
+    m.prism([(-0.12, -0.2), (0.12, -0.2), (0.12, 0.2), (-0.12, 0.2)], 0.82 + z, 1.45 + z, "fabric", shirt, taper=0.92)
     for y in (-0.26, 0.26):
         box(m, -0.06, 0.06, y - 0.05, y + 0.05, 0.85 + z, 1.42 + z, shirt)
         box(m, -0.05, 0.05, y - 0.04, y + 0.04, 0.76 + z, 0.85 + z, skin, bottom=True)
@@ -340,7 +352,7 @@ def tram():
         box(m, x0, x1, -1.15, 1.15, 0.30, 1.25, red, bottom=True)
         box(m, x0, x1, -1.15, 1.15, 1.25, 1.32, cream)
         box(m, x0, x1, -1.15, 1.15, 2.45, 2.95, cream)
-        box(m, x0 + 0.05, x1 - 0.05, -1.12, 1.12, 1.32, 2.45, (1, 1, 1), "glass")
+        box(m, x0 + 0.05, x1 - 0.05, -1.12, 1.12, 1.32, 2.45, (1, 1, 1), "carglass")
         for k in range(5):
             x = x0 + (x1 - x0) * k / 4
             for s in (-1, 1):
@@ -360,7 +372,7 @@ def tram():
 def balcony(plants):
     """Contre un mur : sortie vers +x, largeur en y, dalle en z = 0."""
     m = Mesh()
-    box(m, 0, 0.85, -0.95, 0.95, -0.15, 0.0, (0.75, 0.70, 0.62), bottom=True)
+    box(m, 0, 0.85, -0.95, 0.95, -0.15, 0.0, (0.85, 0.80, 0.72), "concrete", bottom=True)
     box(m, 0.80, 0.84, -0.95, 0.95, 0.95, 1.0, DARK, bottom=True)
     for k in range(11):
         y = -0.95 + 1.88 * k / 10
@@ -369,7 +381,7 @@ def balcony(plants):
         box(m, 0, 0.84, y, y + 0.04, 0.95, 1.0, DARK, bottom=True)
         box(m, 0.40, 0.42, y, y + 0.03, 0, 0.95, DARK)
     if plants:
-        box(m, 0.84, 1.02, -0.85, 0.85, 0.70, 0.90, (0.55, 0.26, 0.17), bottom=True)
+        box(m, 0.84, 1.02, -0.85, 0.85, 0.70, 0.90, (0.72, 0.36, 0.24), "clay", bottom=True)
         for k in range(5):
             y = -0.7 + 0.35 * k
             blob(m, 0.95, y, 0.72, 0.22, 0.45, (0.13, 0.27, 0.08), n=5)
@@ -384,9 +396,9 @@ def awning(cloth):
     for k in range(stripes):
         y0, y1 = -1.25 + 2.5 * k / stripes, -1.25 + 2.5 * (k + 1) / stripes
         c = cloth if k % 2 else (0.85, 0.81, 0.72)
-        m.face([(1.25, y0, -0.65), (1.25, y1, -0.65), (0.02, y1, 0), (0.02, y0, 0)], PLAIN, c)
-        m.face([(0.02, y0, -0.02), (0.02, y1, -0.02), (1.25, y1, -0.67), (1.25, y0, -0.67)], PLAIN, c, sky=0.5)
-        m.face([(1.25, y0, -0.9), (1.25, y1, -0.9), (1.25, y1, -0.65), (1.25, y0, -0.65)], PLAIN, c)
+        m.face([(1.25, y0, -0.65), (1.25, y1, -0.65), (0.02, y1, 0), (0.02, y0, 0)], "fabric", c)
+        m.face([(0.02, y0, -0.02), (0.02, y1, -0.02), (1.25, y1, -0.67), (1.25, y0, -0.67)], "fabric", c, sky=0.5)
+        m.face([(1.25, y0, -0.9), (1.25, y1, -0.9), (1.25, y1, -0.65), (1.25, y0, -0.65)], "fabric", c)
     return m
 
 
@@ -424,8 +436,8 @@ def antenna():
 
 def chimney():
     m = Mesh()
-    box(m, -0.4, 0.4, -0.55, 0.55, -0.2, 1.5, (0.62, 0.36, 0.26))
-    box(m, -0.48, 0.48, -0.63, 0.63, 1.5, 1.65, (0.5, 0.45, 0.4))
+    box(m, -0.4, 0.4, -0.55, 0.55, -0.2, 1.5, (1, 1, 1), "brick")
+    box(m, -0.48, 0.48, -0.63, 0.63, 1.5, 1.65, (0.7, 0.66, 0.6), "concrete")
     return m
 
 
@@ -443,10 +455,10 @@ def statue():
     m = Mesh()
     stone, bronze = (0.85, 0.82, 0.76), (0.20, 0.30, 0.25)
     for k, (w, h0, h1) in enumerate(((2.2, 0, 0.3), (1.7, 0.3, 0.6), (1.1, 0.6, 2.8), (1.3, 2.8, 3.0))):
-        box(m, -w, w, -w * 0.8, w * 0.8, h0, h1, stone, "stone")
-    m.prism([(-0.35, -0.3), (0.35, -0.3), (0.35, 0.3), (-0.35, 0.3)], 3.0, 4.6, PLAIN, bronze, taper=1.3)
-    m.prism(circle(0, 0, 0.55, 6), 4.6, 5.6, PLAIN, bronze, taper=0.8)
-    m.prism(circle(0, 0, 0.22, 7), 5.6, 6.15, PLAIN, bronze)
+        box(m, -w, w, -w * 0.8, w * 0.8, h0, h1, stone, "marble")
+    m.prism([(-0.35, -0.3), (0.35, -0.3), (0.35, 0.3), (-0.35, 0.3)], 3.0, 4.6, "bronze", bronze, taper=1.3)
+    m.prism(circle(0, 0, 0.55, 6), 4.6, 5.6, "bronze", bronze, taper=0.8)
+    m.prism(circle(0, 0, 0.22, 7), 5.6, 6.15, "bronze", bronze)
     box(m, 0.2, 1.1, 0.35, 0.55, 5.2, 5.4, bronze, bottom=True)
     return m
 
@@ -454,7 +466,7 @@ def statue():
 def boat(hull):
     m = Mesh()
     outline = [(-3.2, -0.8), (2.0, -0.9), (3.6, 0.0), (2.0, 0.9), (-3.2, 0.8)]
-    m.prism(outline, 0, 0.75, PLAIN, hull, top="wood")
+    m.prism(outline, 0, 0.75, PLAIN, hull, top="planks")
     box(m, -2.4, -0.4, -0.6, 0.6, 0.75, 1.6, (0.85, 0.82, 0.74))
     return m
 
@@ -464,14 +476,10 @@ def build():
     out = {}
     r = random.Random(3)
 
-    class Rng:
-        def random(self):
-            return r.random()
 
     for k in range(4):
-        out[f"arbre_{k}"] = (Mesh(), 170)
-        tree(out[f"arbre_{k}"][0], 0, 0, 1.0, Rng())
-    out["cypres"] = (cypress(), 170)
+        out[f"arbre_{k}"] = (details.tree_far(k), 170)
+    out["cypres"] = (details.cypress_far(), 170)
     out["lampe"] = (Mesh(), 150)
     lamp(out["lampe"][0], 0, 0, 1, 0)
     out["banc"] = (Mesh(), 80)
@@ -484,7 +492,7 @@ def build():
         out[f"enseigne_{k}"] = (blade(c), 70)
     for k, c in enumerate(((0.45, 0.13, 0.10), (0.10, 0.20, 0.32), (0.50, 0.34, 0.10), (0.16, 0.26, 0.19))):
         out[f"conteneur_{k}"] = (Mesh(), 320)
-        box(out[f"conteneur_{k}"][0], -3.0, 3.0, -1.2, 1.2, 0, 2.6, c)
+        box(out[f"conteneur_{k}"][0], -3.0, 3.0, -1.2, 1.2, 0, 2.6, tuple(min(x * 1.25, 1) for x in c), "corrugated")
     paints = [(0.75, 0.75, 0.74), (0.08, 0.08, 0.09), (0.42, 0.06, 0.05), (0.08, 0.15, 0.32), (0.35, 0.36, 0.37), (0.55, 0.50, 0.38)]
     for kind, choice in (("citadine", (0, 2, 3, 5)), ("berline", (1, 3, 4, 0)), ("fourgon", (0, 4))):
         for c in choice:

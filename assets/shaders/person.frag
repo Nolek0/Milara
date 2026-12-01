@@ -62,11 +62,11 @@ void main()
     vec3 bounce = vec3(0.36, 0.27, 0.20);
     vec3 skyLight = vec3(0.76, 0.74, 0.72);
     vec3 ambient = mix(bounce, skyLight, n.y * 0.5 + 0.5);
-    vec3 light = vec3(3.1, 2.56, 2.0);
+    vec3 light = (uFlags & 4) != 0 ? vec3(2.85, 2.52, 2.20) : vec3(3.1, 2.56, 2.0); // la peau vire moins a l'orange
     vec3 middle = normalize(uSunDirection + eye);
     float gloss = clamp(1.0 - uRough, 0.0, 1.0);
-    float power = exp2(2.0 + 8.0 * gloss);
-    float strength = (uFlags & 8) != 0 ? 0.6 : (uFlags & 32) != 0 ? 0.012 : (uFlags & 4) != 0 ? 0.028 : 0.010;
+    float power = min(exp2(2.0 + 8.0 * gloss), (uFlags & 32) != 0 ? 40.0 : 2000.0);
+    float strength = (uFlags & 8) != 0 ? 0.6 : (uFlags & 32) != 0 ? 0.003 : (uFlags & 4) != 0 ? 0.028 : 0.010;
     float shine = (power * 0.125 + 1.0) * pow(max(dot(n, middle), 0.0), power);
     vec3 color;
     if ((uFlags & 8) != 0) { // or : surtout des reflets

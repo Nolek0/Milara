@@ -53,3 +53,13 @@ Bouton « - » (menu), puis couper dans cet ordre : reflets des vitres, ombres. 
 
 ## Commandes
 Stick gauche : marcher / trotter. B : sprint. A : sauter. Clic du stick gauche : s'accroupir. ZR : coup de poing. Stick droit : caméra. Y : 30/60 FPS. - : menu. + et - ensemble : quitter.
+
+# 1er décembre, suite : murs, modèles et textures
+
+- **Passants** : `tools/make_ville.py` fabrique `obstacles.bin`, une carte des murs, de l'eau et des objets (une case de 50 cm). L'IA la suit (`ai/src/obstacles.cpp`) : trottoir décalé, contournements calculés, personne ne naît dans un endroit fermé. Test `personne_dans_les_murs` : 235 passants pendant 2 minutes, 0 position dans un mur. Luca est aussi arrêté par les bancs, scooters, vélos, poubelles, haies.
+- **Modèles de près** (`tools/details.py`, à moins de 42 m) : voitures arrondies, roues rondes à jantes, arbres et buissons à feuilles découpées, scooters, vélos, gens assis. Plus loin, versions simples.
+- **Textures** : 30 matières au lieu de 12 (15 nouvelles photos Poly Haven CC0, 3 dessinées par le script). Façades en crépi neuf, crépi ancien ou brique avec relief, rez-de-chaussée en marbre, pierre ou béton, rideaux de fer, toits en tuile, ardoise ou béton, herbe, dalles et pavés sur les places, carrosserie vernie, vitres lisses, tissu, bronze, terre cuite, tôle.
+- `assets/textures/materials.mta` (84 Mo) n'est plus dans Git : le refaire avec `tools/make_materials.py`, ou le prendre dans la release.
+- Compiler sur PC : effacer aussi `ai/milara_ai.dir` quand un en-tête de l'IA change, sinon le jeu plante (chemins trop longs).
+- Reste simple : trams, bateaux, kiosques, lampadaires, objets vus de loin. Textures des personnages inchangées.
+- Mèches noires sur le haut des oreilles de Luca : pas corrigé.

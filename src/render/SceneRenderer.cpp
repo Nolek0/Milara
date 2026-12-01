@@ -17,13 +17,15 @@
 namespace milara {
 
 namespace {
+constexpr float kNear = 42.0f; // metres : en deca, les objets ont leur version detaillee
 const glm::vec3 kSun = glm::normalize(glm::vec3(0.50f, 0.56f, 0.16f)); // fin d'apres-midi
 }
 
 bool SceneRenderer::init(float characterRadius, float characterHeight)
 {
     ready_ = surface_.load("box.vert", "box.frag")
-        && groundShader_.load("box.vert", "box.frag", "#define GROUND\n") && sky_.load("sky.vert", "sky.frag") && post_.init();
+        && groundShader_.load("box.vert", "box.frag", "#define GROUND\n")
+        && leafShader_.load("box.vert", "box.frag", "#define LEAVES\n") && sky_.load("sky.vert", "sky.frag") && post_.init();
     if (!ready_)
         return false;
     shadowsReady_ = shadows_.init();
@@ -42,6 +44,7 @@ void SceneRenderer::shutdown()
     streamer_.reset();
     surface_.destroy();
     groundShader_.destroy();
+    leafShader_.destroy();
     sky_.destroy();
     person_.destroy();
     probe_.destroy();
@@ -54,6 +57,9 @@ void SceneRenderer::shutdown()
     for (StaticModel& model : propModels_)
         model.shutdown();
     propModels_.clear();
+    for (StaticModel& model : propNear_)
+        model.shutdown();
+    propNear_.clear();
     propCells_.clear();
     materials_.shutdown();
     shadows_.shutdown();
@@ -193,7 +199,7 @@ void SceneRenderer::unload(Placed& placed)
 }
 
 bool SceneRenderer::loadProps(
-    const std::vector<std::string>& models, const std::vector<float>& ranges, const std::string& file)
+    const std::vector<std::string>& models, const std::vector<float>& ranges, const std::vector<std::string>& near, const std::string& file)
 {
     constexpr float kCell = 64.0f;
     for (const std::string& name : models) {
@@ -203,6 +209,16 @@ bool SceneRenderer::loadProps(
         StaticModel model;
         model.init(data);
         propModels_.push_back(model);
+    }
+    propNear_.resize(propModels_.size());
+    propLeafy_.resize(propModels_.size(), false);
+    propNearVisible_.resize(propModels_.size());
+    for (std::size_t i = 0; i < std::min(near.size(), propNear_.size()); ++i) {
+        ModelData data;
+        if (near[i].empty() || !data.load(paths::asset("models/" + near[i])))
+            continue;
+        propNear_[i].init(data);
+        propLeafy_[i] = std::any_of(data.vertices.begin(), data.vertices.end(), [](const ModelData::Vertex& v) { return v.color[3] == 26; });
     }
     propRanges_ = ranges;
     propRanges_.resize(propModels_.size(), 150.0f);
@@ -253,6 +269,8 @@ void SceneRenderer::gatherProps(const View& view)
         list.clear();
     for (std::vector<BoxInstance>& list : propCasters_)
         list.clear();
+    for (std::vector<BoxInstance>& list : propNearVisible_)
+        list.clear();
     const glm::vec2 eye(view.position.x, view.position.z);
     const glm::vec2 forward = glm::normalize(glm::vec2(view.forward.x, view.forward.z) + glm::vec2(1e-5f));
     for (PropCell& propCell : propCells_) {
@@ -278,7 +296,8 @@ void SceneRenderer::gatherProps(const View& view)
             const float d = glm::length(glm::vec2(p.x, p.z) - eye);
             const float range = propRanges_[static_cast<std::size_t>(item.first)];
             if (ahead && d < range && glm::dot(glm::vec2(p.x, p.z) - eye, forward) > -6.0f) {
-                std::vector<BoxInstance>& list = propVisible_[static_cast<std::size_t>(item.first)];
+                const std::size_t m = static_cast<std::size_t>(item.first);
+                std::vector<BoxInstance>& list = d < kNear && propNear_[m].loaded() ? propNearVisible_[m] : propVisible_[m];
                 list.push_back(item.second);
                 const float grow = (range - d) / (range * 0.10f); // grandit en arrivant, au lieu d'apparaitre d'un coup
                 if (grow < 1.0f) {
@@ -304,7 +323,7 @@ void SceneRenderer::gatherMoving(const View& view)
         const BoxInstance place{item.second, {1.0f, 1.0f, 1.0f, static_cast<float>(Material::Textured)}};
         const glm::vec3 to = glm::vec3(item.second[3]) - view.position;
         if (glm::dot(to, forward) > -5.0f)
-            propVisible_[m].push_back(place);
+            (glm::length(to) < kNear && propNear_[m].loaded() ? propNearVisible_ : propVisible_)[m].push_back(place);
         if (glm::length(to) < 45.0f)
             propCasters_[m].push_back(place);
     }
@@ -518,6 +537,18 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     for (std::size_t i = 0; i < propModels_.size(); ++i) {
         propModels_[i].draw(propVisible_[i]);
         triangles_ += propModels_[i].triangles() * static_cast<int>(propVisible_[i].size());
+        if (!propLeafy_[i] && !propNearVisible_[i].empty()) {
+            propNear_[i].draw(propNearVisible_[i]);
+            triangles_ += propNear_[i].triangles() * static_cast<int>(propNearVisible_[i].size());
+        }
+    }
+    // Les feuilles decoupees a part : elles percent leur image.
+    prepare(leafShader_);
+    for (std::size_t i = 0; i < propModels_.size(); ++i) {
+        if (propLeafy_[i] && !propNearVisible_[i].empty()) {
+            propNear_[i].draw(propNearVisible_[i]);
+            triangles_ += propNear_[i].triangles() * static_cast<int>(propNearVisible_[i].size());
+        }
     }
     // Le sol a part : lui seul se perce au-dessus de l'eau.
     prepare(groundShader_);

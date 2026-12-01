@@ -35,7 +35,8 @@ public:
     // Morceau de ville, limites connues d'avance. ground : carte du sol, vide sinon.
     bool addSector(const std::string& file, float range, const std::string& ground, const glm::vec3& low, const glm::vec3& high);
     // Objets repetes (arbres, lampadaires), tous en memoire, dessines pres de la camera.
-    bool loadProps(const std::vector<std::string>& models, const std::vector<float>& ranges, const std::string& file);
+    bool loadProps(const std::vector<std::string>& models, const std::vector<float>& ranges, const std::vector<std::string>& near,
+        const std::string& file);
     // Objets en mouvement de cette image (voitures) : numero du modele d'objet, et place.
     void setMoving(const std::vector<std::pair<int, glm::mat4>>& places) { moving_ = places; }
     // Charge et libere les morceaux autour de ce point. wait : attend que tout soit la.
@@ -106,12 +107,16 @@ private:
     std::vector<const Placed*> ordered_;
     std::vector<std::pair<float, std::size_t>> wanted_;
     Shader groundShader_;
+    Shader leafShader_; // feuilles decoupees
     Shader person_;
     Shader personShadow_;
     bool peopleReady_ = false;
     std::vector<StaticModel> propModels_;
     std::vector<float> propRanges_;
     float propFar_ = 0.0f;
+    std::vector<StaticModel> propNear_; // versions detaillees, pour les objets proches
+    std::vector<bool> propLeafy_;
+    std::vector<std::vector<BoxInstance>> propNearVisible_;
     std::vector<std::vector<BoxInstance>> propVisible_;
     std::vector<std::vector<BoxInstance>> propCasters_;
     std::vector<PropCell> propCells_;

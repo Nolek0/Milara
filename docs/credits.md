@@ -16,6 +16,21 @@
 | Photo de matière concrete_pavement | 1k | CC0 | https://polyhaven.com/a/concrete_pavement |
 | Photo de matière wood_cabinet_worn_long | 1k | CC0 | https://polyhaven.com/a/wood_cabinet_worn_long |
 | Photo de matière beige_wall_001 | 1k | CC0 | https://polyhaven.com/a/beige_wall_001 |
+| Photo de matière grass_ground | 1k | CC0 | https://polyhaven.com/a/grass_ground |
+| Photo de matière bark_platanus | 1k | CC0 | https://polyhaven.com/a/bark_platanus |
+| Photo de matière brick_wall_006 | 1k | CC0 | https://polyhaven.com/a/brick_wall_006 |
+| Photo de matière marble_01 | 1k | CC0 | https://polyhaven.com/a/marble_01 |
+| Photo de matière cobblestone_floor_08 | 1k | CC0 | https://polyhaven.com/a/cobblestone_floor_08 |
+| Photo de matière concrete_wall_007 | 1k | CC0 | https://polyhaven.com/a/concrete_wall_007 |
+| Photo de matière corrugated_iron_02 | 1k | CC0 | https://polyhaven.com/a/corrugated_iron_02 |
+| Photo de matière cotton_jersey | 1k | CC0 | https://polyhaven.com/a/cotton_jersey |
+| Photo de matière weathered_brown_planks | 1k | CC0 | https://polyhaven.com/a/weathered_brown_planks |
+| Photo de matière roof_slates_02 | 1k | CC0 | https://polyhaven.com/a/roof_slates_02 |
+| Photo de matière plastered_wall_04 | 1k | CC0 | https://polyhaven.com/a/plastered_wall_04 |
+| Photo de matière clay_plaster | 1k | CC0 | https://polyhaven.com/a/clay_plaster |
+| Photo de matière painted_metal_shutter | 1k | CC0 | https://polyhaven.com/a/painted_metal_shutter |
+| Photo de matière gravel_floor_02 | 1k | CC0 | https://polyhaven.com/a/gravel_floor_02 |
+| Photo de matière metal_plate_02 | 1k | CC0 | https://polyhaven.com/a/metal_plate_02 |
 | Tracé de la ville (modifié) | 30/11/2026 | ODbL, © OpenStreetMap contributors | https://www.openstreetmap.org/copyright |
 
 ## Personnages

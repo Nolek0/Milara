@@ -43,7 +43,7 @@ bool StreetScene::init(const Gameplay& gameplay)
         if (!renderer_.addModel(prop.file, place, prop.range))
             log::error("Modele absent : %s", prop.file.c_str());
     }
-    if (!level_.propFile().empty() && !renderer_.loadProps(level_.propModels(), level_.propRanges(), level_.propFile()))
+    if (!level_.propFile().empty() && !renderer_.loadProps(level_.propModels(), level_.propRanges(), level_.propNear(), level_.propFile()))
         log::error("Objets de la ville absents");
     renderer_.stream(level_.spawn(), true);
     loadPeople();

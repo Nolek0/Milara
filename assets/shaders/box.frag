@@ -98,14 +98,19 @@ void ground(float metres, float layer, float light, inout vec3 albedo, inout vec
     n = normalize(vec3(m.x, m.z, -m.y));
 }
 
+// Le ciel, comme dans sky.frag.
+vec3 heaven(float up)
+{
+    vec3 color = mix(vec3(0.92, 0.70, 0.48), vec3(0.80, 0.79, 0.72), smoothstep(0.0, 0.16, up));
+    return mix(color, vec3(0.24, 0.42, 0.64), smoothstep(0.03, 0.62, up));
+}
+
 // Ce qu'une vitre reflete : le ciel, ou les facades d'en face.
 vec3 mirrored(vec3 r)
 {
-    vec3 sky = mix(vec3(0.92, 0.76, 0.56), vec3(0.30, 0.42, 0.58), smoothstep(0.0, 0.9, r.y));
+    vec3 sky = heaven(max(r.y, 0.0));
     float roofs = 0.30 + 0.10 * hash(vec2(floor(atan(r.x, r.z) * 5.0), 3.0)); // ligne des toits
     vec3 wall = vec3(0.30, 0.22, 0.15) * (0.8 + 0.4 * hash(vec2(floor(atan(r.x, r.z) * 5.0), 7.0)));
-    vec2 cell = fract(vec2(atan(r.x, r.z) * 30.0, r.y * 22.0));
-    wall *= 1.0 - 0.6 * step(0.3, cell.x) * step(cell.x, 0.7) * step(0.25, cell.y) * step(cell.y, 0.8);
     vec3 street = vec3(0.12, 0.11, 0.10);
     vec3 low = mix(street, wall, smoothstep(-0.08, 0.0, r.y));
     return mix(low, sky, smoothstep(roofs - 0.02, roofs + 0.02, r.y));
@@ -129,6 +134,11 @@ vec3 shopInside(vec2 uv, vec2 size, vec3 d, float seed)
             vec2 lamp = abs(fract(vec2(q.x / 0.9, q.z / 1.2)) - 0.5);
             color = warm * 0.5 + vec3(2.2, 1.8, 1.2) * (1.0 - smoothstep(0.12, 0.16, length(lamp)));
         }
+    } else if (size.y > 3.4) { // grand hall : panneaux et bandeau clair
+        float along = hit == t.z ? q.x : q.z;
+        vec2 f = abs(fract(vec2(along / 2.4, q.y / 2.6)) - 0.5);
+        color = warm * mix(0.42, 0.20, smoothstep(0.46, 0.48, max(f.x, f.y)));
+        color += vec3(0.55, 0.42, 0.25) * exp(-q.y * 1.1);
     } else { // murs du fond et des cotes : etageres garnies
         float along = hit == t.z ? q.x : q.z;
         vec2 cell = vec2(along / 0.22, q.y / 0.42);
@@ -197,28 +207,49 @@ void cityGround(inout vec3 albedo, inout vec3 n, inout float polish)
         float soft = clamp(1.2 - max(gw.x, gw.y) * 2.0, 0.0, 1.0);
         vec3 tone = mix(vec3(0.92), vec3(0.50, 0.42, 0.38), band * soft);
         tone = mix(tone, vec3(0.72, 0.50, 0.42), diamond * soft * 0.8);
-        pave *= mix(vec3(1.0), tone * 0.95, open);
+        vec3 slabs = texture(uAlbedo, vec3(vWorld.xz * mat2(0.87, 0.49, -0.49, 0.87) / 4.5, 15.0)).rgb;
+        slabs = mix(vec3(dot(slabs, vec3(0.33))), slabs, 0.7) * vec3(0.56, 0.53, 0.49);
+        vec3 sett = texture(uAlbedo, vec3(vWorld.xz * mat2(0.87, 0.49, -0.49, 0.87) / 1.5, 16.0)).rgb;
+        vec3 floor_ = mix(slabs * tone, sett * vec3(0.40, 0.35, 0.31), band * soft);
+        pave = mix(pave, floor_ * (0.86 + 0.28 * patches(vWorld.xz * 0.12)), open);
+        vec3 ms = relief(vec3(vWorld.xz * mat2(0.87, 0.49, -0.49, 0.87) / 4.5, 15.0));
+        np = normalize(mix(np, vec3(ms.x, ms.z, -ms.y), open));
     }
     float grass = smoothstep(0.35, 0.65, map.a);
-    vec3 lawn = mix(vec3(0.060, 0.105, 0.028), vec3(0.11, 0.15, 0.045), patches(vWorld.xz * 0.9)) * (0.8 + 0.4 * patches(vWorld.xz * 9.0));
+    vec3 lawn = vec3(0.07, 0.11, 0.03);
+    vec3 ng = vec3(0.0, 1.0, 0.0);
+    if (grass > 0.01) { // deux echelles melangees, pour ne pas voir le carrelage de la photo
+        float blade = 0.6 * texture(uAlbedo, vec3(vWorld.xz / 2.3, 12.0)).g + 0.4 * texture(uAlbedo, vec3(mat2(0.80, 0.60, -0.60, 0.80) * vWorld.xz / 5.9, 12.0)).g;
+        lawn = mix(vec3(0.030, 0.062, 0.016), vec3(0.135, 0.185, 0.055), clamp(blade * 5.2 - 0.12, 0.0, 1.0));
+        lawn *= 0.78 + 0.44 * patches(vWorld.xz * 0.13 + 3.0);
+        vec3 mg = relief(vec3(vWorld.xz / 2.3, 12.0));
+        ng = normalize(vec3(mg.x, mg.z, -mg.y));
+    }
     pave = mix(pave, lawn, grass);
     float t = smoothstep(-w * 0.5, w * 0.5, side);
     albedo = mix(road, pave, t) * mix(0.72, 1.0, smoothstep(0.0, 0.35, abs(side - 0.02) + w)); // ombre de la bordure
-    n = normalize(mix(nr, mix(np, vec3(0.0, 1.0, 0.0), grass), t));
+    n = normalize(mix(nr, mix(np, ng, grass), t));
     polish = mix(pr, pp * (1.0 - grass), t);
 }
 
 // Facade d'immeuble ancien : boutiques en bas, fenetres a volets au-dessus. uv en metres, v = -hauteur.
-void facade(vec2 uv, vec3 tint, inout vec3 albedo, inout float gloss, inout vec3 shop)
+void facade(vec2 uv, vec3 tint, inout vec3 albedo, inout float gloss, inout vec3 shop, inout vec3 n)
 {
+    vec3 across = normalize(cross(vec3(0.0, 1.0, 0.0), n));
     float height = -uv.y;
     vec2 w = max(fwidth(uv), vec2(0.004));
     float seed = hash(vPaint.xy + vPaint.z * 3.0);
     float wide = 2.7;
     float far = clamp(1.4 - max(w.x, w.y) * 1.6, 0.0, 1.0);
-    vec3 wall = texture(uAlbedo, vec3(uv * 0.5, 0.0)).rgb / 0.53 * tint * tint * 0.95;
+    float kind = hash(vec2(seed, 5.0)); // crepi neuf, crepi ancien ou brique
+    vec3 at = kind < 0.45 ? vec3(uv * 0.5, 0.0) : kind < 0.80 ? vec3(uv / 3.0, 22.0) : vec3(uv / 2.2, 14.0);
+    vec3 wall = kind < 0.80 ? texture(uAlbedo, at).rgb / 0.53 * tint * tint * 0.95 : texture(uAlbedo, at).rgb * mix(vec3(1.0), tint, 0.35) * 0.80;
+    wall *= 0.88 + 0.24 * patches(uv * 0.23 + seed * 40.0); // salissures douces
+    vec3 m = relief(at);
     if (height < 4.2) { // rez-de-chaussee en pierre
-        vec3 stone = texture(uAlbedo, vec3(uv / 3.0, 1.0)).rgb * mix(tint, vec3(1.0), 0.65);
+        at = seed < 0.4 ? vec3(uv / 3.0, 15.0) : seed < 0.75 ? vec3(uv / 3.0, 1.0) : vec3(uv / 3.0, 17.0);
+        vec3 stone = texture(uAlbedo, at).rgb * mix(tint, vec3(1.0), 0.65) * (seed < 0.4 || seed >= 0.75 ? 0.80 : 1.0);
+        m = relief(at);
         float x = fract(uv.x / wide) * wide;
         float bay = floor(uv.x / wide);
         bool door = hash(vec2(bay, seed)) < 0.16;
@@ -228,12 +259,17 @@ void facade(vec2 uv, vec3 tint, inout vec3 albedo, inout float gloss, inout vec3
         vec2 in2 = smoothstep(low - w, low + w, p) * (1.0 - smoothstep(high - w, high + w, p));
         vec2 fr = smoothstep(low - 0.10 - w, low - 0.10 + w, p) * (1.0 - smoothstep(high + 0.10 - w, high + 0.10 + w, p));
         float hole = in2.x * in2.y;
+        n = normalize(mix(normalize(across * m.x + vec3(0.0, m.y, 0.0) + n * m.z), n, fr.x * fr.y));
         albedo = mix(stone, vec3(0.05, 0.05, 0.055), fr.x * fr.y);
+        bool shut = !door && hash(vec2(bay, seed + 7.0)) < 0.13; // rideau de fer baisse
         if (door)
             albedo = mix(albedo, texture(uAlbedo, vec3(uv, 5.0)).rgb * 0.7, hole);
-        else
+        else if (shut) {
+            vec3 steel = mix(vec3(0.34, 0.36, 0.36), vec3(0.28, 0.20, 0.15), step(0.5, hash(vec2(bay, seed + 9.0))));
+            albedo = mix(albedo, texture(uAlbedo, vec3(uv / 2.0, 24.0)).rgb / 0.53 * steel, hole);
+        } else
             gloss = hole * step(abs(x - 1.35), 1.5) * (1.0 - (1.0 - smoothstep(0.03, 0.03 + w.x, abs(x - 1.35))));
-        shop = door ? vec3(0.0) : vec3((x - low.x) / (high.x - low.x), (high.y - height) / (high.y - low.y), gloss);
+        shop = door || shut ? vec3(0.0) : vec3((x - low.x) / (high.x - low.x), (high.y - height) / (high.y - low.y), gloss);
         float band = smoothstep(3.75 - w.y, 3.75 + w.y, height);
         albedo = mix(albedo, vec3(0.50, 0.46, 0.40), band);
         // store rouge, vert ou creme au-dessus de certaines vitrines
@@ -241,7 +277,7 @@ void facade(vec2 uv, vec3 tint, inout vec3 albedo, inout float gloss, inout vec3
         float top = cloth * smoothstep(3.1 - w.y, 3.1 + w.y, height) * (1.0 - smoothstep(3.7 - w.y, 3.7 + w.y, height));
         vec3 dye = mix(vec3(0.32, 0.05, 0.04), vec3(0.05, 0.16, 0.09), step(0.5, hash(vec2(seed, 8.0))));
         dye = mix(dye, vec3(0.66, 0.60, 0.48), step(0.5, fract(uv.x * 2.5)) * far);
-        albedo = mix(albedo, dye, top);
+        albedo = mix(albedo, dye * texture(uAlbedo, vec3(uv / 0.35, 19.0)).rgb / 0.53, top);
         return;
     }
     vec2 cell = vec2(uv.x / wide, (height - 4.2) / 3.4);
@@ -252,11 +288,13 @@ void facade(vec2 uv, vec3 tint, inout vec3 albedo, inout float gloss, inout vec3
     vec2 in2 = smoothstep(low - w, low + w, p) * (1.0 - smoothstep(high - w, high + w, p));
     vec2 fr = smoothstep(low - 0.14 - w, low - 0.14 + w, p) * (1.0 - smoothstep(high + 0.14 - w, high + 0.14 + w, p));
     float hole = in2.x * in2.y;
-    albedo = mix(wall, vec3(0.62, 0.57, 0.48), fr.x * fr.y * 0.9);
+    n = normalize(mix(normalize(across * m.x + vec3(0.0, m.y, 0.0) + n * m.z), n, fr.x * fr.y));
+    albedo = mix(wall, texture(uAlbedo, vec3(uv / 3.0, 17.0)).rgb / 0.53 * vec3(0.62, 0.57, 0.48), fr.x * fr.y * 0.9);
     float shutters = step(0.35, seed);
     float leaf = shutters * max(step(0.22, p.x) * step(p.x, 0.66), step(2.04, p.x) * step(p.x, 2.48)) * in2.y;
     vec3 paint = mix(vec3(0.035, 0.11, 0.065), vec3(0.13, 0.075, 0.04), step(0.6, hash(vec2(seed, 2.0))));
-    albedo = mix(albedo, paint * (0.75 + 0.5 * mix(0.5, fract(p.y * 11.0), far)), leaf);
+    vec2 slat = vec2((p.x - (p.x < 1.35 ? 0.22 : 2.04)) / 0.44, 1.0 - (p.y - low.y) / (high.y - low.y));
+    albedo = mix(albedo, paint * textureGrad(uAlbedo, vec3(slat, 7.0), dFdx(uv) / vec2(0.44, 1.85), dFdy(uv) / vec2(0.44, 1.85)).rgb / 0.42, leaf);
     float bars = max(1.0 - smoothstep(0.03, 0.03 + w.x, abs(p.x - 1.35)), 1.0 - smoothstep(0.02, 0.02 + w.y, abs(fract(p.y * 1.6) - 0.5) / 1.6));
     vec3 glass = mix(vec3(0.012, 0.016, 0.024), vec3(0.05, 0.06, 0.075), hash(id + seed));
     glass = mix(glass, vec3(0.30, 0.27, 0.22), step(0.72, hash(id + seed + 5.0)) * step(p.y, 2.1) * 0.6); // rideaux
@@ -302,6 +340,7 @@ void main()
     float gloss = 0.0;
     float polish = 0.0;
     float sky = 1.0; // occlusion ambiante
+    float shine = 0.08; // part de reflet vue de face
     bool photos = uPhotos > 0.5;
 
     if (material == 4) { // lumiere : enseignes, lampadaires
@@ -318,14 +357,33 @@ void main()
         vec3 shop = vec3(0.0);
         if (vLayer > 64.5) {
             if (vLayer < 65.5)
-                facade(vUv, vShade, albedo, gloss, shop);
+                facade(vUv, vShade, albedo, gloss, shop, n);
             else if (vLayer < 66.5)
                 curtain(vUv, vShade, albedo, gloss, polish);
 #ifdef GROUND
             else if (vLayer < 67.5)
                 cityGround(albedo, n, polish);
 #endif
-            else if (vLayer > 70.5) { // terre au loin
+            else if (vLayer > 74.5) { // feu arriere
+                albedo = vShade * 0.6;
+                polish = 0.85;
+                gloss = 0.35;
+            } else if (vLayer > 73.5) { // chrome
+                albedo = vShade * 0.32;
+                polish = 0.85;
+                gloss = 1.0;
+                shine = 0.42;
+            } else if (vLayer > 72.5) { // vitre de voiture, lisse
+                albedo = vec3(0.010, 0.012, 0.014);
+                polish = 0.92;
+                gloss = 1.0;
+                shine = 0.10;
+            } else if (vLayer > 71.5) { // carrosserie vernie
+                albedo = vShade * vShade * 0.55 + vShade * 0.04;
+                polish = 0.82;
+                gloss = 0.75;
+                shine = 0.04;
+            } else if (vLayer > 70.5) { // terre au loin
                 albedo = vShade * (0.8 + 0.4 * patches(vWorld.xz * 0.02));
             } else if (vLayer > 69.5) { // eau
                 vec2 w = vWorld.xz;
@@ -365,7 +423,7 @@ void main()
             float lit = max(dot(n, uSunDirection), 0.0) * (uEffects.x > 0.5 ? sunlight(n) : 1.0);
             result += vec3(0.020, 0.017, 0.013) * lit; // voile de soleil sur le verre
             float haze = uEffects.y > 0.5 ? 1.0 - exp(-dot(vWorld - uCamera, vWorld - uCamera) * 0.0000035) : 0.0;
-            oColor = vec4(mix(result, vec3(0.72, 0.55, 0.40), clamp(haze, 0.0, 1.0)), 1.0);
+            oColor = vec4(mix(result, vec3(0.80, 0.66, 0.50), clamp(haze, 0.0, 1.0)), 1.0);
             return;
         }
         else if (photos) {
@@ -373,6 +431,16 @@ void main()
             albedo = texel.rgb * vShade;
             polish = texel.a;
             gloss = smoothstep(0.9, 0.98, texel.a);
+            bool leafy = vLayer > 25.5 && vLayer < 27.5;
+            if (leafy) {
+#ifdef LEAVES
+                if (vLayer < 26.5 && texel.a < 0.4)
+                    discard;
+#endif
+                polish = gloss = 0.0;
+                // Un peu de soleil traverse les feuilles.
+                albedo *= 1.0 + 0.35 * max(-dot(n, uSunDirection), 0.0);
+            }
             vec3 side = dFdx(vWorld) * dFdy(vUv).y - dFdy(vWorld) * dFdx(vUv).y;
             vec3 down = dFdy(vWorld) * dFdx(vUv).x - dFdx(vWorld) * dFdy(vUv).x;
             float flip = dFdx(vUv).x * dFdy(vUv).y - dFdy(vUv).x * dFdx(vUv).y < 0.0 ? -1.0 : 1.0;
@@ -448,10 +516,10 @@ void main()
     if (gloss > 0.0 && uEffects.z > 0.5) { // le ciel se reflete dans les vitres
         vec3 toCamera = normalize(uCamera - vWorld);
         vec3 reflected = reflect(-toCamera, n);
-        float fresnel = 0.08 + 0.62 * pow(1.0 - max(dot(n, toCamera), 0.0), 4.0);
+        float fresnel = shine + 0.62 * pow(1.0 - max(dot(n, toCamera), 0.0), 4.0);
         vec3 seen = mirrored(reflected);
         if (material == 5 && vLayer > 69.5 && vLayer < 70.5) // l'eau reflete le ciel
-            seen = mix(vec3(0.85, 0.62, 0.42), vec3(0.10, 0.24, 0.55), pow(max(reflected.y, 0.02), 0.42));
+            seen = heaven(max(reflected.y, 0.02));
         color = mix(color, seen, gloss * fresnel);
     }
     if (uEffects.y > 0.5) {
