@@ -143,6 +143,9 @@ bool Story::load(const mai::NavGraph* graph, const ClipSet* clips, std::vector<s
             if (at.size() == 3 && !done_.empty()) {
                 savedPlace_ = {at[0].get<float>(), at[1].get<float>(), at[2].get<float>()};
                 fresh_ = false;
+                const auto home = places_.find("garage_marco");
+                if (kept.value("version", 1) < 2 && home != places_.end()) // place de l'ancienne carte, plus petite
+                    savedPlace_ = home->second.points.at("entree");
             }
         }
     } catch (const Json::exception& e) {
@@ -168,7 +171,7 @@ void Story::shutdown()
 void Story::save(const glm::vec3& place) const
 {
     Json root;
-    root["version"] = 1;
+    root["version"] = 2;
     root["missions"] = done_;
     root["contacts"] = contacts_;
     root["argent"] = money_;
