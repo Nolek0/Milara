@@ -1,6 +1,7 @@
 // Milara — le monde de l'IA : tous les PNJ, leurs déplacements et (plus tard) leurs décisions.
 // Le jeu crée un AiWorld, lui donne le graphe et son WorldView, puis appelle update(dt) à chaque image.
 #pragma once
+#include "milara_ai/obstacles.h"
 #include "agents.h"
 #include "driving.h"
 #include "nav_graph.h"
@@ -55,6 +56,8 @@ struct ActiveCrossing {
 class AiWorld {
 public:
     bool init(const NavGraph* graph, WorldView* view, const AiConfig& cfg);
+    // Carte des obstacles à pied (facultative) : personne ne traverse ses cases pleines.
+    void setObstacles(const ObstacleMap* map) { obstacles_ = map; }
     void update(float dt);
 
     // ---- Création ----
@@ -251,6 +254,9 @@ public:
 private:
     // Piétons
     void updatePeds(float dt);
+    Vec2 aroundObstacles(PedAgent& p, Vec2 target, float dt, int& searches);
+    const ObstacleMap* obstacles_ = nullptr;
+    std::vector<Vec2> pedBefore_;
     void pedRouteTarget(int i, float dt, Vec2& target, float& speed, bool& hold);
     void buildJunctionWaypoints(PedAgent& p, uint32_t node, int inLink, int outLink, int8_t sideOut);
     void buildMidblockCrossing(PedAgent& p);

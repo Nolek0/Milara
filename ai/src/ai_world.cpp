@@ -104,6 +104,10 @@ int AiWorld::signalGroupFor(uint32_t node, uint32_t edge) const {
 }
 
 int AiWorld::spawnPed(Vec2 pos, float walkSpeed) {
+    if (obstacles_) {
+        pos = obstacles_->nearestFree(pos, 30.f);
+        if (obstacles_->blocked(pos)) return -1; // endroit ferme : personne n'y nait
+    }
     for (size_t i = 0; i < peds_.size(); ++i) {
         if (peds_[i].active) continue;
         PedAgent& p = peds_[i];
@@ -186,7 +190,7 @@ bool AiWorld::pedGoTo(int i, Vec2 dest, bool urgent) {
     to.edge = g_->nearestEdge(dest, 80.f, EdgePeds, &to.along);
     if (from.edge == NavGraph::kNone || to.edge == NavGraph::kNone) return false;
     if (p.route.ticket) pf_.cancel(p.route.ticket);
-    p.route.finalPoint = dest;
+    p.route.finalPoint = obstacles_ ? obstacles_->nearestFree(dest, 30.f) : dest;
     if (urgent) {
         Path path;
         if (!pf_.solveNow(PathMode::Ped, from, to, path)) { stats.pathFailures++; return false; }

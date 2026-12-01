@@ -1393,6 +1393,104 @@ for x in range(-3072, 6144, 128):  # la mer seulement ; les canaux ont leur eau
         if max(coast(a, b) for a in (x, x + 128) for b in (y, y + 128)) > -40:
             sea.face([(x, y, WATER), (x + 128, y, WATER), (x + 128, y + 128, WATER), (x, y + 128, WATER)], "water")
 total["mer"] = record("mer", sea, 0)
+# --- Obstacles a pied : une case de 50 cm par bit, pour les passants de l'IA ---
+# Demi-longueur (x), demi-largeur (y) et hauteur de chaque objet pose au sol ; hauteur 0 : pas de mur pour Luca.
+FEET = {"banc": (0.9, 0.25, 0.9), "scooter": (0.8, 0.2, 1.0), "velo": (0.85, 0.12, 1.0), "poubelle": (0.28, 0.28, 0.95), "bacs": (0.5, 1.4, 1.2),
+        "borne": (0.1, 0.1, 0.95), "boite": (0.2, 0.28, 1.35), "borne_eau": (0.15, 0.15, 0.85), "panneau": (0.06, 0.06, 2.6), "haie": (1.6, 0.35, 1.05),
+        "buisson": (0.6, 0.6, 0), "jardiniere": (0.3, 0.8, 0.6), "pot": (0.35, 0.35, 0.6), "kiosque": (1.6, 1.6, 0), "colonne": (0.65, 0.65, 0),
+        "etal": (1.0, 1.45, 0), "terrasse": (1.15, 1.15, 0), "arret": (0.7, 2.0, 0), "statue": (2.2, 1.8, 0), "fontaine": (0.3, 0.3, 1.4), "feu": (0.1, 0.1, 3.0),
+        "lampe": (0.12, 0.12, 0), "arbre": (0.2, 0.2, 0), "cypres": (0.3, 0.3, 0), "conteneur": (3.0, 1.2, 0), "tram": (9.2, 1.2, 0),
+        "citadine": (1.9, 0.85, 0), "berline": (2.3, 0.92, 0), "fourgon": (2.45, 0.98, 0)}
+HALF, BODY = 0.5, 0.28
+WIDE = int(SPAN / HALF)
+full = np.repeat(np.repeat((shown < 0.2) | yards, 2, 0), 2, 1)
+hx = (X0 + (np.arange(WIDE) + 0.5) * HALF).astype(np.float32)
+hy = (Y0 + SPAN - (np.arange(WIDE) + 0.5) * HALF).astype(np.float32)
+
+
+def spot(x0, x1, y0, y1):
+    return (max(int((x0 - X0) / HALF) - 1, 0), min(int((x1 - X0) / HALF) + 2, WIDE),
+            max(int((Y0 + SPAN - y1) / HALF) - 1, 0), min(int((Y0 + SPAN - y0) / HALF) + 2, WIDE))
+
+
+def fill_shape(polygon):
+    q = np.array(polygon)
+    i0, i1, j0, j1 = spot(q[:, 0].min() - 1, q[:, 0].max() + 1, q[:, 1].min() - 1, q[:, 1].max() + 1)
+    if i1 <= i0 or j1 <= j0:
+        return
+    X, Y = np.meshgrid(hx[i0:i1], hy[j0:j1])
+    odd = np.zeros(X.shape, bool)
+    for (x0, y0), (x1, y1) in zip(q, np.roll(q, -1, 0)):
+        if y0 != y1:
+            odd ^= ((y0 > Y) != (y1 > Y)) & (X < (x1 - x0) * (Y - y0) / (y1 - y0) + x0)
+        n2 = (x1 - x0) ** 2 + (y1 - y0) ** 2
+        if n2 > 1e-6:  # le bord, elargi de la largeur d'un corps
+            t = np.clip(((X - x0) * (x1 - x0) + (Y - y0) * (y1 - y0)) / n2, 0, 1)
+            odd |= np.hypot(X - x0 - t * (x1 - x0), Y - y0 - t * (y1 - y0)) < BODY
+    full[j0:j1, i0:i1] |= odd
+
+
+for b in buildings:
+    fill_shape(b["outline"])
+for t in towers:
+    fill_shape(circle(*t[0], t[3] + 0.5, 20))
+fill_shape([frame(-93, -55), frame(83, -55), frame(83, 55), frame(-93, 55)])
+fill_shape(circle(fx, fy, 8.7, 16))
+for n, items in placed.items():
+    foot_ = FEET.get(n) or FEET.get(n.rsplit("_", 1)[0])
+    if not foot_:
+        continue
+    lx, ly, high = foot_
+    for x, z, my, yaw, scale in items:
+        a, b = (lx, ly) if n[:5] == "arbre" or n == "cypres" else (lx * scale, ly * scale)
+        c_, s_ = math.cos(yaw), math.sin(yaw)
+        p = (x, -my)
+        shape = [(p[0] + u * c_ - v * s_, p[1] + u * s_ + v * c_) for u, v in ((-a, -b), (a, -b), (a, b), (-a, b))]
+        fill_shape(shape)
+        if high:
+            get(thins, p, Solid).ring(shape, z - 0.3, z + high * scale, True)
+# Les poches fermees (derriere une rangee de voitures, dans une cour) comptent comme pleines.
+runs, parent, before = [], [], []
+
+
+def root(k):
+    while parent[k] != k:
+        parent[k] = parent[parent[k]]
+        k = parent[k]
+    return k
+
+
+for j in range(WIDE):
+    line = np.diff(np.concatenate(([1], full[j].astype(np.int8), [1])))
+    begins, ends = np.where(line == -1)[0], np.where(line == 1)[0]
+    now = []
+    for s0, s1 in zip(begins.tolist(), ends.tolist()):
+        k = len(parent)
+        parent.append(k)
+        runs.append((j, s0, s1))
+        now.append((s0, s1, k))
+    i = 0
+    for s0, s1, k in now:
+        while i < len(before) and before[i][1] <= s0:
+            i += 1
+        n2 = i
+        while n2 < len(before) and before[n2][0] < s1:
+            parent[root(before[n2][2])] = root(k)
+            n2 += 1
+        i = max(n2 - 1, i)
+    before = now
+size_of = {}
+for k, (j, s0, s1) in enumerate(runs):
+    q = root(k)
+    size_of[q] = size_of.get(q, 0) + s1 - s0
+for k, (j, s0, s1) in enumerate(runs):
+    if size_of[root(k)] < 40000:  # moins d'un hectare
+        full[j, s0:s1] = True
+step(f"{len(size_of)} zones a pied, la plus grande {max(size_of.values()) // 4} m2")
+with open(OUT / "obstacles.bin", "wb") as out:
+    out.write(struct.pack("<4sIIfff", b"MILO", 1, WIDE, X0, -(Y0 + SPAN), HALF))
+    out.write(np.packbits(full, axis=1, bitorder="little").tobytes())
+step(f"obstacles : {100 * full.mean():.1f} % de cases pleines")
 for (i, j) in sorted(set(solids) | set(thins)):
     name = f"col_{i}_{j}.col"
     write_solids(OUT / name, [solids.get((i, j), Solid()), thins.get((i, j), Solid())])

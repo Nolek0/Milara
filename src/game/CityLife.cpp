@@ -66,6 +66,10 @@ bool CityLife::init(const ClipSet* clips, PhysicsWorld* world, const std::vector
         log::error("IA de la ville indisponible");
         return false;
     }
+    if (obstacles_.load(paths::asset("models/ville/obstacles.bin")))
+        world_.setObstacles(&obstacles_);
+    else
+        log::error("Carte des obstacles absente : les passants traverseront les murs");
     for (int i = 0; i < kPeople; ++i)
         bodies_.push_back(std::make_unique<Body>());
     ready_ = true;

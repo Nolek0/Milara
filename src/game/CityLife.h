@@ -73,6 +73,7 @@ private:
     const ClipSet* clips_ = nullptr;
     PhysicsWorld* physics_ = nullptr;
     mai::NavGraph graph_;
+    mai::ObstacleMap obstacles_;
     mai::AiWorld world_;
     mutable mai::EventQueue<64> events_;
     std::vector<std::unique_ptr<CharacterModel>> models_;

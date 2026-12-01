@@ -73,6 +73,13 @@ struct PedAgent {
     PedMove move = PedMove::None;
     PedRoute route;
     Vec2 target;                // pour GoTo / FleeFrom
+    // Contournement d'un obstacle (murs, voitures garées, mobilier).
+    static constexpr int kDetour = 10;
+    Vec2 detour[kDetour];
+    int8_t detourCount = 0, detourIndex = 0;
+    Vec2 detourGoal;
+    float detourWait = 0;       // temps avant de pouvoir chercher à nouveau
+    float pushTime = 0;         // temps passé contre un obstacle
     PedAnim anim = PedAnim::Idle;
     float stuckTime = 0;
     bool onRoad = false;        // sur la chaussée (traversée)

@@ -53,7 +53,43 @@ Vec2 AiWorld::sidewalkPoint(uint32_t edge, bool forward, float s, int8_t side, f
     if (e.flags & EdgeSidewalks) off = g_->sidewalkOffset(edge) + lateral * 0.6f;
     else if (e.flags & EdgeCars) off = g_->sidewalkOffset(edge) - 0.1f * (lateral + 0.5f); // le long du mur
     else off = maxf(0.4f, (e.width * 0.5f - 0.8f) * (0.35f + 0.6f * (lateral + 0.5f)));
-    return axis + rightOf(travel) * (float(side) * off);
+    Vec2 out = rightOf(travel) * float(side);
+    if (obstacles_ && obstacles_->blocked(axis + out * off)) {
+        // Un mur ou un objet sur la ligne : on décale, d'abord vers les façades, puis vers la rue.
+        float most = off + 2.5f, least = maxf(0.4f, (e.flags & EdgeCars) ? minf(off, e.width * 0.5f - 0.9f) : 0.f);
+        for (float d = 0.25f; d <= 4.f; d += 0.25f) {
+            if (off + d <= most && !obstacles_->blocked(axis + out * (off + d))) return axis + out * (off + d);
+            if (off - d >= least && !obstacles_->blocked(axis + out * (off - d))) return axis + out * (off - d);
+        }
+        return obstacles_->nearestFree(axis + out * off, 4.f);
+    }
+    return axis + out * off;
+}
+
+// La cible à suivre pour ne rien traverser : la cible elle-même si la voie est libre, sinon un contournement.
+Vec2 AiWorld::aroundObstacles(PedAgent& p, Vec2 target, float dt, int& searches) {
+    p.detourWait -= dt;
+    if (obstacles_->lineFree(p.pos, target)) {
+        p.detourCount = 0;
+        return target;
+    }
+    if (p.detourIndex < p.detourCount && distSq(p.detourGoal, target) < 9.f) {
+        while (p.detourIndex < p.detourCount && dist(p.pos, p.detour[p.detourIndex]) < 0.45f) ++p.detourIndex;
+        if (p.detourIndex < p.detourCount && obstacles_->lineFree(p.pos, p.detour[p.detourIndex])) return p.detour[p.detourIndex];
+    }
+    if (p.detourWait <= 0.f && searches > 0) {
+        --searches;
+        p.detourWait = 0.6f;
+        p.detourCount = int8_t(obstacles_->detour(p.pos, obstacles_->nearestFree(target, 4.f), p.detour, PedAgent::kDetour));
+        p.detourIndex = 0;
+        p.detourGoal = target;
+        if (p.detourCount > 0) return p.detour[0];
+        // Déjà au plus près d'un point inaccessible : il compte comme atteint.
+        if (p.move == PedMove::Route && p.route.inJunction) p.route.wps[p.route.wpIndex].p = p.pos;
+        else if (p.move == PedMove::Route && !p.route.inJunction) p.route.s += 2.f;
+        else if (p.move == PedMove::GoTo) p.target = p.pos;
+    }
+    return p.detourIndex < p.detourCount ? p.detour[p.detourIndex] : target;
 }
 
 void AiWorld::enterPedStep(PedAgent& p, int step, float s) {
@@ -119,7 +155,7 @@ void AiWorld::buildJunctionWaypoints(PedAgent& p, uint32_t node, int inLink, int
     auto push = [&](Vec2 pt, uint8_t kind, uint32_t crossEdge, int link) {
         if (r.wpCount >= 16) return;
         PedWaypoint& w = r.wps[r.wpCount++];
-        w.p = pt;
+        w.p = obstacles_ ? obstacles_->nearestFree(pt, 20.f) : pt;
         w.kind = kind;
         w.crossEdge = crossEdge;
         w.node = node;
@@ -402,6 +438,11 @@ void AiWorld::pedRouteTarget(int i, float dt, Vec2& target, float& speed, bool& 
 void AiWorld::updatePeds(float dt) {
     auto t0 = std::chrono::steady_clock::now();
     uint64_t ops = 0;
+    int searches = 2; // contournements calculés au plus par image
+    if (obstacles_) {
+        pedBefore_.resize(peds_.size());
+        for (size_t i = 0; i < peds_.size(); ++i) pedBefore_[i] = peds_[i].pos;
+    }
     for (int i = 0; i < int(peds_.size()); ++i) {
         PedAgent& p = peds_[size_t(i)];
         if (!p.active || p.carSeat >= 0) continue;
@@ -411,6 +452,7 @@ void AiWorld::updatePeds(float dt) {
         switch (p.move) {
             case PedMove::Route: pedRouteTarget(i, dt, target, speed, hold); break;
             case PedMove::GoTo:
+                if (obstacles_) p.target = obstacles_->nearestFree(p.target, 4.f);
                 target = p.target;
                 speed = p.walkSpeed * p.speedFactor;
                 hold = dist(p.pos, target) < 0.4f;
@@ -418,6 +460,11 @@ void AiWorld::updatePeds(float dt) {
             case PedMove::FleeFrom: {
                 Vec2 away = normalizeOr(p.pos - p.target, dirOf(p.heading));
                 target = p.pos + away * 4.f;
+                if (obstacles_ && !obstacles_->lineFree(p.pos, target)) // dos au mur : on fuit de côté
+                    for (float turn : {0.7f, -0.7f, 1.4f, -1.4f, 2.1f, -2.1f}) {
+                        Vec2 t = p.pos + dirOf(headingOf(away) + turn) * 4.f;
+                        if (obstacles_->lineFree(p.pos, t)) { target = t; break; }
+                    }
                 speed = p.walkSpeed * p.speedFactor;
                 hold = false;
                 break;
@@ -426,6 +473,7 @@ void AiWorld::updatePeds(float dt) {
         }
         Vec2 desired(0, 0);
         if (!hold) {
+            if (obstacles_) target = aroundObstacles(p, target, dt, searches);
             Vec2 d = target - p.pos;
             float l = length(d);
             if (l > 0.05f) {
@@ -568,6 +616,32 @@ void AiWorld::updatePeds(float dt) {
                     if (pass == 0 && hx - std::fabs(lx) < hz - std::fabs(lz)) p.pos += f * ((lx >= 0 ? 1.f : -1.f) * (hx - std::fabs(lx)));
                     else p.pos += rr * ((lz >= 0 ? 1.f : -1.f) * (hz - std::fabs(lz)));
                 }
+    }
+    // Personne n'est jamais dans un mur ni dans un objet.
+    if (obstacles_) {
+        for (size_t i = 0; i < peds_.size(); ++i) {
+            PedAgent& p = peds_[i];
+            if (!p.active || p.carSeat >= 0) continue;
+            if (!obstacles_->blocked(p.pos)) {
+                p.pushTime = maxf(0.f, p.pushTime - dt);
+                continue;
+            }
+            Vec2 was = pedBefore_[i];
+            p.pushTime += dt;
+            if (obstacles_->blocked(was)) {
+                p.pos = obstacles_->nearestFree(p.pos, 30.f);
+            } else {
+                Vec2 a(p.pos.x, was.z), b(was.x, p.pos.z);
+                bool fa = !obstacles_->blocked(a), fb = !obstacles_->blocked(b);
+                if (fa && fb) p.pos = distSq(a, was) > distSq(b, was) ? a : b;
+                else p.pos = fa ? a : fb ? b : was;
+            }
+            if (p.pushTime > 4.f && p.move == PedMove::Route) { // bloqué : on reprend le chemin un peu plus loin
+                p.pushTime = 0;
+                p.route.s += 3.f;
+                if (p.route.inJunction && p.route.wpIndex + 1 < p.route.wpCount && !p.onRoad) ++p.route.wpIndex;
+            }
+        }
     }
     prof_.addOps(AiSystem::PedMovement, ops * 3 + 40 * uint64_t(peds_.size()));
     prof_.addTime(AiSystem::PedMovement, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());

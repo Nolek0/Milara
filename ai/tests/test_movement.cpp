@@ -127,3 +127,63 @@ TEST(circulation_10_minutes_sans_collision) {
     CHECK(h.ai.stats.carArrivals > 60);
     CHECK(h.ai.stats.pedArrivals > 100);
 }
+
+// --- Obstacles à pied ---
+
+TEST(contournement_d_un_mur) {
+    ObstacleMap map;
+    map.create(0, 0, 0.5f, 120);
+    map.block({20, 5}, {21, 40});
+    CHECK(map.blocked({20.5f, 20}));
+    CHECK(!map.lineFree({15, 20}, {26, 20}));
+    Vec2 way[12];
+    int n = map.detour({15, 12}, {26, 12}, way, 12);
+    CHECK(n >= 2);
+    Vec2 last(15, 12);
+    for (int k = 0; k < n; ++k) {
+        CHECK(map.lineFree(last, way[k]));
+        last = way[k];
+    }
+    CHECK(dist(last, {26, 12}) < 0.8f);
+    CHECK(!map.blocked(map.nearestFree({20.4f, 20}, 4.f)));
+}
+
+TEST(personne_dans_les_murs) {
+    ObstacleMap map;
+    if (!map.load(mai_test::repoRoot() + "/assets/models/ville/obstacles.bin")) return; // ville pas fabriquée ici
+    long inside = 0, checks = 0, crossed = 0;
+    int still = 0, count = 0;
+    float total = 0;
+    double worst = 0;
+    const Vec2 places[] = {{-60, -40}, {300, -300}, {640, 260}};
+    for (Vec2 where : places) {
+        SimHarness h;
+        CHECK(h.init(mai_test::repoRoot(), where, 300.f, 7, 120, 30));
+        h.ai.setObstacles(&map);
+        h.populate(80, 0);
+        std::vector<Vec2> before;
+        std::vector<float> walked(h.ai.peds().size(), 0.f);
+        for (const PedAgent& p : h.ai.peds()) before.push_back(p.pos);
+        for (int f = 0; f < 30 * 120; ++f) {
+            h.step(1.f / 30.f);
+            worst = std::max(worst, h.ai.profiler().stat(AiSystem::PedMovement).msFrame);
+            for (size_t k = 0; k < h.ai.peds().size(); ++k) {
+                const PedAgent& p = h.ai.peds()[k];
+                if (!p.active || p.carSeat >= 0) continue;
+                ++checks;
+                inside += map.blocked(p.pos);
+                float d = dist(p.pos, before[k]);
+                crossed += d < 1.f && d > 0.02f && !map.lineFree(before[k], p.pos);
+                walked[k] += std::min(d, 1.f);
+                before[k] = p.pos;
+            }
+        }
+        for (size_t k = 0; k < h.ai.peds().size(); ++k)
+            if (h.ai.peds()[k].active) { ++count; total += walked[k]; still += walked[k] < 25.f; }
+    }
+    std::printf("  %d pietons, %.0f m chacun en 2 min, %d presque immobiles, %ld positions dans un mur et %ld traversees sur %ld, au pire %.2f ms\n",
+                count, double(total / float(count)), still, inside, crossed, checks, worst);
+    CHECK(inside * 1000 < checks);
+    CHECK(crossed * 1000 < checks);
+    CHECK(still * 8 < count);
+}
