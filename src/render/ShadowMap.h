@@ -30,6 +30,9 @@ private:
     GLuint texture_ = 0;
     GLuint framebuffers_[kCascades] = {};
     std::array<glm::mat4, kCascades> matrices_{};
+    std::array<glm::vec3, kCascades> scales_{};
+    std::array<glm::vec3, kCascades> offsets_{};
+    glm::mat4 turned_{1.0f}; // repere du soleil, le meme pour les trois niveaux
     std::vector<BoxInstance> casters_;
 };
 

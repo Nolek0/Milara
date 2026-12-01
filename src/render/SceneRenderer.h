@@ -1,6 +1,7 @@
 #pragma once
 
 #include "render/Character.h"
+#include "render/GpuPasses.h"
 #include "render/Graphics.h"
 #include "render/InstancedMesh.h"
 #include "render/Materials.h"
@@ -44,6 +45,7 @@ public:
     const glm::mat4& parkedPlace(std::size_t i) const;
     void colorParked(std::size_t i, const glm::vec3& color);
     void hideParked(std::size_t i, bool hidden);
+    std::string passes() const { return passes_.text(); } // temps de la puce graphique par etape
     bool parkedHidden(std::size_t i) const;
     // Morceaux de vehicules de l'image, et version de loin.
     void hero(const StaticModel& model, const glm::mat4& place, const glm::vec3& color, bool glass);
@@ -92,6 +94,7 @@ private:
         std::string ground;
         GLuint map = 0;          // texture du sol
         glm::vec3 rect{0.0f};    // coin x, coin z, taille
+        bool indoor = false; // interieur : pas d'ombre du soleil a projeter
         bool asked = false; // en cours de chargement
         bool broken = false;
         float distance = 0.0f; // du plus proche exemplaire visible
@@ -107,12 +110,19 @@ private:
     void unload(Placed& placed);
     void readSight(Sight& sight);
     void testSight(Sight& sight, const glm::vec3& center, const glm::vec3& half);
+    void findNear(const glm::vec3& eye);
     void testHidden(const View& view);
     void gatherProps(const View& view);
     void gatherMoving(const View& view);
     void cull(const View& view, const std::vector<BoxInstance>& boxes);
 
     Shader surface_;
+    Shader boxShader_; // boites et capsules, avec leurs aretes arrondies
+    InstancedMesh sightCube_;
+    std::vector<std::pair<Sight*, BoxInstance>> tests_;
+    std::vector<BoxInstance> testBoxes_;
+    std::vector<std::size_t> near_; // morceaux de ville autour de la camera
+    glm::vec3 nearAt_{1.0e9f};
     Shader sky_;
     InstancedMesh cube_;
     InstancedMesh capsule_;
@@ -131,6 +141,7 @@ private:
     std::vector<float> propRanges_;
     float propFar_ = 0.0f;
     std::vector<StaticModel> propNear_; // versions detaillees, pour les objets proches
+    GpuPasses passes_;
     std::vector<StaticModel> propFarModels_; // silhouettes, pour les voitures et les arbres au loin
     std::vector<std::vector<BoxInstance>> propFarVisible_;
     std::vector<bool> propLeafy_;
@@ -181,6 +192,7 @@ private:
     int drawn_ = 0;
     int hidden_ = 0;
     int frame_ = 0;
+    bool prepass_ = true;
     Shader probe_;
     glm::vec4 planes_[6];
     int loaded_ = 0;

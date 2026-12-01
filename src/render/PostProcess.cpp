@@ -158,7 +158,7 @@ void PostProcess::finish(const Graphics& graphics)
         up_.use();
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE);
-        for (int i = kLevels - 1; i > 0; --i) {
+        for (int i = kLevels - 1; i > 1; --i) { // le premier niveau ne sert qu'a reduire
             glBindFramebuffer(GL_FRAMEBUFFER, bloom_[i - 1].framebuffer);
             glViewport(0, 0, bloom_[i - 1].usedWidth, bloom_[i - 1].usedHeight);
             source(up_, bloom_[i]);
@@ -176,11 +176,11 @@ void PostProcess::finish(const Graphics& graphics)
     composite_.use();
     source(composite_, scene_);
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, bloom_[0].texture);
+    glBindTexture(GL_TEXTURE_2D, bloom_[1].texture);
     composite_.set("uBloom", 1);
     composite_.set("uBloomScale",
-        glm::vec2(bloom_[0].usedWidth, bloom_[0].usedHeight) / glm::vec2(bloom_[0].width, bloom_[0].height));
-    composite_.set("uBloomStrength", graphics.bloom ? 0.06f : 0.0f);
+        glm::vec2(bloom_[1].usedWidth, bloom_[1].usedHeight) / glm::vec2(bloom_[1].width, bloom_[1].height));
+    composite_.set("uBloomStrength", graphics.bloom ? 0.072f : 0.0f);
     composite_.set("uGrading", graphics.grading ? 1.0f : 0.0f);
     triangle();
     if (graphics.antialiasing) {

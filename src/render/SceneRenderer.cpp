@@ -18,79 +18,120 @@
 namespace milara {
 
 namespace {
-// Une voiture ou un arbre au loin : quelques facettes, de la meme taille et de la meme couleur.
+// Une voiture ou un arbre au loin : peu de facettes, mais la meme taille, les memes matieres et la meme lumiere.
 ModelData silhouette(const ModelData& full, bool car)
 {
     ModelData out;
     out.low = full.low;
     out.high = full.high;
-    const auto add = [&out](const std::vector<glm::vec3>& ring, unsigned char r, unsigned char g, unsigned char b, unsigned char layer) {
-        glm::vec3 n = glm::normalize(glm::cross(ring[1] - ring[0], ring[2] - ring[0]));
-        const unsigned first = static_cast<unsigned>(out.vertices.size());
-        for (const glm::vec3& p : ring) {
-            ModelData::Vertex v = {};
-            for (int k = 0; k < 3; ++k) {
-                v.position[k] = p[k];
-                v.normal[k] = static_cast<signed char>(n[k] * 127.0f);
-            }
-            v.normal[3] = 115;
-            v.color[0] = r;
-            v.color[1] = g;
-            v.color[2] = b;
-            v.color[3] = layer;
-            out.vertices.push_back(v);
+    struct Paint {
+        unsigned char r, g, b, layer;
+        signed char sky;
+    };
+    const auto point = [&out](const glm::vec3& p, const glm::vec3& n, const glm::vec2& uv, const Paint& paint) {
+        ModelData::Vertex v = {};
+        for (int k = 0; k < 3; ++k) {
+            v.position[k] = p[k];
+            v.normal[k] = static_cast<signed char>(n[k] * 126.0f);
         }
-        for (unsigned k = 2; k < ring.size(); ++k)
-            out.indices.insert(out.indices.end(), {first, first + k - 1, first + k});
+        v.normal[3] = paint.sky;
+        v.uv[0] = uv.x;
+        v.uv[1] = uv.y;
+        v.color[0] = paint.r;
+        v.color[1] = paint.g;
+        v.color[2] = paint.b;
+        v.color[3] = paint.layer;
+        out.vertices.push_back(v);
+    };
+    const auto face = [&](const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, const glm::vec3& d, const Paint& paint) {
+        const glm::vec3 n = glm::normalize(glm::cross(b - a, c - a));
+        const unsigned first = static_cast<unsigned>(out.vertices.size());
+        for (const glm::vec3& q : {a, b, c, d})
+            point(q, n, {q.x + q.z, q.y}, paint);
+        out.indices.insert(out.indices.end(), {first, first + 1, first + 2, first, first + 2, first + 3});
     };
     // Tronc de pyramide : quatre cotes et un dessus.
-    const auto frustum = [&](const glm::vec3& a, const glm::vec3& b, float inX0, float inX1, float inZ, unsigned char r, unsigned char g, unsigned char bl, unsigned char side, unsigned char top) {
+    const auto frustum = [&](const glm::vec3& a, const glm::vec3& b, float inX0, float inX1, float inZ, const Paint& side, const Paint& top) {
         const glm::vec3 l0(a.x, a.y, a.z), l1(b.x, a.y, a.z), l2(b.x, a.y, b.z), l3(a.x, a.y, b.z);
         const glm::vec3 h0(a.x + inX0, b.y, a.z + inZ), h1(b.x - inX1, b.y, a.z + inZ), h2(b.x - inX1, b.y, b.z - inZ), h3(a.x + inX0, b.y, b.z - inZ);
-        add({l0, h0, h1, l1}, r, g, bl, side);
-        add({l1, h1, h2, l2}, r, g, bl, side);
-        add({l2, h2, h3, l3}, r, g, bl, side);
-        add({l3, h3, h0, l0}, r, g, bl, side);
-        add({h0, h3, h2, h1}, car ? 255 : r, car ? 255 : g, car ? 255 : bl, top);
+        face(l0, h0, h1, l1, side);
+        face(l1, h1, h2, l2, side);
+        face(l2, h2, h3, l3, side);
+        face(l3, h3, h0, l0, side);
+        face(h0, h3, h2, h1, top);
     };
     const glm::vec3 size = full.high - full.low;
     if (car) {
+        const Paint body{255, 255, 255, 72, 120}, glass{255, 255, 255, 73, 127}, black{18, 18, 18, 28, 100};
         const bool tall = size.y > 2.0f;
         const float belt = full.low.y + size.y * (tall ? 0.72f : 0.60f);
-        frustum({full.low.x, full.low.y + size.y * 0.16f, full.low.z}, {full.high.x, belt, full.high.z}, 0.06f, 0.10f, 0.05f, 255, 255, 255, 72, 72);
-        frustum({full.low.x + size.x * (tall ? 0.03f : 0.14f), belt, full.low.z + 0.10f}, {full.high.x - size.x * (tall ? 0.16f : 0.26f), full.high.y, full.high.z - 0.10f}, size.x * 0.08f, size.x * 0.12f, 0.12f, 30, 33, 38, 73, 72);
+        const float skirt = full.low.y + size.y * 0.20f;
+        // Bas de caisse noir et roues.
+        frustum({full.low.x + size.x * 0.06f, full.low.y + 0.16f, full.low.z + 0.06f}, {full.high.x - size.x * 0.06f, skirt + 0.02f, full.high.z - 0.06f}, 0.0f, 0.0f, 0.0f, black, black);
+        for (const float along : {0.20f, 0.81f}) {
+            const float x = full.low.x + size.x * along;
+            const float r = std::min(size.y * 0.21f, 0.5f);
+            frustum({x - r, full.low.y, full.low.z + 0.02f}, {x + r, full.low.y + r * 1.8f, full.high.z - 0.02f}, r * 0.35f, r * 0.35f, 0.0f, black, black);
+        }
+        const float bend = full.low.y + size.y * 0.42f;
+        frustum({full.low.x, skirt, full.low.z + 0.04f}, {full.high.x, bend, full.high.z - 0.04f}, -0.01f, -0.01f, -0.04f, body, body);
+        frustum({full.low.x, bend, full.low.z}, {full.high.x, belt, full.high.z}, 0.05f, 0.16f, 0.07f, body, body);
+        frustum({full.low.x + size.x * (tall ? 0.03f : 0.13f), belt, full.low.z + 0.10f}, {full.high.x - size.x * (tall ? 0.16f : 0.25f), full.high.y, full.high.z - 0.10f}, size.x * (tall ? 0.02f : 0.07f), size.x * 0.11f, 0.13f, glass, body);
         return out;
     }
-    // Couleur moyenne du feuillage et forme en boule allongee.
+    // Feuillage : teinte, matiere et lumiere moyennes du vrai, sur une boule a facettes douces.
     glm::vec3 color(0.0f);
     float count = 0.0f;
+    float sky = 0.0f;
     float bottom = full.high.y;
+    unsigned char layer = 27;
+    Paint wood{217, 204, 189, 13, 127};
     for (const ModelData::Vertex& v : full.vertices) {
-        if (v.color[1] <= v.color[0])
-            continue; // le tronc
+        if (v.color[3] != 27 && v.color[3] != 26) {
+            wood = {v.color[0], v.color[1], v.color[2], v.color[3], v.normal[3]};
+            continue;
+        }
+        layer = v.color[3];
         color += glm::vec3(v.color[0], v.color[1], v.color[2]);
+        sky += static_cast<float>(v.normal[3]);
         count += 1.0f;
         bottom = std::min(bottom, v.position[1]);
     }
-    color = count > 0.0f ? color / count : glm::vec3(70, 110, 45);
-    const unsigned char r = static_cast<unsigned char>(color.x), g = static_cast<unsigned char>(color.y), b = static_cast<unsigned char>(color.z);
-    if (count <= 0.0f || bottom > full.high.y - 0.3f)
+    count = std::max(count, 1.0f);
+    color /= count;
+    if (bottom > full.high.y - 0.3f)
         bottom = full.low.y + size.y * 0.3f;
-    const glm::vec3 c((full.low.x + full.high.x) * 0.5f, 0.0f, (full.low.z + full.high.z) * 0.5f);
-    const float wide = std::max(size.x, size.z) * 0.46f;
-    const float heights[4] = {bottom, bottom + (full.high.y - bottom) * 0.28f, bottom + (full.high.y - bottom) * 0.68f, full.high.y};
-    const float radii[4] = {wide * 0.45f, wide, wide * 0.85f, wide * 0.15f};
-    constexpr int kSides = 6;
-    for (int level = 0; level < 3; ++level) {
-        for (int k = 0; k < kSides; ++k) {
-            const float a0 = 6.2831853f * (static_cast<float>(k) + 0.5f * static_cast<float>(level)) / kSides;
-            const float a1 = a0 + 6.2831853f / kSides;
-            const auto at = [&](float angle, int l) { return c + glm::vec3(std::cos(angle) * radii[l], heights[l], std::sin(angle) * radii[l]); };
-            add({at(a0, level), at(a0, level + 1), at(a1, level + 1), at(a1, level)}, r, g, b, 69);
+    const Paint leaves{static_cast<unsigned char>(color.x), static_cast<unsigned char>(color.y), static_cast<unsigned char>(color.z), layer, static_cast<signed char>(sky / count)};
+    const float tall = full.high.y - bottom;
+    const glm::vec3 c((full.low.x + full.high.x) * 0.5f, bottom + tall * 0.45f, (full.low.z + full.high.z) * 0.5f);
+    const bool narrow = tall > std::max(size.x, size.z) * 2.5f; // cypres
+    const float wideX = size.x * 0.49f;
+    const float wideZ = size.z * 0.49f;
+    constexpr int kSides = 8;
+    constexpr int kRings = 5;
+    const float up[kRings] = {0.0f, 0.22f, 0.55f, 0.85f, 1.0f};
+    const float round[kRings] = {0.45f, 0.92f, 1.0f, 0.66f, 0.10f};
+    const float thin[kRings] = {0.75f, 1.0f, 0.85f, 0.45f, 0.04f};
+    const unsigned first = static_cast<unsigned>(out.vertices.size());
+    for (int ring = 0; ring < kRings; ++ring) {
+        for (int k = 0; k <= kSides; ++k) {
+            const float a = 6.2831853f * static_cast<float>(k % kSides) / kSides + (ring % 2 ? 0.39f : 0.0f);
+            const float bump = 0.90f + 0.13f * std::sin(static_cast<float>(k % kSides) * 2.4f + static_cast<float>(ring) * 1.7f); // pas une boule parfaite
+            const float w = (narrow ? thin[ring] : round[ring]) * bump;
+            const glm::vec3 p(c.x + std::cos(a) * wideX * w, bottom + tall * up[ring], c.z + std::sin(a) * wideZ * w);
+            const glm::vec3 n = glm::normalize((p - c) / glm::vec3(wideX, tall * 0.5f, wideZ));
+            point(p, n, {static_cast<float>(k) * 0.45f, p.y * 0.6f}, leaves);
         }
     }
-    const float thin = std::max(size.y * 0.018f, 0.10f);
-    frustum({c.x - thin, full.low.y, c.z - thin}, {c.x + thin, bottom + 0.2f, c.z + thin}, 0.02f, 0.02f, 0.02f, 92, 70, 50, 71, 71);
+    for (unsigned ring = 0; ring + 1 < kRings; ++ring) {
+        for (unsigned k = 0; k < kSides; ++k) {
+            const unsigned q = first + ring * (kSides + 1) + k;
+            const unsigned above = q + kSides + 1;
+            out.indices.insert(out.indices.end(), {q, above, above + 1, q, above + 1, q + 1});
+        }
+    }
+    const float trunk = std::max(size.y * 0.02f, 0.10f);
+    frustum({c.x - trunk, full.low.y, c.z - trunk}, {c.x + trunk, bottom + 0.3f, c.z + trunk}, 0.02f, 0.02f, 0.02f, wood, wood);
     return out;
 }
 
@@ -100,21 +141,23 @@ const glm::vec3 kSun = glm::normalize(glm::vec3(0.50f, 0.56f, 0.16f)); // fin d'
 
 bool SceneRenderer::init(float characterRadius, float characterHeight)
 {
-    ready_ = surface_.load("box.vert", "box.frag")
-        && groundShader_.load("box.vert", "box.frag", "#define GROUND\n")
-        && leafShader_.load("box.vert", "box.frag", "#define LEAVES\n") && sky_.load("sky.vert", "sky.frag") && post_.init();
+    ready_ = surface_.load("box.vert", "box.frag", "#define MODEL\n") && boxShader_.load("box.vert", "box.frag")
+        && groundShader_.load("box.vert", "box.frag", "#define MODEL\n#define GROUND\n")
+        && leafShader_.load("box.vert", "box.frag", "#define MODEL\n#define LEAVES\n") && sky_.load("sky.vert", "sky.frag") && post_.init();
     if (!ready_)
         return false;
     shadowsReady_ = shadows_.init();
     if (!probe_.load("shadow.vert", "shadow.frag"))
         log::error("Test d'occlusion indisponible");
-    if (!glassShader_.load("box.vert", "box.frag", "#define GLASS\n"))
+    if (!glassShader_.load("box.vert", "box.frag", "#define MODEL\n#define GLASS\n"))
         log::error("Vitres indisponibles");
     particles_.init();
+    passes_.init();
     glGenBuffers(1, &arenaBuffer_);
     peopleReady_ = person_.load("person.vert", "person.frag") && personShadow_.load("person_shadow.vert", "shadow.frag");
     materials_.init(paths::asset("textures/materials.mta"));
     cube_.init(InstancedMesh::cube());
+    sightCube_.init(InstancedMesh::cube());
     capsule_.init(InstancedMesh::capsule(characterRadius, characterHeight));
     glGenVertexArrays(1, &emptyArray_);
     return true;
@@ -124,15 +167,18 @@ void SceneRenderer::shutdown()
 {
     streamer_.reset();
     surface_.destroy();
+    boxShader_.destroy();
     groundShader_.destroy();
     leafShader_.destroy();
     glassShader_.destroy();
     particles_.shutdown();
+    passes_.shutdown();
     sky_.destroy();
     person_.destroy();
     probe_.destroy();
     personShadow_.destroy();
     cube_.shutdown();
+    sightCube_.shutdown();
     capsule_.shutdown();
     for (Placed& placed : models_)
         unload(placed);
@@ -203,6 +249,7 @@ void SceneRenderer::stream(const glm::vec3& position, bool wait)
     for (;;) {
         ModelStreamer::Result result;
         for (int i = 0; (wait || i < kUploads) && streamer_->take(result); ++i) {
+            const bool heavy = result.data && result.data->vertices.size() > 6000u;
             Placed& placed = models_[result.index];
             placed.asked = false;
             placed.broken = !result.data;
@@ -221,6 +268,8 @@ void SceneRenderer::stream(const glm::vec3& position, bool wait)
                 glBindTexture(GL_TEXTURE_2D, 0);
                 placed.rect = {result.ground->x, result.ground->z, result.ground->span};
             }
+            if (heavy && !wait)
+                break; // un gros morceau par image : pas d'a-coup
         }
         if (!wait && frame_ % 3 != 0)
             return; // parcourir tous les morceaux une image sur trois suffit
@@ -265,6 +314,7 @@ bool SceneRenderer::addSector(
     Placed placed;
     placed.file = file;
     placed.range = range;
+    placed.indoor = file.find("dedans_") != std::string::npos;
     placed.ground = ground;
     placed.low = low;
     placed.high = high;
@@ -322,7 +372,7 @@ bool SceneRenderer::loadProps(
     propRanges_.resize(propModels_.size(), 150.0f);
     for (std::size_t i = 0; i < propRanges_.size(); ++i) {
         // Grace aux silhouettes, voitures et arbres se voient de bien plus loin.
-        propRanges_[i] = propFarModels_[i].loaded() ? (propCar_[i] ? 330.0f : 460.0f) : std::min(propRanges_[i] * 1.5f, std::max(propRanges_[i], 260.0f));
+        propRanges_[i] = propFarModels_[i].loaded() ? (propCar_[i] ? 330.0f : 460.0f) : std::clamp(propRanges_[i] * 1.6f, 125.0f, std::max(propRanges_[i], 260.0f));
         propFar_ = std::max(propFar_, propRanges_[i]);
     }
     propVisible_.resize(propModels_.size());
@@ -564,11 +614,7 @@ void SceneRenderer::testSight(Sight& sight, const glm::vec3& center, const glm::
         return;
     if (!sight.query)
         glGenQueries(1, &sight.query);
-    const glm::mat4 box = glm::scale(glm::translate(glm::mat4(1.0f), center), half);
-    glBeginQuery(GL_ANY_SAMPLES_PASSED_CONSERVATIVE, sight.query);
-    cube_.draw({{box, glm::vec4(1.0f)}});
-    glEndQuery(GL_ANY_SAMPLES_PASSED_CONSERVATIVE);
-    sight.pending = true;
+    tests_.push_back({&sight, {glm::scale(glm::translate(glm::mat4(1.0f), center), half), glm::vec4(1.0f)}});
 }
 
 // Apres le decor opaque : les boites des morceaux, sans rien ecrire a l'ecran.
@@ -580,7 +626,9 @@ void SceneRenderer::testHidden(const View& view)
     glDepthMask(GL_FALSE);
     glDisable(GL_CULL_FACE);
     int tests = 0;
-    for (Placed& placed : models_) {
+    tests_.clear();
+    for (const std::size_t index : near_) {
+        Placed& placed = models_[index];
         if (placed.range <= 0.0f || placed.sight.seen != frame_ || !placed.model.loaded() || placed.all.size() != 1)
             continue;
         const glm::vec3 half = (placed.high - placed.low) * 0.5f + glm::vec3(2.0f);
@@ -589,10 +637,10 @@ void SceneRenderer::testHidden(const View& view)
             placed.sight.hidden = false;
             continue;
         }
-        // Un morceau cache est reteste une image sur deux, un morceau visible une sur huit.
-        if ((frame_ + static_cast<int>(&placed - models_.data())) % (placed.sight.hidden ? 2 : 8) != 0)
+        // Un morceau cache est reteste une image sur trois, un morceau visible une sur seize.
+        if ((frame_ + static_cast<int>(index)) % (placed.sight.hidden ? 3 : 16) != 0)
             continue;
-        if (++tests > 60)
+        if (++tests > 26)
             break;
         testSight(placed.sight, placed.center, half);
     }
@@ -607,15 +655,46 @@ void SceneRenderer::testHidden(const View& view)
             cell.sight.hidden = false;
             continue;
         }
-        if ((frame_ + static_cast<int>(&cell - propCells_.data())) % (cell.sight.hidden ? 3 : 8) != 0)
+        if ((frame_ + static_cast<int>(&cell - propCells_.data())) % (cell.sight.hidden ? 4 : 16) != 0)
             continue;
-        if (++tests > 60)
+        if (++tests > 40)
             break;
         testSight(cell.sight, center, half);
+    }
+    if (!tests_.empty()) {
+        testBoxes_.clear();
+        for (const auto& item : tests_)
+            testBoxes_.push_back(item.second);
+        sightCube_.load(testBoxes_);
+        for (std::size_t i = 0; i < tests_.size(); ++i) {
+            glBeginQuery(GL_ANY_SAMPLES_PASSED_CONSERVATIVE, tests_[i].first->query);
+            sightCube_.drawOne(static_cast<int>(i));
+            glEndQuery(GL_ANY_SAMPLES_PASSED_CONSERVATIVE);
+            tests_[i].first->pending = true;
+        }
+        glBindVertexArray(0);
     }
     glEnable(GL_CULL_FACE);
     glDepthMask(GL_TRUE);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+}
+
+// La ville a des milliers de morceaux : on ne parcourt que ceux des environs.
+void SceneRenderer::findNear(const glm::vec3& eye)
+{
+    if (frame_ % 10 != 0 && glm::length(eye - nearAt_) < 12.0f)
+        return;
+    nearAt_ = eye;
+    near_.clear();
+    for (std::size_t i = 0; i < models_.size(); ++i) {
+        Placed& placed = models_[i];
+        bool close = placed.range <= 0.0f || placed.all.size() > 1;
+        close = close || (placed.model.loaded() && glm::length(placed.center - eye) < placed.radius + std::min(placed.range, 1000.0f) + 30.0f);
+        if (close)
+            near_.push_back(i);
+        else
+            placed.visible.clear();
+    }
 }
 
 void SceneRenderer::cull(const View& view, const std::vector<BoxInstance>& boxes)
@@ -630,7 +709,8 @@ void SceneRenderer::cull(const View& view, const std::vector<BoxInstance>& boxes
     triangles_ = 0;
     drawn_ = 0;
     ordered_.clear();
-    for (Placed& placed : models_) {
+    for (const std::size_t index : near_) {
+        Placed& placed = models_[index];
         placed.visible.clear();
         placed.distance = 1.0e9f;
         for (const BoxInstance& item : placed.all) {
@@ -698,6 +778,7 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     const glm::vec4 sides[6] = {rows[3] + rows[0], rows[3] - rows[0], rows[3] + rows[1], rows[3] - rows[1], rows[3] + rows[2], rows[3] - rows[2]};
     for (int i = 0; i < 6; ++i)
         planes_[i] = sides[i] / glm::length(glm::vec3(sides[i]));
+    findNear(view.position);
     {
         const Profile::Scope timer(Profile::Props);
         gatherProps(view);
@@ -709,12 +790,14 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         for (CharacterInstance* who : people)
             who->update(view.position, planes_);
     }
+    passes_.begin();
     time_ = static_cast<float>(SDL_GetTicks() % 600000u) / 1000.0f;
     if (shadows) {
         const Profile::Scope timer(Profile::Shadows);
         shaders_.clear();
-        for (const Placed& placed : models_) {
-            if (placed.all.empty() || !placed.model.loaded() || placed.map || placed.radius > 2500.0f)
+        for (const std::size_t index : near_) {
+            const Placed& placed = models_[index];
+            if (placed.all.empty() || !placed.model.loaded() || placed.map || placed.radius > 2500.0f || placed.indoor)
                 continue;
             const glm::vec3 c(placed.all.front().transform * glm::vec4(placed.center, 1.0f));
             if (placed.all.size() > 1 || glm::length(c - view.position) < placed.radius + 300.0f)
@@ -723,7 +806,7 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         shadows_.render(view.position, view.forward, kSun, boxes, characters, cube_, capsule_, [this](const glm::vec3& center, float radius, int level) {
             for (const auto& item : shaders_) {
                 const Placed& placed = *item.first;
-                if (level == 2 && placed.range > 0.0f && placed.range < 200.0f)
+                if (level == 2 && placed.range > 0.0f && placed.range < 250.0f)
                     continue; // balcons et corniches : trop fins pour l'ombre lointaine
                 if (placed.all.size() > 1 || glm::length(item.second - center) < placed.radius + radius)
                     placed.model.draw(placed.all);
@@ -743,6 +826,7 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
             }
         });
     }
+    passes_.end(GpuPasses::Shadows);
     {
         const Profile::Scope timer(Profile::Cull);
         cull(view, boxes);
@@ -770,11 +854,24 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         materials_.bind(shader);
     };
     const Uint64 cityStart = SDL_GetPerformanceCounter();
+    // D'abord la profondeur des murs proches : chaque pixel n'est alors eclaire qu'une fois.
+    if (prepass_) {
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        probe_.use();
+        probe_.set("uViewProjection", view.projection * view.view);
+        for (const Placed* placed : ordered_) {
+            if (!placed->map && placed->distance - placed->radius < 90.0f)
+                placed->model.draw(placed->visible);
+        }
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    }
+    passes_.end(GpuPasses::Depth);
     prepare(surface_);
     for (const Placed* placed : ordered_) {
         if (!placed->map)
             placed->model.draw(placed->visible);
     }
+    passes_.end(GpuPasses::City);
     for (std::size_t i = 0; i < propModels_.size(); ++i) {
         propModels_[i].drawShared(spans_[i].visible, spans_[i].visibleCount);
         propFarModels_[i].drawShared(spans_[i].far, spans_[i].farCount);
@@ -798,6 +895,7 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
             triangles_ += propNear_[i].triangles() * spans_[i].nearCount;
         }
     }
+    passes_.end(GpuPasses::Props);
     // Le sol a part : lui seul se perce au-dessus de l'eau.
     prepare(groundShader_);
     groundShader_.set("uGround", 3);
@@ -810,11 +908,14 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         groundShader_.set("uGroundRect", placed->rect);
         placed->model.draw(placed->visible);
     }
-    surface_.use();
-    cube_.draw(visible_);
-    capsule_.draw(characters);
+    if (!visible_.empty() || !characters.empty()) {
+        prepare(boxShader_);
+        cube_.draw(visible_);
+        capsule_.draw(characters);
+    }
     Profile::add(Profile::City, static_cast<float>(SDL_GetPerformanceCounter() - cityStart) * 1000.0f / static_cast<float>(SDL_GetPerformanceFrequency()));
 
+    passes_.end(GpuPasses::Ground);
     if (peopleReady_ && !people.empty()) {
         person_.use();
         person_.set("uViewProjection", view.projection * view.view);
@@ -835,10 +936,12 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         glEnable(GL_CULL_FACE);
     }
 
+    passes_.end(GpuPasses::People);
     {
         const Profile::Scope timer(Profile::Sight);
         testHidden(view);
     }
+    passes_.end(GpuPasses::Sight);
 
     // Le ciel en dernier : seulement la ou rien n'est dessine.
     glDisable(GL_CULL_FACE);
@@ -851,6 +954,7 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
 
+    passes_.end(GpuPasses::Sky);
     if (std::any_of(bunches_.begin(), bunches_.end(), [](const Bunch& b) { return b.glass; })) { // vitres des vehicules
         glEnable(GL_BLEND);
         glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
@@ -883,8 +987,10 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         glDisable(GL_CULL_FACE);
     }
 
+    passes_.end(GpuPasses::Glass);
     const Profile::Scope timer(Profile::Post);
     post_.finish(graphics);
+    passes_.end(GpuPasses::Post);
 }
 
 }

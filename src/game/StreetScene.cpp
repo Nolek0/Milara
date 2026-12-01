@@ -34,7 +34,8 @@ bool StreetScene::init(const Gameplay& gameplay)
     for (const Level::Prop& prop : level_.props()) {
         if (prop.high != prop.low) {
             // Les vrais immeubles jusqu'a 480 m ; plus loin, la version simplifiee de toute la ville suffit.
-            const float range = prop.file.find("base_") != std::string::npos ? std::min(prop.range, 480.0f) : prop.range;
+            const float range = prop.file.find("base_") != std::string::npos ? std::min(prop.range, 480.0f)
+                : prop.file.find("detail_") != std::string::npos ? std::max(prop.range, 240.0f) : prop.range;
             if (!renderer_.addSector(prop.file, range, prop.ground, prop.low, prop.high))
                 log::error("Morceau absent : %s", prop.file.c_str());
             continue;
@@ -561,6 +562,15 @@ void StreetScene::draw(const Window& window, const Graphics& graphics, float sca
         fleet_.sounds(audio_, view);
     }
     renderer_.draw(view, boxes_, characters_, drawn_, graphics, window.width(), window.height(), scale);
+}
+
+std::string StreetScene::whereText() const
+{
+    char line[160];
+    const glm::vec3 p = world_.characterPosition();
+    std::snprintf(line, sizeof(line), "a %.0f %.0f  %dp  q%d  gens %d  voitures %d  morceaux %d  %d k triangles", static_cast<double>(p.x), static_cast<double>(p.z), renderer_.renderHeight(), qualityLevel_,
+        static_cast<int>(drawn_.size()), life_.cars(), renderer_.visibleModels(), renderer_.visibleTriangles() / 1000);
+    return line;
 }
 
 void StreetScene::drawHud(const Window& window, const FrameStats& stats, const HudInfo& info) const

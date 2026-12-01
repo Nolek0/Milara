@@ -1,12 +1,16 @@
 in vec3 vWorld;
 in vec3 vNormal;
+in vec3 vLight;       // place vue du soleil
+in vec3 vLightNormal;
 in vec4 vColor;
 in vec2 vUv;
 in vec3 vShade;
 in float vSky;
+#ifndef MODEL
 in vec3 vLocal;
 flat in vec3 vHalf;
 flat in mat3 vTurn;
+#endif
 flat in float vLayer;
 flat in vec3 vPaint;
 
@@ -18,9 +22,11 @@ uniform sampler2DArray uAlbedo; // rvb : couleur, a : poli
 uniform sampler2DArray uRelief;
 uniform sampler2D uGround; // r : bord de rue, g : axe, b : pointilles, a : herbe
 uniform vec3 uGroundRect; // coin x, coin z, taille
+uniform sampler2D uNoise; // bruit tout pret
 uniform float uTime;
 uniform float uPhotos; // 1 si les matieres sont chargees
-uniform mat4 uShadowMatrix[3];
+uniform vec3 uShadowScale[3];
+uniform vec3 uShadowOffset[3];
 
 out vec4 oColor;
 
@@ -29,39 +35,37 @@ float hash(vec2 p)
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
 
-// 1 au soleil, 0 a l'ombre.
+// 1 au soleil, 0 a l'ombre. Les trois niveaux partagent la meme rotation : un seul calcul par sommet.
 float sunlight(vec3 n)
 {
+    vec3 turned = normalize(vLightNormal);
     for (int i = 0; i < 3; ++i) {
         float texel = i == 0 ? 0.0195 : i == 1 ? 0.0703 : 0.203; // taille d'un point d'ombre, en metres
-        vec3 p = vWorld + n * texel * 1.6;
-        vec3 c = (uShadowMatrix[i] * vec4(p, 1.0)).xyz * 0.5 + 0.5;
+        vec3 c = (vLight + turned * (texel * 1.6)) * uShadowScale[i] + uShadowOffset[i];
         vec2 edge = abs(c.xy - 0.5);
         float border = max(edge.x, edge.y);
         if (border > 0.485)
             continue;
         const float o = 0.75 / 1024.0;
+        if (i == 2)
+            return mix(texture(uShadow, vec4(c.xy, 2.0, c.z)), 1.0, smoothstep(0.36, 0.485, border));
         float lit;
-        if (i == 2)
-            lit = texture(uShadow, vec4(c.xy, i, c.z));
-        else if (i == 1)
-            lit = 0.5 * (texture(uShadow, vec4(c.xy + vec2(-o, -o * 0.6) * 0.8, i, c.z)) + texture(uShadow, vec4(c.xy + vec2(o, o * 0.6) * 0.8, i, c.z)));
+        if (i == 1)
+            lit = 0.5 * (texture(uShadow, vec4(c.xy + vec2(-o, -o * 0.6) * 0.8, 1.0, c.z)) + texture(uShadow, vec4(c.xy + vec2(o, o * 0.6) * 0.8, 1.0, c.z)));
         else
-            lit = 0.25 * (texture(uShadow, vec4(c.xy + vec2(-o, -o * 0.4), i, c.z))
-                        + texture(uShadow, vec4(c.xy + vec2(o * 0.4, -o), i, c.z))
-                        + texture(uShadow, vec4(c.xy + vec2(o, o * 0.4), i, c.z))
-                        + texture(uShadow, vec4(c.xy + vec2(-o * 0.4, o), i, c.z)));
-        // Chaque niveau se fond dans le suivant, le dernier s'efface au loin.
-        if (i == 2)
-            return mix(lit, 1.0, smoothstep(0.36, 0.485, border));
+            lit = 0.25 * (texture(uShadow, vec4(c.xy + vec2(-o, -o * 0.4), 0.0, c.z))
+                        + texture(uShadow, vec4(c.xy + vec2(o * 0.4, -o), 0.0, c.z))
+                        + texture(uShadow, vec4(c.xy + vec2(o, o * 0.4), 0.0, c.z))
+                        + texture(uShadow, vec4(c.xy + vec2(-o * 0.4, o), 0.0, c.z)));
+        // Chaque niveau se fond dans le suivant.
         float t = smoothstep(0.40, 0.48, border);
         if (t <= 0.0)
             return lit;
-        vec3 q = (uShadowMatrix[i + 1] * vec4(vWorld + n * texel * 5.0, 1.0)).xyz * 0.5 + 0.5;
+        vec3 q = (vLight + turned * (texel * 5.0)) * uShadowScale[i + 1] + uShadowOffset[i + 1];
         vec2 far = abs(q.xy - 0.5);
         if (max(far.x, far.y) > 0.485)
             return lit;
-        return mix(lit, texture(uShadow, vec4(q.xy, i + 1, q.z)), t);
+        return mix(lit, texture(uShadow, vec4(q.xy, float(i + 1), q.z)), t);
     }
     return 1.0;
 }
@@ -77,9 +81,13 @@ float lines(vec2 p, float width)
 }
 
 // Relief d'une matiere, image avec le haut en premier.
+float gNear = 1.0; // 1 de pres, 0 quand le relief ne se voit plus
+
 vec3 relief(vec3 at)
 {
-    vec2 m = texture(uRelief, at).rg * 2.0 - 1.0;
+    if (gNear <= 0.0)
+        return vec3(0.0, 0.0, 1.0);
+    vec2 m = (texture(uRelief, at).rg * 2.0 - 1.0) * gNear;
     return vec3(m, sqrt(max(1.0 - dot(m, m), 0.0)));
 }
 
@@ -89,8 +97,7 @@ float patches(vec2 p)
     vec2 i = floor(p);
     vec2 f = p - i;
     f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+    return texture(uNoise, (i + f + 0.5) / 256.0).r; // la puce melange les quatre voisins elle-meme
 }
 
 // Sol a plat : la photo est posee en metres.
@@ -115,8 +122,9 @@ vec3 heaven(float up)
 vec3 mirrored(vec3 r)
 {
     vec3 sky = heaven(max(r.y, 0.0));
-    float roofs = 0.30 + 0.10 * hash(vec2(floor(atan(r.x, r.z) * 5.0), 3.0)); // ligne des toits
-    vec3 wall = vec3(0.30, 0.22, 0.15) * (0.8 + 0.4 * hash(vec2(floor(atan(r.x, r.z) * 5.0), 7.0)));
+    float side = floor(atan(r.x, r.z) * 5.0);
+    float roofs = 0.30 + 0.10 * hash(vec2(side, 3.0)); // ligne des toits
+    vec3 wall = vec3(0.30, 0.22, 0.15) * (0.8 + 0.4 * hash(vec2(side, 7.0)));
     vec3 street = vec3(0.12, 0.11, 0.10);
     vec3 low = mix(street, wall, smoothstep(-0.08, 0.0, r.y));
     return mix(low, sky, smoothstep(roofs - 0.02, roofs + 0.02, r.y));
@@ -167,7 +175,7 @@ void asphalt(inout vec3 albedo, inout vec3 n, inout float polish)
     ground(3.7, 11.0, 0.43, albedo, n, polish);
     float wear = patches(vWorld.xz * 0.11 + 17.0) * 0.6 + patches(vWorld.xz * 0.31) * 0.4;
     albedo *= 0.80 + 0.40 * wear;
-    float zone = smoothstep(0.56, 0.72, patches(vWorld.xz * 0.17 + 5.0));
+    float zone = gNear > 0.0 ? smoothstep(0.56, 0.72, patches(vWorld.xz * 0.17 + 5.0)) * gNear : 0.0;
     if (zone > 0.01) {
         vec2 q = mat2(0.80, 0.60, -0.60, 0.80) * vWorld.xz / 1.5;
         q += 0.06 * vec2(patches(vWorld.xz * 1.7), patches(vWorld.zx * 1.7 + 9.0));
@@ -193,7 +201,7 @@ void cityGround(inout vec3 albedo, inout vec3 n, inout float polish)
     road = pave = vec3(0.1);
     if (side < w)
         asphalt(road, nr, pr);
-    if (side > -w)
+    if (side > -w && (side < 7.9 || map.a > 0.3))
         ground(1.8, 4.0, 0.92, pave, np, pp);
     float lines = clamp(1.0 - w2 * 3.0, 0.0, 1.0); // les marquages s'effacent au loin
     float paint = 1.0 - smoothstep(0.05, 0.05 + w2, abs(side + 0.45));
@@ -215,7 +223,7 @@ void cityGround(inout vec3 albedo, inout vec3 n, inout float polish)
         tone = mix(tone, vec3(0.72, 0.50, 0.42), diamond * soft * 0.8);
         vec3 slabs = texture(uAlbedo, vec3(vWorld.xz * mat2(0.87, 0.49, -0.49, 0.87) / 4.5, 15.0)).rgb;
         slabs = mix(vec3(dot(slabs, vec3(0.33))), slabs, 0.7) * vec3(0.56, 0.53, 0.49);
-        vec3 sett = texture(uAlbedo, vec3(vWorld.xz * mat2(0.87, 0.49, -0.49, 0.87) / 1.5, 16.0)).rgb;
+        vec3 sett = band * soft > 0.01 ? texture(uAlbedo, vec3(vWorld.xz * mat2(0.87, 0.49, -0.49, 0.87) / 1.5, 16.0)).rgb : vec3(0.0);
         vec3 floor_ = mix(slabs * tone, sett * vec3(0.40, 0.35, 0.31), band * soft);
         pave = mix(pave, floor_ * (0.86 + 0.28 * patches(vWorld.xz * 0.12)), open);
         vec3 ms = relief(vec3(vWorld.xz * mat2(0.87, 0.49, -0.49, 0.87) / 4.5, 15.0));
@@ -295,12 +303,18 @@ void facade(vec2 uv, vec3 tint, inout vec3 albedo, inout float gloss, inout vec3
     vec2 fr = smoothstep(low - 0.14 - w, low - 0.14 + w, p) * (1.0 - smoothstep(high + 0.14 - w, high + 0.14 + w, p));
     float hole = in2.x * in2.y;
     n = normalize(mix(normalize(across * m.x + vec3(0.0, m.y, 0.0) + n * m.z), n, fr.x * fr.y));
-    albedo = mix(wall, texture(uAlbedo, vec3(uv / 3.0, 17.0)).rgb / 0.53 * vec3(0.62, 0.57, 0.48), fr.x * fr.y * 0.9);
+    vec2 gx = dFdx(uv), gy = dFdy(uv);
+    bool close = dot(vWorld - uCamera, vWorld - uCamera) < 19600.0; // au-dela de 140 m, une teinte moyenne suffit
+    vec3 stone = vec3(0.62, 0.57, 0.48);
+    if (close && fr.x * fr.y > 0.01)
+        stone *= textureGrad(uAlbedo, vec3(uv / 3.0, 17.0), gx / 3.0, gy / 3.0).rgb / 0.53;
+    albedo = mix(wall, stone, fr.x * fr.y * 0.9);
     float shutters = step(0.35, seed);
     float leaf = shutters * max(step(0.22, p.x) * step(p.x, 0.66), step(2.04, p.x) * step(p.x, 2.48)) * in2.y;
     vec3 paint = mix(vec3(0.035, 0.11, 0.065), vec3(0.13, 0.075, 0.04), step(0.6, hash(vec2(seed, 2.0))));
     vec2 slat = vec2((p.x - (p.x < 1.35 ? 0.22 : 2.04)) / 0.44, 1.0 - (p.y - low.y) / (high.y - low.y));
-    albedo = mix(albedo, paint * textureGrad(uAlbedo, vec3(slat, 7.0), dFdx(uv) / vec2(0.44, 1.85), dFdy(uv) / vec2(0.44, 1.85)).rgb / 0.42, leaf);
+    if (leaf > 0.0)
+        albedo = mix(albedo, paint * (close ? textureGrad(uAlbedo, vec3(slat, 7.0), gx / vec2(0.44, 1.85), gy / vec2(0.44, 1.85)).rgb / 0.42 : vec3(1.0)), leaf);
     float bars = max(1.0 - smoothstep(0.03, 0.03 + w.x, abs(p.x - 1.35)), 1.0 - smoothstep(0.02, 0.02 + w.y, abs(fract(p.y * 1.6) - 0.5) / 1.6));
     vec3 glass = mix(vec3(0.012, 0.016, 0.024), vec3(0.05, 0.06, 0.075), hash(id + seed));
     glass = mix(glass, vec3(0.30, 0.27, 0.22), step(0.72, hash(id + seed + 5.0)) * step(p.y, 2.1) * 0.6); // rideaux
@@ -333,6 +347,12 @@ void curtain(vec2 uv, vec3 tint, inout vec3 albedo, inout float gloss, inout flo
 void main()
 {
     vec3 n = normalize(vNormal);
+    float far2 = dot(vWorld - uCamera, vWorld - uCamera);
+    gNear = 1.0 - smoothstep(1000.0, 2900.0, far2); // de 32 a 54 m
+#ifdef MODEL
+    const int material = 5;
+    vec3 albedo = vec3(0.0);
+#else
     int material = int(vColor.a + 0.5);
     vec3 albedo = material == 5 ? vec3(0.0) : pow(vColor.rgb, vec3(1.8)); // couleurs en lumiere lineaire
     float rounded = material == 5 || abs(vColor.a - 0.3) < 0.05 ? 0.0 : min(0.03, min(vHalf.x, min(vHalf.y, vHalf.z)) * 0.5);
@@ -343,6 +363,7 @@ void main()
         float far = clamp(1.0 - fwidth(border.x + border.y + border.z) / rounded, 0.0, 1.0);
         n = normalize(n + vTurn * bend * 0.9 * far);
     }
+#endif
     float gloss = 0.0;
     float polish = 0.0;
     float sky = 1.0; // occlusion ambiante
@@ -350,10 +371,12 @@ void main()
     float glassy = 0.0;
     bool photos = uPhotos > 0.5;
 
+#ifndef MODEL
     if (material == 4) { // lumiere : enseignes, lampadaires
         oColor = vec4(albedo * 2.6 + 0.02, 1.0);
         return;
     }
+#endif
     if (material == 5) { // modele texture
         albedo = vShade * 0.5;
         sky = vSky;
@@ -412,11 +435,13 @@ void main()
                 n = normalize(n + (leafy - 0.5) * vec3(0.8, 0.5, 0.8));
             }
             if (shop.z > 0.5) {
-                vec3 look = normalize(vWorld - uCamera);
+                float away = length(vWorld - uCamera);
+                vec3 look = (vWorld - uCamera) / away;
                 vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), n));
                 vec3 inside = vec3(dot(look, right), -look.y, max(-dot(look, n), 0.02));
-                vec3 seen = shopInside(clamp(shop.xy, 0.001, 0.999), vec2(2.26, 2.70), inside, floor(vUv.x / 2.7) + vPaint.r);
-                seen = mix(seen, vec3(0.16, 0.12, 0.09), 0.85 * smoothstep(14.0, 45.0, length(vWorld - uCamera)));
+                vec3 seen = vec3(0.16, 0.12, 0.09); // au loin, une piece sombre
+                if (away < 60.0)
+                    seen = mix(shopInside(clamp(shop.xy, 0.001, 0.999), vec2(2.26, 2.70), inside, floor(vUv.x / 2.7) + vPaint.r), seen, smoothstep(18.0, 60.0, away));
                 albedo = seen * 0.9;
             }
         } else if (vLayer > 63.5) { // vitrine
@@ -460,13 +485,15 @@ void main()
             vec3 down = dFdy(vWorld) * dFdx(vUv).x - dFdx(vWorld) * dFdy(vUv).x;
             float flip = dFdx(vUv).x * dFdy(vUv).y - dFdy(vUv).x * dFdx(vUv).y < 0.0 ? -1.0 : 1.0;
             float size = max(dot(side, side), dot(down, down));
-            if (size > 1e-12 && dot(vWorld - uCamera, vWorld - uCamera) < 4900.0) { // au-dela de 70 m le relief ne se voit plus
+            if (size > 1e-12 && gNear > 0.0) {
                 vec3 m = relief(vec3(vUv, vLayer));
                 float s = flip / sqrt(size);
                 n = normalize(side * s * m.x - down * s * m.y + n * m.z);
             }
         }
-    } else if (material == 1 && n.y > 0.5) { // route : grain et plaques d'asphalte
+    }
+#ifndef MODEL
+    else if (material == 1 && n.y > 0.5) { // route : grain et plaques d'asphalte
         if (photos)
         {
             ground(3.7, 11.0, 0.43, albedo, n, polish);
@@ -515,6 +542,7 @@ void main()
         gloss = window * alive;
         sky = mix(0.45, 1.0, smoothstep(-0.2, 2.2, vWorld.y)); // pied du mur
     }
+#endif
 
     float sun = max(dot(n, uSunDirection), 0.0);
     if (sun > 0.0 && uEffects.x > 0.5)

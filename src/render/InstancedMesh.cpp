@@ -106,6 +106,18 @@ void InstancedMesh::shutdown()
     vertexArray_ = vertices_ = instances_ = 0;
 }
 
+void InstancedMesh::load(const std::vector<BoxInstance>& instances)
+{
+    glBindBuffer(GL_ARRAY_BUFFER, instances_);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(instances.size() * sizeof(BoxInstance)), instances.data(), GL_STREAM_DRAW);
+    glBindVertexArray(vertexArray_);
+}
+
+void InstancedMesh::drawOne(int index) const
+{
+    glDrawArraysInstancedBaseInstance(GL_TRIANGLES, 0, count_, 1, static_cast<GLuint>(index));
+}
+
 void InstancedMesh::draw(const std::vector<BoxInstance>& instances)
 {
     if (instances.empty() || !vertexArray_)

@@ -15,6 +15,8 @@ public:
     void init(const std::vector<float>& vertices);
     void shutdown();
     void draw(const std::vector<BoxInstance>& instances);
+    void load(const std::vector<BoxInstance>& instances); // puis drawOne() pour chacune
+    void drawOne(int index) const;
 
     static std::vector<float> cube(); // de -1 a 1
     static std::vector<float> capsule(float radius, float height); // pieds en y = 0

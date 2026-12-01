@@ -47,6 +47,8 @@ public:
     void showroom(const std::string& car); // essai : toutes les voitures, ou au volant de l'une
     void startSound() { soundOn_ = audio_.init(); }
     float soundLevel(int frames) { return audio_.test(frames); }
+    std::string whereText() const; // place, qualite et nombre de choses dessinees
+    std::string passes() const { return renderer_.passes(); }
     void pilot() { story_.pilot(true); }
     std::string storyWhere() const { return story_.where(); }
     void startStory(const std::string& mission); // "" : partie normale

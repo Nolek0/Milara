@@ -1,3 +1,4 @@
+#include "core/Profile.h"
 #include "core/Benchmark.h"
 #include "core/DebugMenu.h"
 #include "core/FrameStats.h"
@@ -125,6 +126,12 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
     int frame = 0;
     float workMs = 0.0f;
     float waitMs = 0.0f;
+#ifdef __SWITCH__
+    float paceSum = 0.0f;
+    float workSum = 0.0f;
+    int paceCount = 0;
+    std::remove(paths::writable("vitesse.txt").c_str());
+#endif
     Uint64 previousStart = SDL_GetPerformanceCounter();
 
     while (running) {
@@ -230,6 +237,7 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         else
             scene->draw(window, graphics, scale);
+        const Uint64 hudStart = SDL_GetPerformanceCounter();
         if (ui.beginFrame()) {
             const HudInfo info{targetFps, gpu.ms(), scale};
             if (mode == Mode::Calibration)
@@ -258,16 +266,35 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
                     "Prends une photo de ce bilan.   B : fermer", benchmark.report().passed);
             ui.endFrame();
         }
+        Profile::add(Profile::Hud, elapsedMs(hudStart, SDL_GetPerformanceCounter()));
         gpu.end();
 
         if (!options.capture.empty() && ++frame == options.captureFrame) {
             log::info("Capture %s : %.1f FPS, carte graphique %.2f ms",
                 saveImage(window, options.capture) ? "reussie" : "ratee", static_cast<double>(stats.fps()),
                 static_cast<double>(gpu.ms()));
+            log::info("Puce graphique (ms) : %s", scene->passes().c_str());
             running = false;
         }
 
         workMs = elapsedMs(start, SDL_GetPerformanceCounter()) - waitMs;
+#ifdef __SWITCH__
+        // Toutes les 10 secondes : de quoi savoir ce qui ralentit, et ou.
+        if (mode == Mode::Play && sceneReady) {
+            Profile::frame();
+            paceSum += totalMs;
+            workSum += workMs;
+            ++paceCount;
+            if (paceSum > 10000.0f) {
+                std::ofstream pace(paths::writable("vitesse.txt"), std::ios::app);
+                pace << std::lround(1000.0f * static_cast<float>(paceCount) / paceSum) << " FPS  calcul " << workSum / static_cast<float>(paceCount) << " ms  image " << gpu.ms() << " ms  "
+                     << scene->whereText() << "\n   calcul : " << Profile::text() << "\n   image : " << scene->passes() << "\n";
+                Profile::reset();
+                paceSum = workSum = 0.0f;
+                paceCount = 0;
+            }
+        }
+#endif
         window.present();
 
         // Securite si l'ecran ne limite pas (pilote PC, ecran a plus de 60 Hz).

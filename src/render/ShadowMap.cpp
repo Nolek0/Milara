@@ -28,7 +28,7 @@ bool ShadowMap::init()
 
     glGenTextures(1, &texture_);
     glBindTexture(GL_TEXTURE_2D_ARRAY, texture_);
-    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_DEPTH_COMPONENT24, kSize, kSize, kCascades, 0,
+    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_DEPTH_COMPONENT16, kSize, kSize, kCascades, 0,
         GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -91,6 +91,10 @@ void ShadowMap::render(const glm::vec3& camera, const glm::vec3& forward, const 
         const glm::mat4 projection = glm::ortho(center.x - radius, center.x + radius, center.y - radius,
             center.y + radius, -center.z - kDepth, -center.z + radius * 2.0f);
         matrices_[static_cast<std::size_t>(i)] = projection * rotation;
+        turned_ = rotation;
+        // De la place tournee a la texture : une echelle et un decalage suffisent.
+        scales_[static_cast<std::size_t>(i)] = glm::vec3(projection[0][0], projection[1][1], projection[2][2]) * 0.5f;
+        offsets_[static_cast<std::size_t>(i)] = glm::vec3(projection[3]) * 0.5f + 0.5f;
 
         casters_.clear();
         for (const BoxInstance& box : boxes) {
@@ -125,9 +129,13 @@ void ShadowMap::bind(const Shader& shader) const
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D_ARRAY, texture_);
     shader.set("uShadow", 0);
-    for (int i = 0; i < kCascades; ++i) {
-        const std::string index = "[" + std::to_string(i) + "]";
-        shader.set(("uShadowMatrix" + index).c_str(), matrices_[static_cast<std::size_t>(i)]);
+    static const char* const scales[] = {"uShadowScale[0]", "uShadowScale[1]", "uShadowScale[2]"};
+    static const char* const offsets[] = {"uShadowOffset[0]", "uShadowOffset[1]", "uShadowOffset[2]"};
+    static_assert(kCascades == 3);
+    shader.set("uShadowTurn", turned_);
+    for (std::size_t i = 0; i < kCascades; ++i) {
+        shader.set(scales[i], scales_[i]);
+        shader.set(offsets[i], offsets_[i]);
     }
 }
 

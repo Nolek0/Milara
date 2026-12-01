@@ -916,7 +916,8 @@ void Story::drawMap(const Window& window, const Now& now) const
     };
     list->AddRectFilled(low, high, IM_COL32(24, 28, 34, 215), 10 * k);
     list->PushClipRect(low, high, true);
-    const float reach = 150.0f / (now.driving ? 0.62f : 1.0f);
+    const float inView = 162.0f * k / zoom; // coin du cadre le plus loin
+    const float reach = inView;
     const int sector = graph_->sectorOf({now.luca.x, now.luca.z});
     if (sector >= 0) {
         const int sx = sector % graph_->sectorsX;
@@ -932,6 +933,10 @@ void Story::drawMap(const Window& window, const Now& now) const
                     for (std::uint32_t p = 0; p + 1 < edge.pointCount; ++p) {
                         const mai::Vec2 a = graph_->points[edge.firstPoint + p];
                         const mai::Vec2 b = graph_->points[edge.firstPoint + p + 1];
+                        const float nx = std::clamp(now.luca.x, std::min(a.x, b.x), std::max(a.x, b.x)) - now.luca.x;
+                        const float nz = std::clamp(now.luca.z, std::min(a.z, b.z), std::max(a.z, b.z)) - now.luca.z;
+                        if (nx * nx + nz * nz > inView * inView)
+                            continue;
                         list->AddLine(at(a.x, a.z), at(b.x, b.z), car ? IM_COL32(120, 126, 136, 255) : IM_COL32(74, 78, 84, 255), wide);
                     }
                 }
