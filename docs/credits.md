@@ -21,3 +21,7 @@
 ## Personnages
 
 - **MakeHuman 1.3** (maillage de base, morphologies, squelette, vêtements de base) : données CC0, https://static.makehumancommunity.org/. Luca est généré par `tools/make_perso.py` ; ses cheveux et leurs textures sont créés par le script.
+
+## Animations
+
+- **Mixamo (Adobe)** : mouvements convertis par `tools/make_anims.py` pour notre squelette. Les fichiers d'origine ne sont pas dans le dépôt. Conditions à relire avant toute publication : https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html

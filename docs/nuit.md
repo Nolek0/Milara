@@ -1,0 +1,55 @@
+# Nuit du 30 novembre au 1er décembre 2026
+
+Travail fait sans poser de question, comme demandé. Voici ce qui est fait, mes choix, et ce qui reste à vérifier.
+
+## Fait
+1. **Animations** : 81 animations Mixamo converties dans un fichier du jeu (`mixamo.anm`, 3,4 Mo). Luca attend, marche, trotte, court, sprinte, saute, s'accroupit et frappe.
+2. **Personnages** : Luca remplace la capsule. Sofia, Don Aurelio, Enzo, Marco, Dante et Giulia sont près du départ. Ils clignent des yeux et ont leurs expressions.
+3. **IA du Mac** : passants, voitures et police vivent dans la ville (branche `mac/ia-pnj` fusionnée).
+4. **Optimisation** :
+   - les immeubles cachés derrière d'autres ne sont plus dessinés (sur l'image de mesure : 29 morceaux dessinés au lieu de 78, 161 000 triangles au lieu de 214 000) ;
+   - les vrais immeubles ne se chargent que jusqu'à 480 m, plus loin c'est la ville simplifiée ;
+   - ombres en trois niveaux (10, 36 et 104 m) qui se fondent l'un dans l'autre ;
+   - les petits objets grandissent doucement au lieu d'apparaître d'un coup.
+5. **Couleurs** : ombres neutres, ciel crème puis bleu doux, brume chaude. Le bleu-violet est parti.
+6. **Ville plus remplie** : 5 131 petits îlots sur les places vides (arbres, bancs, jardinières, terrasses, étals), plus d'arbres, de haies, de terrasses et de voitures garées.
+
+## Mesures sur PC (portable, 60 s de trajet dans le centre)
+29,84 FPS en moyenne, 0 image lente sur 1 791, pire image 34,2 ms, processeur 2,03 ms, carte graphique 1,13 ms.
+55 vérifications automatiques réussies (au passage : 5 points du trajet sur 110 restent difficiles à atteindre, comme un coin bouché).
+**Ces chiffres viennent de la tour : ils ne prouvent pas les 30 FPS sur la Switch Lite.**
+
+## Mes choix
+- Je garde le plan de circulation fabriqué sur le Mac (`assets/ai/graphe.bin`). Refait sous Windows, il change un peu et 2 tests d'IA sur 52 échouent.
+- Bandes et fusillades coupées pour l'instant : il n'y a pas encore de modèles d'armes.
+- Au plus 36 passants dessinés (jusqu'à 85 m) et des voitures jusqu'à 190 m, pour tenir les FPS.
+- Six passants différents, fabriqués avec le même outil que les personnages.
+- Les voitures de l'IA utilisent les modèles simples des voitures garées.
+- Les voitures garées ont deux roues sur le trottoir : sinon les voitures qui roulent passaient au travers.
+- Arbres et mobilier écartés de la ligne où marchent les passants, et l'axe des rues reste libre.
+- La grande place de la cathédrale reste dégagée au centre.
+- Version 0.3.0.
+
+## Défauts connus
+- Les passants ne voient pas tout le décor : par endroits ils peuvent passer dans un mur ou un objet (environ 14 % des bords de rue ont un bâtiment trop près).
+- Quelques personnes assises aux terrasses sont encore les anciennes silhouettes immobiles.
+- Vitres des voitures avec un motif en damier, roues et arbres encore anguleux (maquette).
+- Coutures visibles sur certains manteaux ; mélanges de vêtements peu testés.
+- L'herbe se répète un peu de loin.
+
+## Pas vérifié
+- **Les FPS, la mémoire et la stabilité sur Switch Lite.** À faire en premier.
+- Le saut, le coup et l'accroupi joués longtemps à la manette ; une longue partie ; les embouteillages de l'IA sous Windows.
+- Les expressions des versions légères, sauf Luca et Don.
+
+## Pas fait
+- Magasins de vêtements dans le jeu (les vêtements et prix sont prêts dans `data/garde_robe.json`).
+- Vidéos des animations sur GitHub.
+- NSP : il faut les clés de Yrn sur la tour.
+- Vérifier les conditions de Mixamo avant toute publication, puis supprimer la boîte `animations-mixamo` avec l'accord de Yrn.
+
+## Si ça rame sur la Switch
+Bouton « - » (menu), puis couper dans cet ordre : reflets des vitres, ombres. Dire à Claude quel réglage change quelque chose, et envoyer `mesure-portable.txt`.
+
+## Commandes
+Stick gauche : marcher / trotter. B : sprint. A : sauter. Clic du stick gauche : s'accroupir. ZR : coup de poing. Stick droit : caméra. Y : 30/60 FPS. - : menu. + et - ensemble : quitter.

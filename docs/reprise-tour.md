@@ -35,3 +35,8 @@ Phase 2 (ville) : proposer un plan à Yrn avant d'installer Blender et Blosm.
 - Les costumes actuels sont provisoires : chaque personnage aura sa tenue.
 - **Magasins de vêtements, demandé par Yrn** : Luca doit pouvoir acheter et changer d'habits (pièces séparées sur le même squelette, listes et prix en JSON, garde-robe sauvegardée). Tissus mats, pas d'effet brillant.
 - **Animations : Mixamo** (demandé par Yrn, beaucoup) : attente, marche, trot, course, sprint, demi-tours, saut et réception, accroupi, escalade, chute, coups, tir, recharge, monter en voiture, conduire, téléphone, parler, s'asseoir, mourir. À faire après la garde-robe et la version légère.
+
+## Nuit du 30/11 au 01/12/2026
+
+Personnages, animations, IA du Mac, optimisation, couleurs et remplissage : tout est dans `docs/nuit.md` (choix, mesures, défauts, pas vérifié). Fichiers fabriqués (pas sur GitHub) : `tools/persos.sh`, `tools/foule.sh`, `tools/make_anims.py`, `tools/make_ville.py`. Ne pas refabriquer `assets/ai/graphe.bin` sous Windows.
+Suite : essai de Yrn sur Switch Lite, puis magasins de vêtements, voitures à conduire.
