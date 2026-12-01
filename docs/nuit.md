@@ -78,6 +78,9 @@ Stick gauche : marcher / trotter. B : sprint. A : sauter. Clic du stick gauche :
 - Vérifications automatiques : tous les points des lieux s'atteignent à pied, une voiture roule sans entrer dans les murs, le reste comme avant.
 - Essai automatique (`milara.exe --mission nom --pilot`) : les 4 missions vont au bout. Cet essai téléporte Luca et met les adversaires à terre : **personne n'a encore joué les missions à la manette.**
 
+## Mesure finale impossible sur la tour
+En fin de nuit, la tour bride tout affichage à 5,4 FPS (écran en veille), même la rue de test vide et même une ancienne version mesurée à 29,84 FPS plus tôt. La dernière mesure valable (29,84 FPS, 0 image lente) date d'avant les maisons et les missions ; les images de contrôle des missions affichaient encore 30 FPS. À refaire écran allumé.
+
 ## Mes choix
 - Pas d'armes à feu pour l'instant (pas de modèles) : les combats sont aux poings.
 - La nuit et la pluie du prologue ne sont pas faites : il se joue à la lumière du soir.
