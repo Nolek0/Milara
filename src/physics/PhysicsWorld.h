@@ -44,6 +44,13 @@ public:
     // Obstacle mobile mene par le jeu (voitures de l'IA), cree au premier appel.
     void moveMover(int index, glm::vec3 center, float yaw, glm::vec3 half, float seconds);
     void explode(glm::vec3 center, float radius, float speed);
+    // Corps libres : voitures percutees, motos, poubelles. Renvoie un numero, -1 si c'est plein.
+    int addLoose(glm::vec3 center, glm::vec3 half, const glm::mat4& turn, float mass, glm::vec3 speed, glm::vec3 spin);
+    void removeLoose(int id);
+    bool loosePose(int id, glm::mat4& pose, glm::vec3& speed) const;
+    void shoveLoose(int id, glm::vec3 speed, glm::vec3 spin); // vitesse ajoutee
+    // La voiture que Luca conduit pousse les corps libres. half nul : rien.
+    void movePusher(glm::vec3 center, float yaw, glm::vec3 half, float seconds);
 
     // Luca. La position est celle des pieds.
     void createCharacter(glm::vec3 feet, float radius, float height);

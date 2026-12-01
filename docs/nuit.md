@@ -142,3 +142,13 @@ Pas fait : dégâts visibles, phares allumés, aiguilles qui bougent sur le comp
 - Occlusion : boîtes envoyées d'un coup, moins de tests. Carte (4 407 morceaux) : seuls les proches sont parcourus. Minicarte : seules les rues du cadre. Un seul gros morceau envoyé par image.
 - Lointains : arbres et voitures gardent leurs matières et leur lumière (silhouettes) ; balcons à 240 m, petit mobilier à 125 m au moins.
 - Essayé puis retiré : occlusion sur une petite copie de la profondeur (plus lent).
+
+## 0.8.0 : voix, musique, météo, chocs, nouvelle villa
+
+- **Voix** : `tools/voix.py` (ElevenLabs, offre gratuite). Clé dans `%USERPROFILE%/.milara/elevenlabs.txt`, jamais dans le projet. Choix des voix dans `data/voix.json`, feuille dans `docs/voix.md`. Sons dans `assets/audio/voix`. La bouche suit la voix, la phrase dure ce que dure la voix, la musique baisse pendant qu'on parle.
+- **Musique** : six morceaux originaux calculés par `tools/musique.py` (`assets/audio/musique`). Danger : tension. Voiture : radio, flèche droite pour changer. Bruits : pluie, vent, tonnerre, ville, pas, feu.
+- **Météo** : soleil, nuages, pluie, orage, brouillard, neige. Elle change seule, ou suit la mission (`"meteo"`). Menu de debug : ligne Météo. Les routes mouillées et la neige glissent.
+- **Chocs** : voitures garées, trafic, motos, vélos, poubelles, bancs... deviennent des corps libres (Jolt). Motos et voitures peuvent brûler et exploser. Essais `--garage choc`, `chocvoiture`, `chocfort`.
+- **Reflets** : vitres et vitrines gardent leurs reflets au loin, versions complètes des voitures jusqu'à 32 m (8 au plus).
+- **Villa Ferrante** : refaite d'après le dossier 3D de Yrn (`tools/villa.py`) : hall à double hauteur, galerie, cave et chaufferie creusées dans le terrain, cour, jardin, fontaine, pergola. Le terrain se creuse avec `cellars`.
+- Reste : nuit et jour, voix à générer (clé de Yrn), étage de la villa fermé sauf le palier.

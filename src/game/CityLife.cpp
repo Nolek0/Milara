@@ -413,6 +413,49 @@ bool CityLife::takeCar(const glm::vec3& near, glm::vec3& place, float& yaw, unsi
     return true;
 }
 
+bool CityLife::wreckCar(unsigned id)
+{
+    const std::vector<mai::CarAgent>& cars = world_.cars();
+    for (std::size_t i = 0; i < cars.size(); ++i) {
+        if (!cars[i].active || cars[i].id != id)
+            continue;
+        mai::GameEvent event;
+        event.type = mai::EventType::VehicleHit;
+        event.source = mai::kPlayerId;
+        event.target = cars[i].id;
+        event.position = {cars[i].pos.x, luca_.position.y, cars[i].pos.z};
+        event.strength = 0.8f;
+        events_.push(event);
+        world_.despawnCar(static_cast<int>(i));
+        return true;
+    }
+    return false;
+}
+
+void CityLife::blast(const glm::vec3& place, float power)
+{
+    if (!ready_)
+        return;
+    mai::GameEvent event;
+    event.type = mai::EventType::Explosion;
+    event.source = mai::kPlayerId;
+    event.position = {place.x, place.y, place.z};
+    event.weapon = mai::WeaponClass::Explosive;
+    event.strength = power;
+    events_.push(event);
+    for (const mai::PedAgent& ped : world_.peds()) {
+        if (!ped.active || ped.carSeat >= 0 || mai::dist(ped.pos, {place.x, place.z}) > 6.0f * power)
+            continue;
+        mai::GameEvent hit;
+        hit.type = mai::EventType::VehicleHit;
+        hit.source = mai::kPlayerId;
+        hit.target = ped.id;
+        hit.position = {ped.pos.x, place.y, ped.pos.z};
+        hit.strength = 1.5f;
+        events_.push(hit);
+    }
+}
+
 void CityLife::runOver(const glm::vec3& place, float yaw, float speed)
 {
     if (!ready_ || std::fabs(speed) < 3.5f || bumpWait_ > 0.0f)
@@ -543,7 +586,7 @@ bool CityLife::visibleToCamera(const mai::Vec3& p, float radius) const
 
 mai::WeatherState CityLife::weather() const
 {
-    return {};
+    return weather_;
 }
 
 int CityLife::drainEvents(mai::GameEvent* out, int maxCount)

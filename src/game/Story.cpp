@@ -209,7 +209,7 @@ float Story::heading(const Json& item) const
 
 const Story::Json& Story::stepNow() const
 {
-    if (mission_ < 0)
+    if (mission_ < 0 || step_ < 0)
         return nothing_;
     const Json& steps = missions_[static_cast<std::size_t>(mission_)].at("steps");
     return step_ < static_cast<int>(steps.size()) ? steps[static_cast<std::size_t>(step_)] : nothing_;
@@ -344,9 +344,20 @@ void Story::say(const Json& lines)
     lines_.clear();
     line_ = 0;
     lineTime_ = 0.0f;
+    told_ = false;
     skip_ = 0.0f;
     for (const Json& item : lines)
-        lines_.push_back({item.at(0).get<std::string>(), item.at(1).get<std::string>()});
+    {
+        const std::string who = item.at(0).get<std::string>();
+        const std::string text = item.at(1).get<std::string>();
+        // FNV-1a : le meme calcul que dans tools/voix.py.
+        unsigned long long h = 0xCBF29CE484222325ull;
+        for (const char c : who + "|" + text)
+            h = (h ^ static_cast<unsigned char>(c)) * 0x100000001B3ull;
+        char number[24];
+        std::snprintf(number, sizeof(number), "%016llx", h);
+        lines_.push_back({who, text, number});
+    }
 }
 
 void Story::enterStep(const Now& now, Wishes& wishes)
@@ -417,7 +428,7 @@ void Story::enterStep(const Now& now, Wishes& wishes)
 
 void Story::nextStep(const Now& now, Wishes& wishes)
 {
-    if (mission_ < 0)
+    if (mission_ < 0 || step_ < 0)
         return;
     for (std::size_t i = 1; i < people_->size(); ++i)
         (*people_)[i]->animator.talk(false);
@@ -469,19 +480,31 @@ bool Story::talkOn(const Now& now, Wishes& wishes)
     skip_ = now.input->held(Button::B) ? skip_ + now.seconds / 1.2f : 0.0f;
     if (skip_ >= 1.0f) {
         line_ = lines_.size();
+        wishes.hush = true;
         return false;
     }
     const float length = 1.4f + static_cast<float>(line.text.size()) * 0.055f;
-    if (lineTime_ > (pilot_ ? 0.9f : length) || (lineTime_ > 0.35f && now.input->pressed(Button::A))) {
+    const bool voiced = told_ && now.voiced;
+    const bool over = voiced ? !now.speaking && lineTime_ > 0.6f : lineTime_ > length; // une voix dure ce qu'elle dure
+    if ((pilot_ ? lineTime_ > 0.9f : over) || (lineTime_ > 0.35f && now.input->pressed(Button::A))) {
         ++line_;
         lineTime_ = 0.0f;
+        told_ = false;
+        wishes.hush = true;
         if (line_ >= lines_.size())
             return false;
     }
     const Line& shown = lines_[line_];
     Person* speaker = find(shown.who);
     for (const auto& person : *people_)
-        person->animator.talk(person.get() == speaker);
+        person->animator.talk(person.get() == speaker && (!told_ || !now.voiced || now.speaking), told_ && now.voiced ? now.mouth : -1.0f);
+    if (!told_) {
+        told_ = true;
+        wishes.say = true;
+        wishes.voice = shown.voice;
+        wishes.voiceFlat = speaker == nullptr;
+        wishes.voiceAt = speaker ? speaker->place + glm::vec3(0, 1.55f, 0) : now.luca;
+    }
     // Champ, contrechamp.
     const Person* luca = people_->empty() ? nullptr : people_->front().get();
     if (!luca)
@@ -506,7 +529,10 @@ bool Story::talkOn(const Now& now, Wishes& wishes)
     const float away = std::max(glm::length(to), 0.6f);
     to /= away;
     const glm::vec3 side(-to.z, 0.0f, to.x);
-    const glm::vec3 head = a + glm::vec3(0, 1.58f, 0);
+    glm::vec3 head = a + glm::vec3(0, 1.58f, 0);
+    glm::vec3 real(0.0f); // accroupie ou a terre : la camera descend avec elle
+    if ((speaker ? speaker : luca)->body.bone("head", real) && glm::length(real - head) < 2.6f && real.y < head.y - 0.15f)
+        head = real + glm::vec3(0, 0.08f, 0);
     glm::vec3 eye = head + to * std::min(away * 0.75f, 1.55f) + side * 0.62f + glm::vec3(0, 0.06f, 0);
     const float free = now.world->castSphere(head, eye, 0.15f);
     eye = head + (eye - head) * std::max(free - 0.05f, 0.15f);
@@ -674,6 +700,8 @@ void Story::findWay(const Now& now)
 Story::Wishes Story::update(const Now& now)
 {
     Wishes wishes;
+    wishes.music = missionText("musique");
+    wishes.weather = missionText("meteo");
     if (missions_.empty() || people_->empty())
         return wishes;
     clock_ += now.seconds;
@@ -852,6 +880,26 @@ Story::Wishes Story::update(const Now& now)
         nextStep(now, wishes);
     }
     return wishes;
+}
+
+void Story::hurtLuca(float amount)
+{
+    health_ = std::max(health_ - amount, 0.0f);
+    pain_ = 1.0f;
+    calm_ = 0.0f;
+}
+
+std::string Story::missionText(const char* name) const
+{
+    if (mission_ < 0 || step_ < 0)
+        return std::string();
+    const Json& s = stepNow();
+    return s.value(name, missions_[static_cast<std::size_t>(mission_)].value(name, std::string()));
+}
+
+bool Story::fighting() const
+{
+    return std::any_of(foes_.begin(), foes_.end(), [](const auto& foe) { return foe->shown && !foe->down; });
 }
 
 void Story::animate(float seconds, const glm::vec3& camera)

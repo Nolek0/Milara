@@ -11,7 +11,7 @@ namespace milara {
 
 namespace {
 
-enum Item { Shadows, Bloom, Grading, Fog, Reflections, Antialiasing, Resolution, Fps, Overlay, Calibrate, Measure, Quit, ItemCount };
+enum Item { Shadows, Bloom, Grading, Fog, Reflections, Antialiasing, Resolution, Fps, Sky, Overlay, Calibrate, Measure, Quit, ItemCount };
 
 constexpr int kResolutions[] = {0, 100, 90, 80, 75};
 
@@ -22,7 +22,7 @@ constexpr ImU32 kOrange = IM_COL32(255, 170, 60, 255);
 
 }
 
-MenuAction OptionsMenu::update(const Input& input, Graphics& graphics, int& targetFps, bool& overlay)
+MenuAction OptionsMenu::update(const Input& input, Graphics& graphics, int& targetFps, bool& overlay, int& weather)
 {
     if (input.pressed(Button::Down))
         selected_ = (selected_ + 1) % ItemCount;
@@ -51,6 +51,7 @@ MenuAction OptionsMenu::update(const Input& input, Graphics& graphics, int& targ
         break;
     }
     case Fps: targetFps = targetFps == 30 ? 60 : 30; break;
+    case Sky: weather = input.pressed(Button::Left) ? (weather < 0 ? 5 : weather - 1) : (weather >= 5 ? -1 : weather + 1); break;
     case Overlay: overlay = !overlay; break;
     case Calibrate: return confirm ? MenuAction::Calibration : MenuAction::None;
     case Measure: return confirm ? MenuAction::Benchmark : MenuAction::None;
@@ -60,14 +61,14 @@ MenuAction OptionsMenu::update(const Input& input, Graphics& graphics, int& targ
     return MenuAction::None;
 }
 
-void OptionsMenu::draw(const Window& window, const Graphics& graphics, int targetFps, bool overlay) const
+void OptionsMenu::draw(const Window& window, const Graphics& graphics, int targetFps, bool overlay, const char* weather) const
 {
     const float scale = static_cast<float>(window.height()) / 720.0f;
     const float width = 470 * scale;
     const float x = static_cast<float>(window.width()) - width - 24 * scale;
-    const float y = 44 * scale;
+    const float y = 30 * scale;
     ImDrawList* list = ImGui::GetForegroundDrawList();
-    list->AddRectFilled({x, y}, {x + width, y + 632 * scale}, IM_COL32(12, 18, 32, 225), 12 * scale);
+    list->AddRectFilled({x, y}, {x + width, y + 666 * scale}, IM_COL32(12, 18, 32, 225), 12 * scale);
     const auto text = [&](float dx, float dy, float size, ImU32 color, const char* value) {
         list->AddText(ImGui::GetFont(), size * scale, {x + dx * scale, y + dy * scale}, color, value);
     };
@@ -83,6 +84,7 @@ void OptionsMenu::draw(const Window& window, const Graphics& graphics, int targe
         {"Anticrénelage (FXAA)", graphics.antialiasing ? "oui" : "non", graphics.antialiasing},
         {"Résolution", resolution, graphics.resolution == 0},
         {"FPS visés", std::to_string(targetFps), true},
+        {"Météo", weather, true},
         {"Chiffres à l'écran", overlay ? "oui" : "non", overlay},
         {"Calibration", ">", true},
         {"Test de 10 minutes", ">", true},
@@ -97,9 +99,9 @@ void OptionsMenu::draw(const Window& window, const Graphics& graphics, int targe
         text(375, row, 20, items[i].on ? kGreen : kOrange, items[i].value.c_str());
     }
 #ifdef __SWITCH__
-    text(24, 590, 16, kGrey, "Flèches : choisir   A : changer   B : fermer");
+    text(24, 628, 16, kGrey, "Flèches : choisir   A : changer   B : fermer");
 #else
-    text(24, 590, 16, kGrey, "Flèches : choisir   Entrée : changer   F1 : fermer");
+    text(24, 628, 16, kGrey, "Flèches : choisir   Entrée : changer   F1 : fermer");
 #endif
 }
 

@@ -8,6 +8,7 @@
 #include "game/Level.h"
 #include "game/Player.h"
 #include "game/Story.h"
+#include "game/Weather.h"
 #include "game/Fleet.h"
 #include "physics/PhysicsWorld.h"
 #include "render/SceneRenderer.h"
@@ -48,6 +49,7 @@ public:
     void startSound() { soundOn_ = audio_.init(); }
     float soundLevel(int frames) { return audio_.test(frames); }
     std::string whereText() const; // place, qualite et nombre de choses dessinees
+    Weather& weather() { return weather_; }
     std::string passes() const { return renderer_.passes(); }
     void pilot() { story_.pilot(true); }
     std::string storyWhere() const { return story_.where(); }
@@ -84,6 +86,16 @@ private:
     float lookAway_ = 0.0f;
     std::vector<std::unique_ptr<Person>> people_; // Luca en premier
     std::vector<CharacterInstance*> drawn_;
+    Weather weather_;
+    void soundscape(float seconds, const View& view);
+    float stepWait_ = 0.0f;
+    float musicWait_ = 20.0f;
+    std::string track_;
+    bool sheltered_ = false;
+    float shelterWait_ = 0.0f;
+    float shake_ = 0.0f;
+    bool voiced_ = false;
+    int radio_ = 0;
     bool crouched_ = false;
     struct Climb {
         bool on = false;

@@ -306,6 +306,16 @@ glm::vec3 CharacterInstance::center() const
     return glm::vec3(transform[3]) + glm::vec3(0.0f, 0.95f, 0.0f);
 }
 
+bool CharacterInstance::bone(const char* name, glm::vec3& place) const
+{
+    const int b = model_ ? model_->bone(name) : -1;
+    if (b < 0 || globals_.size() != model_->bones().size())
+        return false;
+    const std::size_t i = static_cast<std::size_t>(b);
+    place = glm::vec3(transform * globals_[i] * glm::vec4(model_->bones()[i].head, 1.0f));
+    return true;
+}
+
 void CharacterInstance::phone(std::vector<BoxInstance>& out) const
 {
     if (!model_ || globals_.size() != model_->bones().size() || !visible_)

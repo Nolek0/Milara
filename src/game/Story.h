@@ -52,6 +52,9 @@ public:
         bool driving = false;
         bool busy = false;    // dans une voiture, ou en train de monter
         float seconds = 0.0f;
+        bool speaking = false;    // une voix parle encore
+        bool voiced = false;      // la phrase en cours a une voix
+        float mouth = 0.0f;
     };
     // Ce que l'histoire demande au jeu. Remis a zero a chaque image.
     struct Wishes {
@@ -70,6 +73,13 @@ public:
         bool hit = false;         // Luca vient de prendre un coup
         bool face = false;        // Luca se tourne
         bool keepA = false;       // A sert a l'histoire, pas a sauter
+        bool say = false;         // une phrase commence
+        std::string voice;        // numero du fichier
+        glm::vec3 voiceAt{0.0f};
+        bool voiceFlat = false;   // telephone, television
+        bool hush = false;        // la phrase est coupee
+        std::string music;        // musique voulue par la mission, vide : le jeu choisit
+        std::string weather;      // meteo imposee, vide : la ville choisit
     };
 
     bool load(const mai::NavGraph* graph, const ClipSet* clips, std::vector<std::unique_ptr<Person>>* people, std::vector<CharacterModel*> extras);
@@ -80,12 +90,14 @@ public:
 
     Wishes update(const Now& now);
     void punch(const Now& now);      // Luca frappe
+    void hurtLuca(float amount);     // explosion, choc
     void draw(const Window& window, const Now& now) const;
     void boxes(std::vector<BoxInstance>& out) const; // marqueurs au sol
     void collect(std::vector<CharacterInstance*>& out) const;
     void animate(float seconds, const glm::vec3& camera); // personnages et adversaires
     void save(const glm::vec3& place) const;
     bool busy() const { return mission_ >= 0; }
+    bool fighting() const;  // des adversaires debout
     bool start(const std::string& id); // lance une mission (essais)
     bool pilotDrives() const { return pilot_ && (stepNow().value("type", std::string()) == "drive" || stepNow().value("type", std::string()) == "escape"); }
     void pilot(bool on) { pilot_ = on; } // essai automatique
@@ -105,6 +117,7 @@ private:
     struct Line {
         std::string who;
         std::string text;
+        std::string voice; // numero du fichier de voix
     };
 
     glm::vec3 point(const Json& item) const;         // "place" et "point" d'un objet JSON
@@ -150,6 +163,8 @@ private:
     std::vector<Line> lines_;
     std::size_t line_ = 0;
     float lineTime_ = 0.0f;
+    bool told_ = false; // la voix de la phrase est lancee
+    std::string missionText(const char* name) const;
     float skip_ = 0.0f;
     std::string black_;       // texte sur ecran noir
     float blackTime_ = 0.0f;

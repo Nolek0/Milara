@@ -64,6 +64,7 @@ struct Options {
     std::string car;
     bool pilot = false;       // --pilot : joue la mission tout seul
     std::string mission;      // --mission nom : essaie une mission
+    int weather = -1;         // --meteo pluie : temps impose
     bool menu = false;        // --menu : ouvre le menu de debug
 };
 
@@ -111,6 +112,12 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
     Graphics graphics = settings.graphics;
     int targetFps = settings.targetFps;
     bool overlay = settings.overlay;
+    int sky = options.weather;
+    if (sky >= 0) {
+        scene->weather().force(sky);
+        scene->weather().update(0.01f, "");
+        scene->weather().now();
+    }
     Mode mode = options.menu ? Mode::Menu : Mode::Play;
 
     const auto startBenchmark = [&](float seconds) {
@@ -162,7 +169,8 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
                 mode = Mode::Menu;
             break;
         case Mode::Menu: {
-            const MenuAction action = menu.update(input, graphics, targetFps, overlay);
+            const MenuAction action = menu.update(input, graphics, targetFps, overlay, sky);
+            scene->weather().force(sky);
             if (minus || action == MenuAction::Close)
                 mode = Mode::Play;
             else if (action == MenuAction::Calibration)
@@ -252,7 +260,7 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
                 drawPanel(window, "Données du jeu absentes ou abîmées", {"Le dossier switch/Milara/data manque sur la carte SD.",
                     "Relance l'installation depuis le PC (tools/installer.py)."}, "+ et - ensemble : quitter", false);
             if (mode == Mode::Menu)
-                menu.draw(window, graphics, targetFps, overlay);
+                menu.draw(window, graphics, targetFps, overlay, Weather::name(sky));
             if (mode == Mode::Benchmark) {
                 char line[96];
                 const int left = static_cast<int>(std::ceil(benchmark.remaining()));
@@ -336,7 +344,13 @@ int main(int argc, char** argv)
                 options.car = argv[++i];
         } else if (name == "--pilot")
             options.pilot = true;
-        else if (name == "--menu")
+        else if (name == "--meteo" && i + 1 < argc) {
+            const std::string wanted = argv[++i];
+            for (int k = 0; k < Weather::kKinds; ++k) {
+                if (wanted == Weather::name(k))
+                    options.weather = k;
+            }
+        } else if (name == "--menu")
             options.menu = true;
         else if (name == "--no-effects")
             off = true;

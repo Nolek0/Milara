@@ -108,7 +108,7 @@ void Vehicle::update(const PhysicsWorld& world, const Controls& controls, float 
 
     // --- Moteur : puissance limitee par l'adherence des roues motrices ---
     const float share = t.drive == 2 ? 1.0f : t.drive == 1 ? 0.62f : 0.56f; // poids sur les roues motrices
-    const float hold = t.grip * share;
+    const float hold = (t.grip * road) * share;
     float spinning = 0.0f;
     shift_ = std::max(shift_ - seconds, 0.0f);
     if (throttle > 0.0f && speed > -0.5f) {
@@ -121,7 +121,7 @@ void Vehicle::update(const PhysicsWorld& world, const Controls& controls, float 
     } else if (throttle > 0.0f) {
         speed += throttle * 13.0f * seconds;
     } else if (throttle < 0.0f) {
-        speed += throttle * (speed > 0.5f ? std::min(t.grip * 1.05f, 12.0f) : 4.5f) * seconds;
+        speed += throttle * (speed > 0.5f ? std::min((t.grip * road) * 1.05f, 12.0f) : 4.5f) * seconds;
         speed = std::max(speed, t.truck ? -6.0f : -10.0f);
     }
     braking = throttle < 0.0f && before > 0.5f;
@@ -132,11 +132,11 @@ void Vehicle::update(const PhysicsWorld& world, const Controls& controls, float 
 
     // --- Direction : braque moins a grande vitesse ---
     const float base = std::max(t.half().x * 1.25f, 1.8f);
-    const float most = glm::mix(t.truck ? 0.62f : 0.60f, t.race ? 0.13f : 0.10f, std::clamp(std::fabs(speed) / 32.0f, 0.0f, 1.0f));
+    const float most = (0.65f + 0.35f * road) * glm::mix(t.truck ? 0.62f : 0.60f, t.race ? 0.13f : 0.10f, std::clamp(std::fabs(speed) / 32.0f, 0.0f, 1.0f));
     const float goal = std::clamp(controls.steer, -1.0f, 1.0f) * most;
     steer += std::clamp(goal - steer, -2.8f * seconds, 2.8f * seconds);
     float rate = speed / base * std::tan(steer);
-    const float grip = controls.handbrake ? t.grip * 1.5f : t.grip;
+    const float grip = controls.handbrake ? (t.grip * road) * 1.5f : (t.grip * road);
     float beyond = 0.0f;
     if (std::fabs(rate * speed) > grip) {
         beyond = std::clamp(std::fabs(rate * speed) / grip - 1.0f, 0.0f, 1.0f);

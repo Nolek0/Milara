@@ -1,17 +1,21 @@
 #pragma once
 
+#include "audio/SoundFile.h"
+
 #include <glm/glm.hpp>
 
 #include <array>
+#include <atomic>
+#include <map>
 #include <mutex>
 #include <vector>
 
 namespace milara {
 
-// Les sons du jeu, tous fabriques par le calcul : aucun fichier.
+// Les sons du jeu. Bruitages et moteurs sont calcules ; voix et musiques sont lues (.son).
 class Audio {
 public:
-    enum class Sound { DoorOpen, DoorClose, Start, Crash, Punch, Horn, Count };
+    enum class Sound { DoorOpen, DoorClose, Start, Crash, Punch, Horn, Step, StepWet, StepSnow, Scrape, Metal, Explosion, Thunder, Count };
 
     // Un moteur a entendre. Le plus important en premier.
     struct Engine {
@@ -35,6 +39,16 @@ public:
     void engines(const std::vector<Engine>& list);
     void play(Sound sound, const glm::vec3& place, float volume = 1.0f);
     void horn(bool on, const glm::vec3& place, bool deep);
+    // Une phrase. place : qui parle ; flat : au telephone ou a la television.
+    bool speak(const std::string& file, const glm::vec3& place, bool flat);
+    void hush(); // coupe la phrase
+    bool speaking() const { return speaking_; }
+    float mouth() const { return mouth_; } // ouverture de la bouche, 0 a 1
+    // Musique de fond ; "" : silence. radio : son d'autoradio.
+    void music(const std::string& name, float volume, bool radio);
+    // Bruit de fond : pluie, vent, ville, tous de 0 a 1 ; inside : etouffe par les murs.
+    void ambience(float rain, float wind, float city, bool inside);
+    void fire(float strength, const glm::vec3& place);
     void setVolume(float volume) { volume_ = volume; }
     // Fabrique quelques images de son sans materiel (verification). Renvoie le niveau maximal.
     float test(int frames);
@@ -71,6 +85,34 @@ private:
     void pan(const glm::vec3& place, float reach, float& left, float& right) const;
     float noise();
 
+    void mixMusic(float* out, int frames);
+    void mixAmbience(float* out, int frames);
+    std::shared_ptr<const SoundFile> file(const std::string& name);
+
+    std::map<std::string, std::shared_ptr<const SoundFile>> files_;
+    SoundReader voice_;
+    float voiceLeft_ = 0.0f, voiceRight_ = 0.0f, voiceLow_ = 0.0f, voiceHigh_ = 0.0f;
+    bool voiceFlat_ = false;
+    std::atomic<bool> speaking_{false};
+    std::atomic<float> mouth_{0.0f};
+    struct Deck {
+        SoundReader reader;
+        std::string name;
+        float gain = 0.0f;
+        float wanted = 0.0f;
+        bool radio = false;
+        float low = 0.0f, high = 0.0f;
+    };
+    std::array<Deck, 2> decks_;
+    int deck_ = 0;
+    float duck_ = 1.0f;
+    float rainWanted_ = 0.0f, windWanted_ = 0.0f, cityWanted_ = 0.0f, fireWanted_ = 0.0f;
+    float rain_ = 0.0f, wind_ = 0.0f, city_ = 0.0f, fire_ = 0.0f;
+    float fireLeft_ = 0.0f, fireRight_ = 0.0f;
+    float muffle_ = 1.0f, muffleWanted_ = 1.0f;
+    float amb_[12] = {};
+    float ambClock_ = 0.0f;
+    float drop_ = 0.0f, crackle_ = 0.0f;
     std::mutex mutex_;
     std::array<Voice, kVoices> voices_;
     std::array<Shot, kShots> shots_;

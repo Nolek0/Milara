@@ -1464,6 +1464,28 @@ image[..., 1] = np.round(np.clip(centre / 8, 0, 1) * 255)
 image[..., 2] = np.round(dash * 255)
 soft = grass.astype(np.float32)
 soft = (soft + np.roll(soft, 1, 0) + np.roll(soft, -1, 0) + np.roll(soft, 1, 1) + np.roll(soft, -1, 1)) / 5
+# Les sous-sols : un trou dans le terrain, cache par la maison.
+pits = []
+for name, place in places.items():
+    f_, _, _, _, _, centre_, (ux_, uy_) = lots[name]
+    for x0_, y0_, x1_, y1_ in getattr(place, "cellars", []):
+        pits.append((centre_, ux_, uy_, x0_, min(y0_, y1_), x1_, max(y0_, y1_)))
+        i0, i1, j0, j1 = window(centre_[0] - 60, centre_[0] + 60, centre_[1] - 60, centre_[1] + 60)
+        U = (gx[i0:i1][None, :] - centre_[0]) * ux_ + (gy[j0:j1][:, None] - centre_[1]) * uy_
+        V = -(gx[i0:i1][None, :] - centre_[0]) * uy_ + (gy[j0:j1][:, None] - centre_[1]) * ux_
+        x0_, y0_, x1_, y1_ = pits[-1][3:]
+        inner_ = np.minimum(np.minimum(U - x0_, x1_ - U), np.minimum(V - y0_, y1_ - V))
+        shown[j0:j1, i0:i1] = np.minimum(shown[j0:j1, i0:i1], -inner_)
+
+
+def dug(x, y, margin=0.0):
+    for c_, ux_, uy_, x0_, y0_, x1_, y1_ in pits:
+        u, v = (x - c_[0]) * ux_ + (y - c_[1]) * uy_, -(x - c_[0]) * uy_ + (y - c_[1]) * ux_
+        if x0_ - margin < u < x1_ + margin and y0_ - margin < v < y1_ + margin:
+            return True
+    return False
+
+
 # a : 0 eau, 0,5 pave, 1 herbe
 image[..., 3] = np.round(np.clip(np.where(shown < 1.0, 0.25 + 0.25 * np.clip(shown, -1, 1), 0.5 + 0.5 * soft), 0, 1) * 255)
 tiles = SPAN // TILE
@@ -1498,7 +1520,21 @@ for i in range(tiles):
             for a in range(4):
                 for b in range(4):
                     k = (x0 + a * SECTOR, y0 + b * SECTOR)
-                    get(solids, (k[0] + 1, k[1] + 1), Solid).face([(*k, 0), (k[0] + SECTOR, k[1], 0), (k[0] + SECTOR, k[1] + SECTOR, 0), (k[0], k[1] + SECTOR, 0)])
+                    if not any(k[0] - 45 < c_[0] < k[0] + SECTOR + 45 and k[1] - 45 < c_[1] < k[1] + SECTOR + 45 for c_, *_ in pits):
+                        get(solids, (k[0] + 1, k[1] + 1), Solid).face([(*k, 0), (k[0] + SECTOR, k[1], 0), (k[0] + SECTOR, k[1] + SECTOR, 0), (k[0], k[1] + SECTOR, 0)])
+                        continue
+                    h_ = 0.5  # autour d'un sous-sol : le terrain par bandes, sauf le trou
+                    for row in range(int(SECTOR / h_)):
+                        yb = k[1] + row * h_
+                        start_ = None
+                        for col in range(int(SECTOR / h_) + 1):
+                            xb = k[0] + col * h_
+                            solid_ = col < int(SECTOR / h_) and not dug(xb + h_ / 2, yb + h_ / 2, -0.05)
+                            if solid_ and start_ is None:
+                                start_ = xb
+                            elif not solid_ and start_ is not None:
+                                get(solids, (k[0] + 1, k[1] + 1), Solid).face([(start_, yb, 0), (xb, yb, 0), (xb, yb + h_, 0), (start_, yb + h_, 0)])
+                                start_ = None
         record(name, mesh, 900, f"ville/{name}.gnd")
 step("sol")
 
@@ -1525,7 +1561,7 @@ for x in np.arange(X0 - 1024, X0 + SPAN + 1024, D):
     for y in np.arange(Y0 - 1024, Y0 + SPAN + 1024, D):
         if coast(x + D / 2, y + D / 2) < -D * 0.4:
             q = [(x, y), (x + D, y), (x + D, y + D), (x, y + D)]
-            far.face([(*k, float(altitude(*k)) - 3.4) for k in q], "earth" if limit(x, y) > 0 else "plaster",
+            far.face([(*k, float(altitude(*k)) - 5.4) for k in q], "earth" if limit(x, y) > 0 else "plaster",
                      (0.16, 0.22, 0.09) if limit(x, y) > 0 else (0.42, 0.36, 0.30))
 total["loin"] = record("loin", far, 0)
 sea = Mesh()

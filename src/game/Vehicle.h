@@ -27,6 +27,9 @@ public:
     glm::vec3 position{0.0f};   // sol sous le centre
     float yaw = 0.0f;           // 0 = vers z positif
     float speed = 0.0f;         // m/s, negatif en marche arriere
+    float health = 100.0f;
+    float road = 1.0f;          // adherence : pluie, neige
+    float burning = -1.0f;      // temps avant l'explosion, -1 sinon
     float crash = 0.0f;         // force du dernier choc, remise a zero par le jeu
     glm::vec3 color{1.0f};
     std::vector<float> doors;   // ouverture de chaque morceau, de 0 a 1

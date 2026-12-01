@@ -41,3 +41,9 @@
 ## Animations
 
 - **Mixamo (Adobe)** : mouvements convertis par `tools/make_anims.py` pour notre squelette. Les fichiers d'origine ne sont pas dans le dépôt. Conditions à relire avant toute publication : https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html
+
+## Voix et musiques
+
+- **Voix** : générées avec ElevenLabs (https://elevenlabs.io), offre gratuite, usage non commercial.
+- **Musiques et bruitages** : originaux, calculés par `tools/musique.py` et `src/audio/Audio.cpp`.
+- **Villa Ferrante** : d'après le dossier de niveau fourni par Yrn.

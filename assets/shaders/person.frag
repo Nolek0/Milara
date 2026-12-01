@@ -7,6 +7,10 @@ in vec2 vUv;
 uniform vec3 uSunDirection;
 uniform vec3 uCamera;
 uniform vec3 uEffects; // ombres, brume, reflets : 1 ou 0
+uniform vec3 uSunLight; // lumiere du soleil
+uniform vec3 uSkyLight; // lumiere du ciel
+uniform vec3 uBounce;
+uniform vec4 uFog; // couleur, epaisseur
 uniform sampler2DArrayShadow uShadow;
 uniform vec3 uShadowScale[3];
 uniform vec3 uShadowOffset[3];
@@ -87,10 +91,10 @@ void main()
     if ((uFlags & 4) != 0) // la peau : la lumiere passe un peu de l'autre cote, en rouge
         sun = max((vec3(facing) + vec3(0.30, 0.12, 0.08)) / vec3(1.30, 1.12, 1.08), vec3(0.0));
     sun *= shade;
-    vec3 bounce = vec3(0.36, 0.27, 0.20);
-    vec3 skyLight = vec3(0.76, 0.74, 0.72);
+    vec3 bounce = uBounce;
+    vec3 skyLight = uSkyLight;
     vec3 ambient = mix(bounce, skyLight, n.y * 0.5 + 0.5);
-    vec3 light = (uFlags & 4) != 0 ? vec3(2.85, 2.52, 2.20) : vec3(3.1, 2.56, 2.0); // la peau vire moins a l'orange
+    vec3 light = (uFlags & 4) != 0 ? uSunLight * vec3(0.92, 0.985, 1.10) : uSunLight; // la peau vire moins a l'orange
     vec3 middle = normalize(uSunDirection + eye);
     float gloss = clamp(1.0 - uRough, 0.0, 1.0);
     float power = min(exp2(2.0 + 8.0 * gloss), (uFlags & 32) != 0 ? 40.0 : 2000.0);
@@ -110,8 +114,8 @@ void main()
         color += vec3(0.9) * pow(max(dot(reflect(-eye, n), normalize(vec3(0.3, 0.8, 0.5))), 0.0), 90.0);
     if (uEffects.y > 0.5) {
         float distance = length(vWorld - uCamera);
-        float fog = 1.0 - exp(-distance * distance * 0.0000035);
-        color = mix(color, vec3(0.80, 0.66, 0.50), clamp(fog, 0.0, 1.0));
+        float fog = 1.0 - exp(-distance * distance * uFog.w);
+        color = mix(color, uFog.rgb, clamp(fog, 0.0, 1.0));
     }
     oColor = vec4(color, (uFlags & 2) != 0 ? texel.a : 1.0);
 }

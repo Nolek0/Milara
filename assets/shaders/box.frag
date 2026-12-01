@@ -17,6 +17,15 @@ flat in vec3 vPaint;
 uniform vec3 uSunDirection; // vers le soleil
 uniform vec3 uCamera;
 uniform vec3 uEffects; // ombres, brume, reflets : 1 ou 0
+uniform vec3 uSunLight; // lumiere du soleil
+uniform vec3 uSkyLight; // lumiere du ciel
+uniform vec3 uBounce;
+uniform vec4 uFog; // couleur, epaisseur
+uniform vec3 uHeavenLow;
+uniform vec3 uHeavenMid;
+uniform vec3 uHeavenHigh;
+uniform vec3 uWeather; // mouille, neige, eclair
+uniform float uOutdoor; // 0 a l'interieur
 uniform sampler2DArrayShadow uShadow;
 uniform sampler2DArray uAlbedo; // rvb : couleur, a : poli
 uniform sampler2DArray uRelief;
@@ -81,6 +90,8 @@ float lines(vec2 p, float width)
 }
 
 // Relief d'une matiere, image avec le haut en premier.
+float gRoad = 0.0; // 1 sur la chaussee
+float gMirror = 0.0; // sol mouille : reflet doux du ciel
 float gNear = 1.0; // 1 de pres, 0 quand le relief ne se voit plus
 
 vec3 relief(vec3 at)
@@ -114,8 +125,8 @@ void ground(float metres, float layer, float light, inout vec3 albedo, inout vec
 // Le ciel, comme dans sky.frag.
 vec3 heaven(float up)
 {
-    vec3 color = mix(vec3(0.92, 0.70, 0.48), vec3(0.80, 0.79, 0.72), smoothstep(0.0, 0.16, up));
-    return mix(color, vec3(0.24, 0.42, 0.64), smoothstep(0.03, 0.62, up));
+    vec3 color = mix(uHeavenLow, uHeavenMid, smoothstep(0.0, 0.16, up));
+    return mix(color, uHeavenHigh, smoothstep(0.03, 0.62, up));
 }
 
 // Ce qu'une vitre reflete : le ciel, ou les facades d'en face.
@@ -124,8 +135,9 @@ vec3 mirrored(vec3 r)
     vec3 sky = heaven(max(r.y, 0.0));
     float side = floor(atan(r.x, r.z) * 5.0);
     float roofs = 0.30 + 0.10 * hash(vec2(side, 3.0)); // ligne des toits
-    vec3 wall = vec3(0.30, 0.22, 0.15) * (0.8 + 0.4 * hash(vec2(side, 7.0)));
-    vec3 street = vec3(0.12, 0.11, 0.10);
+    float day = 0.25 + 0.75 * uSkyLight.g / 0.74;
+    vec3 wall = vec3(0.30, 0.22, 0.15) * (0.8 + 0.4 * hash(vec2(side, 7.0))) * day;
+    vec3 street = vec3(0.12, 0.11, 0.10) * day;
     vec3 low = mix(street, wall, smoothstep(-0.08, 0.0, r.y));
     return mix(low, sky, smoothstep(roofs - 0.02, roofs + 0.02, r.y));
 }
@@ -241,6 +253,7 @@ void cityGround(inout vec3 albedo, inout vec3 n, inout float polish)
     }
     pave = mix(pave, lawn, grass);
     float t = smoothstep(-w * 0.5, w * 0.5, side);
+    gRoad = 1.0 - t;
     albedo = mix(road, pave, t) * mix(0.72, 1.0, smoothstep(0.0, 0.35, abs(side - 0.02) + w)); // ombre de la bordure
     n = normalize(mix(nr, mix(np, ng, grass), t));
     polish = mix(pr, pp * (1.0 - grass), t);
@@ -369,6 +382,7 @@ void main()
     float sky = 1.0; // occlusion ambiante
     float shine = 0.08; // part de reflet vue de face
     float glassy = 0.0;
+    float pane = 0.0;
     bool photos = uPhotos > 0.5;
 
 #ifndef MODEL
@@ -407,6 +421,8 @@ void main()
                 albedo = vec3(0.010, 0.012, 0.014);
 #ifdef GLASS
                 glassy = 1.0;
+#else
+                pane = 1.0; // au loin : on devine la rue a travers la vitre
 #endif
                 polish = 0.92;
                 gloss = 1.0;
@@ -416,7 +432,7 @@ void main()
                 albedo = coatColor * coatColor * 0.55 + coatColor * 0.04;
                 polish = 0.82;
                 gloss = 0.75;
-                shine = 0.04;
+                shine = 0.065;
             } else if (vLayer > 70.5) { // terre au loin
                 albedo = vShade * (0.8 + 0.4 * patches(vWorld.xz * 0.02));
             } else if (vLayer > 69.5) { // eau
@@ -440,8 +456,8 @@ void main()
                 vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), n));
                 vec3 inside = vec3(dot(look, right), -look.y, max(-dot(look, n), 0.02));
                 vec3 seen = vec3(0.16, 0.12, 0.09); // au loin, une piece sombre
-                if (away < 60.0)
-                    seen = mix(shopInside(clamp(shop.xy, 0.001, 0.999), vec2(2.26, 2.70), inside, floor(vUv.x / 2.7) + vPaint.r), seen, smoothstep(18.0, 60.0, away));
+                if (away < 170.0)
+                    seen = mix(shopInside(clamp(shop.xy, 0.001, 0.999), vec2(2.26, 2.70), inside, floor(vUv.x / 2.7) + vPaint.r), seen, smoothstep(60.0, 170.0, away));
                 albedo = seen * 0.9;
             }
         } else if (vLayer > 63.5) { // vitrine
@@ -453,13 +469,13 @@ void main()
             vec3 inside = vec3(dot(look, across) / size.x, dot(look, downward) / size.y, max(-dot(look, n), 0.02));
             float seed = floor(vWorld.x / 7.0) + 3.0 * floor(vWorld.z / 7.0);
             vec3 seen = shopInside(clamp(vUv, 0.001, 0.999), size, inside, seed);
-            seen = mix(seen, vec3(0.16, 0.12, 0.09), 0.85 * smoothstep(14.0, 45.0, length(vWorld - uCamera))); // au loin, sans detail qui scintille
+            seen = mix(seen, vec3(0.16, 0.12, 0.09), 0.85 * smoothstep(50.0, 150.0, length(vWorld - uCamera))); // au loin, sans detail qui scintille
             float fresnel = 0.06 + 0.94 * pow(1.0 - max(dot(n, -look), 0.0), 5.0);
             vec3 result = uEffects.z > 0.5 ? mix(seen, mirrored(reflect(look, n)), clamp(fresnel + 0.10, 0.0, 1.0)) : seen;
             float lit = max(dot(n, uSunDirection), 0.0) * (uEffects.x > 0.5 ? sunlight(n) : 1.0);
             result += vec3(0.020, 0.017, 0.013) * lit; // voile de soleil sur le verre
-            float haze = uEffects.y > 0.5 ? 1.0 - exp(-dot(vWorld - uCamera, vWorld - uCamera) * 0.0000035) : 0.0;
-            oColor = vec4(mix(result, vec3(0.80, 0.66, 0.50), clamp(haze, 0.0, 1.0)), 1.0);
+            float haze = uEffects.y > 0.5 ? 1.0 - exp(-dot(vWorld - uCamera, vWorld - uCamera) * uFog.w) : 0.0;
+            oColor = vec4(mix(result, uFog.rgb, clamp(haze, 0.0, 1.0)), 1.0);
             return;
         }
         else if (photos) {
@@ -544,17 +560,45 @@ void main()
     }
 #endif
 
+    // Pluie et neige : seulement dehors, sur ce qui voit le ciel.
+    float open = uOutdoor * smoothstep(0.55, 0.85, sky);
+    if (open > 0.0 && uWeather.x + uWeather.y > 0.01) {
+        float flat_ = smoothstep(0.45, 0.80, n.y);
+        float blot = patches(vWorld.xz * 0.55) * 0.6 + patches(vWorld.xz * 2.1) * 0.4;
+        float wet = uWeather.x * open;
+        if (wet > 0.01) {
+            float puddle = flat_ * smoothstep(0.48, 0.62, patches(vWorld.xz * 0.23 + 7.0)) * wet;
+            albedo *= mix(1.0, 0.58, wet * (0.35 + 0.65 * flat_));
+            polish = max(polish, wet * (0.25 + 0.45 * flat_));
+            bool leaves = (vLayer > 25.5 && vLayer < 27.5) || (vLayer > 68.5 && vLayer < 69.5);
+            if (flat_ > 0.01 && !leaves) {
+                float ring = patches(vWorld.xz * 9.0 + uTime * 2.3) + patches(vWorld.xz * 13.0 - uTime * 3.1) - 1.0;
+                vec3 calm = normalize(mix(n, vec3(0.0, 1.0, 0.0), 0.75 * puddle + 0.35 * wet * flat_) + vec3(ring, 0.0, -ring) * 0.035 * puddle * gNear);
+                n = calm;
+                gloss = max(gloss, wet * flat_ * (0.35 + 0.55 * puddle));
+                shine = max(shine, 0.10 + 0.10 * puddle);
+                gMirror = flat_ * wet;
+            }
+        }
+        float tracks = gRoad * (0.35 + 0.30 * smoothstep(0.35, 0.65, patches(vWorld.xz * 0.37 + 3.0)));
+        float snowy = uWeather.y * open * (1.0 - tracks) * smoothstep(0.30, 0.75, n.y + (blot - 0.5) * 0.35) * smoothstep(0.0, 0.25, uWeather.y * 1.3 - (1.0 - blot) * 0.35);
+        if (snowy > 0.01) {
+            albedo = mix(albedo, vec3(0.80, 0.83, 0.88) * (0.92 + 0.12 * blot), snowy);
+            gloss *= 1.0 - snowy;
+            polish *= 1.0 - snowy;
+        }
+    }
     float sun = max(dot(n, uSunDirection), 0.0);
     if (sun > 0.0 && uEffects.x > 0.5)
         sun *= sunlight(n);
-    vec3 bounce = vec3(0.36, 0.27, 0.20);
-    vec3 skyLight = vec3(0.76, 0.74, 0.72);
-    vec3 color = albedo * (mix(bounce, skyLight, n.y * 0.5 + 0.5) * sky + sun * mix(0.75, 1.0, sky) * vec3(3.1, 2.56, 2.0));
+    vec3 bounce = mix(vec3(0.36, 0.27, 0.20), uBounce, uOutdoor);
+    vec3 skyLight = mix(vec3(0.76, 0.74, 0.72), uSkyLight, uOutdoor) + uWeather.z * uOutdoor * vec3(1.5, 1.6, 1.9);
+    vec3 color = albedo * (mix(bounce, skyLight, n.y * 0.5 + 0.5) * sky + sun * mix(0.75, 1.0, sky) * uSunLight);
 
     if (polish > 0.05 && sun > 0.0) { // eclat du soleil sur les matieres polies
         vec3 middle = normalize(uSunDirection + normalize(uCamera - vWorld));
         float power = exp2(1.0 + 8.0 * polish);
-        color += sun * vec3(3.1, 2.56, 2.0) * 0.04 * (power * 0.125 + 1.0) * pow(max(dot(n, middle), 0.0), power);
+        color += sun * uSunLight * 0.04 * (power * 0.125 + 1.0) * pow(max(dot(n, middle), 0.0), power);
     }
     if (gloss > 0.0 && uEffects.z > 0.5) { // le ciel se reflete dans les vitres
         vec3 toCamera = normalize(uCamera - vWorld);
@@ -563,12 +607,19 @@ void main()
         vec3 seen = mirrored(reflected);
         if (material == 5 && vLayer > 69.5 && vLayer < 70.5) // l'eau reflete le ciel
             seen = heaven(max(reflected.y, 0.02));
-        color = mix(color, seen, gloss * fresnel);
+        if (gMirror > 0.0)
+            seen = mix(seen, heaven(max(reflected.y, 0.02)) * mix(0.62, 1.0, smoothstep(0.0, 0.5, reflected.y)), gMirror);
+        if (pane > 0.5) {
+            float grazing = pow(1.0 - max(dot(n, toCamera), 0.0), 4.0);
+            vec3 through = mirrored(-toCamera + vec3(0.0, 0.06, 0.0)) * vec3(0.46, 0.48, 0.50) + 0.015;
+            color = mix(through, seen, 0.16 + 0.60 * grazing);
+        } else
+            color = mix(color, seen, gloss * fresnel);
     }
     if (uEffects.y > 0.5) {
         float distance = length(vWorld - uCamera);
-        float fog = 1.0 - exp(-distance * distance * 0.0000035);
-        color = mix(color, vec3(0.80, 0.66, 0.50), clamp(fog, 0.0, 1.0));
+        float fog = 1.0 - exp(-distance * distance * uFog.w);
+        color = mix(color, uFog.rgb * (1.0 + uWeather.z * 0.8), clamp(fog, 0.0, 1.0));
     }
 #ifdef GLASS
     if (glassy > 0.5) {

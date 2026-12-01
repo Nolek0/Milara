@@ -1,14 +1,14 @@
 {
  "missions": [
   {
-   "id": "prologue", "title": "La dernière course", "kind": "histoire", "auto": true, "reward": 0, "next": "planque",
+   "id": "prologue", "title": "La dernière course", "kind": "histoire", "meteo": "orage", "musique": "famille", "auto": true, "reward": 0, "next": "planque",
    "start": {"place": "villa_ferrante", "point": "portail"},
    "cast": ["seul",
     {"who": "sofia", "place": "villa_ferrante", "point": "cuisine", "offset": [0, 3.4], "yaw": 180, "idle": "breathing idle"},
     {"who": "don", "place": "villa_ferrante", "point": "salle_a_manger", "offset": [-2.4, 1.2], "yaw": 90, "idle": "talking"},
     {"who": "dante", "place": "villa_ferrante", "point": "salle_a_manger", "offset": [2.6, 1.0], "yaw": -90, "idle": "homme idle", "mood": "mefiance"},
-    {"who": "enzo", "place": "villa_ferrante", "point": "couloir", "offset": [0.4, 1.0], "yaw": 180, "idle": "talking on phone"},
-    {"who": "marco", "place": "villa_ferrante", "point": "garage", "offset": [0.6, 2.4], "yaw": 180, "idle": "happy idle"}
+    {"who": "enzo", "place": "villa_ferrante", "point": "couloir", "offset": [1.6, 0.5], "yaw": 180, "idle": "talking on phone"},
+    {"who": "marco", "place": "villa_ferrante", "point": "garage", "offset": [0.6, 2.2], "yaw": 180, "idle": "happy idle"}
    ],
    "steps": [
     {"type": "move", "place": "villa_ferrante", "point": "cuisine", "offset": [0, 0.4], "yaw": 0},
@@ -32,7 +32,7 @@
      ["enzo", "Un coup de fil à finir. Reste près du Don, d'accord ? Garde les yeux ouverts."],
      ["luca", "C'est toi qui me l'as appris."],
      ["enzo", "Oui. C'est moi."]]},
-    {"type": "use", "place": "villa_ferrante", "point": "cave", "radius": 2.6, "text": "Descends à la *cave* et prends la *bouteille*", "action": "prendre la bouteille", "hint": "Maintiens B pour courir. L'escalier est au bout du couloir.",
+    {"type": "use", "place": "villa_ferrante", "point": "cave", "radius": 2.6, "text": "Descends à la *cave* et prends la *bouteille*", "action": "prendre la bouteille", "hint": "Maintiens B pour courir. L'escalier est dans l'office, après la cuisine.",
      "cast": [{"who": "enzo", "shown": false}]},
     {"type": "talk", "who": "marco", "text": "Rejoins *Marco* au *garage* pour préparer la voiture", "say": [
      ["marco", "Eh, le chauffeur ! Elle tourne comme une horloge. J'ai refait les freins ce matin."],
@@ -47,7 +47,7 @@
      {"who": "sofia", "place": "villa_ferrante", "point": "salle_a_manger", "offset": [-2.6, 0.2], "yaw": 90, "idle": "crouch idle", "mood": "peur"}]},
     {"type": "fight", "text": "Des hommes cagoulés ! *Débarrasse-toi* d'eux", "hint": "ZR : frapper. Reste en mouvement.",
      "retry": {"place": "villa_ferrante", "point": "garage", "yaw": 90},
-     "foes": [{"place": "villa_ferrante", "point": "garage", "offset": [2.2, 3.0], "health": 70}, {"place": "villa_ferrante", "point": "garage", "offset": [4.4, 4.4], "health": 70}]},
+     "foes": [{"place": "villa_ferrante", "point": "garage", "offset": [2.2, 2.4], "health": 70}, {"place": "villa_ferrante", "point": "garage", "offset": [-2.4, 2.0], "health": 70}]},
     {"type": "go", "place": "villa_ferrante", "point": "salle_a_manger", "radius": 2.4, "text": "Remonte *protéger le Don*"},
     {"type": "scene", "say": [
      ["sofia", "Luca ! Ils ont tiré... papa ne bouge plus !"],
@@ -57,7 +57,7 @@
      ["luca", "Je ne te laisse pas."],
      ["sofia", "Pars ! La voiture ! Maintenant !"]]},
     {"type": "fight", "text": "*Frappe* pour te dégager", "retry": {"place": "villa_ferrante", "point": "entree", "yaw": 0},
-     "foes": [{"place": "villa_ferrante", "point": "entree", "offset": [0.5, 4.0], "health": 70}, {"place": "villa_ferrante", "point": "entree", "offset": [-1.0, 6.5], "health": 70}, {"place": "villa_ferrante", "point": "entree", "offset": [1.6, 8.0], "health": 70}]},
+     "foes": [{"place": "villa_ferrante", "point": "entree", "offset": [-2.6, 1.2], "health": 70}, {"place": "villa_ferrante", "point": "entree", "offset": [2.2, 1.6], "health": 70}, {"place": "villa_ferrante", "point": "entree", "offset": [-3.9, 5.0], "health": 70}]},
     {"type": "drive", "place": "villa_ferrante", "point": "sortie_garage", "radius": 3.0, "text": "Monte dans la *voiture* devant le garage", "hint": "X : monter. ZR : accélérer. ZL : freiner, reculer. B : frein à main."},
     {"type": "escape", "text": "*Sème les tireurs*", "distance": 420},
     {"type": "fade", "text": "Le lendemain.", "seconds": 3},

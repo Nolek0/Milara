@@ -260,6 +260,8 @@ void ville()
     std::size_t next = 0;
     int reached = 0;
     int skipped = 0;
+    float aside = 0.0f;
+    glm::vec3 lastSeen(0.0f);
     int since = 0;
     int most = 0;
     for (int i = 0; i < 30 * 600; ++i) {
@@ -271,7 +273,15 @@ void ville()
             since = 0;
         }
         collisions.update(world, p, i % 60 == 0); // sans attendre le fil separe : le test va plus vite que le jeu
-        player.update(world, {0.0f, 1.0f}, true, std::atan2(to.x, to.z), kFrame);
+        // Coince contre un arbre ou un kiosque : fait un pas de cote.
+        if (i % 45 == 0) {
+            if (glm::length(p - lastSeen) < 0.8f)
+                aside = aside > 0.0f ? -1.5f : 1.5f;
+            else if (std::fabs(aside) > 0.0f)
+                aside = 0.0f;
+            lastSeen = p;
+        }
+        player.update(world, {0.0f, 1.0f}, true, std::atan2(to.x, to.z) + aside, kFrame);
         world.update(kFrame);
         worst = std::max(worst, world.lastMs());
         most = std::max(most, collisions.loaded());
@@ -340,6 +350,24 @@ void ville()
         const float level = audio.test(24000);
         check(level > 0.03f && level <= 1.0f, "le moteur s'entend, sans saturer");
         log::info("Son : niveau %.2f", static_cast<double>(level));
+    }
+    for (const char* name : {"famille", "ville", "tension", "radio_tarantelle", "radio_swing", "deuil"}) {
+        Audio audio;
+        audio.music(name, 0.5f, false);
+        audio.test(48000 * 2);
+        const float level = audio.test(48000);
+        check(level > 0.02f && level <= 1.0f, (std::string("musique ") + name).c_str());
+    }
+    {
+        Audio audio;
+        audio.ambience(1.0f, 1.0f, 1.0f, false);
+        audio.fire(1.0f, {1, 0, 0});
+        audio.test(48000 * 3);
+        const float level = audio.test(48000);
+        check(level > 0.005f && level < 0.9f, "pluie, vent et ville s'entendent sans saturer");
+        log::info("Ambiance : niveau %.3f", static_cast<double>(level));
+        audio.play(Audio::Sound::Explosion, {0, 0, 2}, 1.0f);
+        check(audio.test(24000) <= 1.0f, "l'explosion ne sature pas");
     }
     // Chaque point de chaque lieu s'atteint a pied depuis l'entree.
     std::ifstream placesFile(paths::asset("levels/lieux.json"));

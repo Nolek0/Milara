@@ -55,6 +55,9 @@ public:
     // Luca prend la voiture de l'IA la plus proche, si elle est presque arretee.
     bool takeCar(const glm::vec3& near, glm::vec3& place, float& yaw, unsigned& id, bool& police);
     void runOver(const glm::vec3& place, float yaw, float speed); // la voiture de Luca touche des passants
+    bool wreckCar(unsigned id); // une voiture du trafic est percutee : elle quitte l'IA
+    void blast(const glm::vec3& place, float power); // explosion : les passants fuient ou tombent
+    void setWeather(int kind, float strength) { weather_.kind = static_cast<mai::Weather>(kind); weather_.intensity = strength; }
     int stars() const { return ready_ ? world_.wanted().level : 0; }
     int pedestrians() const { return shownPeople_; }
     int cars() const { return shownCars_; }
@@ -93,6 +96,7 @@ private:
     void show(Body& body, const mai::PedAgent& ped, float seconds, float away, int frame);
     void placeCars(float seconds);
 
+    mai::WeatherState weather_;
     std::vector<mai::CarBlock> blocks_; // voitures de Luca
     const ClipSet* clips_ = nullptr;
     PhysicsWorld* physics_ = nullptr;

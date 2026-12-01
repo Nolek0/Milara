@@ -15,8 +15,8 @@ enum class MenuAction { None, Close, Calibration, Benchmark, Quit };
 // Menu de debug : chaque effet se coupe ici.
 class OptionsMenu {
 public:
-    MenuAction update(const Input& input, Graphics& graphics, int& targetFps, bool& overlay);
-    void draw(const Window& window, const Graphics& graphics, int targetFps, bool overlay) const;
+    MenuAction update(const Input& input, Graphics& graphics, int& targetFps, bool& overlay, int& weather);
+    void draw(const Window& window, const Graphics& graphics, int targetFps, bool overlay, const char* weather) const;
 
 private:
     int selected_ = 0;

@@ -114,6 +114,7 @@ public:
     bool visible() const { return visible_; }
     bool shadowed() const { return shadowed_; }
     glm::vec3 center() const;
+    bool bone(const char* name, glm::vec3& place) const; // place d'un os dans le monde
     void phone(std::vector<BoxInstance>& out) const; // un telephone dans la main la plus haute
 
     // Trois passes : opaque, cheveux decoupes, details fondus.

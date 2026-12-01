@@ -20,6 +20,7 @@
 #include <Jolt/RegisterTypes.h>
 
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
@@ -39,6 +40,8 @@ namespace layer {
 constexpr JPH::ObjectLayer fixed = 0;
 constexpr JPH::ObjectLayer moving = 1;
 constexpr JPH::ObjectLayer thin = 2; // fixe, invisible pour la camera
+constexpr JPH::ObjectLayer loose = 3; // corps libres
+constexpr JPH::ObjectLayer pusher = 4; // ne touche que les corps libres
 }
 
 class BroadPhaseLayers final : public JPH::BroadPhaseLayerInterface {
@@ -46,7 +49,7 @@ public:
     JPH::uint GetNumBroadPhaseLayers() const override { return 2; }
     JPH::BroadPhaseLayer GetBroadPhaseLayer(JPH::ObjectLayer object) const override
     {
-        return JPH::BroadPhaseLayer(static_cast<JPH::uint8>(object == layer::moving ? 1 : 0));
+        return JPH::BroadPhaseLayer(static_cast<JPH::uint8>(object == layer::moving || object >= layer::loose ? 1 : 0));
     }
 #if defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
     const char* GetBroadPhaseLayerName(JPH::BroadPhaseLayer) const override { return "couche"; }
@@ -57,7 +60,7 @@ class ObjectVsBroadPhase final : public JPH::ObjectVsBroadPhaseLayerFilter {
 public:
     bool ShouldCollide(JPH::ObjectLayer object, JPH::BroadPhaseLayer other) const override
     {
-        return object == layer::moving || other == JPH::BroadPhaseLayer(1);
+        return object == layer::moving || object == layer::loose || other == JPH::BroadPhaseLayer(1);
     }
 };
 
@@ -65,8 +68,16 @@ class ObjectPairs final : public JPH::ObjectLayerPairFilter {
 public:
     bool ShouldCollide(JPH::ObjectLayer a, JPH::ObjectLayer b) const override
     {
-        return a == layer::moving || b == layer::moving;
+        if (a == layer::pusher || b == layer::pusher)
+            return a == layer::loose || b == layer::loose;
+        return a == layer::moving || b == layer::moving || a == layer::loose || b == layer::loose;
     }
+};
+
+// Tout ce qui arrete une voiture, sauf les corps libres : elle les pousse.
+class Walls final : public JPH::ObjectLayerFilter {
+public:
+    bool ShouldCollide(JPH::ObjectLayer layer) const override { return layer < layer::loose; }
 };
 
 void trace(const char* format, ...)
@@ -140,6 +151,9 @@ struct PhysicsWorld::Impl {
 
     std::vector<JPH::BodyID> movers;
     std::vector<glm::vec3> moverHalf;
+    std::vector<JPH::BodyID> loose;
+    JPH::BodyID pusher;
+    glm::vec3 pusherHalf{0.0f};
     float jump = 0.0f; // saut demande, en m/s
 
     void moveCharacter()
@@ -277,6 +291,18 @@ void PhysicsWorld::explode(glm::vec3 center, float radius, float speed)
 {
     JPH::BodyInterface& bodies = impl_->system.GetBodyInterface();
     const JPH::RVec3 origin(center.x, center.y, center.z);
+    for (const JPH::BodyID body : impl_->loose) {
+        if (body.IsInvalid())
+            continue;
+        JPH::Vec3 away(bodies.GetCenterOfMassPosition(body) - origin);
+        const float distance = away.Length();
+        if (distance > radius)
+            continue;
+        const float power = speed * (1.0f - distance / radius);
+        away += JPH::Vec3(0, 1.8f, 0);
+        bodies.ActivateBody(body);
+        bodies.AddLinearAndAngularVelocity(body, away.NormalizedOr(JPH::Vec3::sAxisY()) * power, JPH::Vec3(away.GetZ(), 0.3f, -away.GetX()).NormalizedOr(JPH::Vec3::sAxisX()) * power * 0.35f);
+    }
     for (const Item& item : impl_->items) {
         if (!item.moving)
             continue;
@@ -288,6 +314,96 @@ void PhysicsWorld::explode(glm::vec3 center, float radius, float speed)
         bodies.AddLinearVelocity(item.body,
             away.NormalizedOr(JPH::Vec3::sAxisY()) * speed * (1.0f - distance / radius));
     }
+}
+
+int PhysicsWorld::addLoose(glm::vec3 center, glm::vec3 half, const glm::mat4& turn, float mass, glm::vec3 speed, glm::vec3 spin)
+{
+    const glm::quat q = glm::quat_cast(glm::mat3(turn));
+    JPH::BodyCreationSettings settings(new JPH::BoxShape(JPH::Vec3(half.x, half.y, half.z), std::min(0.04f, std::min({half.x, half.y, half.z}) * 0.4f)),
+        JPH::RVec3(center.x, center.y, center.z), JPH::Quat(q.x, q.y, q.z, q.w).Normalized(), JPH::EMotionType::Dynamic, layer::loose);
+    settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+    settings.mMassPropertiesOverride.mMass = mass;
+    settings.mFriction = 0.62f;
+    settings.mRestitution = 0.18f;
+    settings.mAngularDamping = 0.25f;
+    settings.mMotionQuality = JPH::EMotionQuality::LinearCast;
+    settings.mLinearVelocity = JPH::Vec3(speed.x, speed.y, speed.z);
+    settings.mAngularVelocity = JPH::Vec3(spin.x, spin.y, spin.z);
+    const JPH::BodyID body = impl_->system.GetBodyInterface().CreateAndAddBody(settings, JPH::EActivation::Activate);
+    if (body.IsInvalid())
+        return -1;
+    for (std::size_t i = 0; i < impl_->loose.size(); ++i) {
+        if (impl_->loose[i].IsInvalid()) {
+            impl_->loose[i] = body;
+            return static_cast<int>(i);
+        }
+    }
+    impl_->loose.push_back(body);
+    return static_cast<int>(impl_->loose.size()) - 1;
+}
+
+void PhysicsWorld::removeLoose(int id)
+{
+    if (id < 0 || id >= static_cast<int>(impl_->loose.size()))
+        return;
+    JPH::BodyID& body = impl_->loose[static_cast<std::size_t>(id)];
+    if (body.IsInvalid())
+        return;
+    impl_->system.GetBodyInterface().RemoveBody(body);
+    impl_->system.GetBodyInterface().DestroyBody(body);
+    body = JPH::BodyID();
+}
+
+bool PhysicsWorld::loosePose(int id, glm::mat4& pose, glm::vec3& speed) const
+{
+    if (id < 0 || id >= static_cast<int>(impl_->loose.size()) || impl_->loose[static_cast<std::size_t>(id)].IsInvalid())
+        return false;
+    const JPH::BodyInterface& bodies = impl_->system.GetBodyInterface();
+    const JPH::BodyID body = impl_->loose[static_cast<std::size_t>(id)];
+    JPH::Float4 columns[4];
+    bodies.GetWorldTransform(body).ToMat44().StoreFloat4x4(columns);
+    pose = glm::make_mat4(&columns[0].x);
+    const JPH::Vec3 v = bodies.GetLinearVelocity(body);
+    speed = {v.GetX(), v.GetY(), v.GetZ()};
+    return true;
+}
+
+void PhysicsWorld::shoveLoose(int id, glm::vec3 speed, glm::vec3 spin)
+{
+    if (id < 0 || id >= static_cast<int>(impl_->loose.size()) || impl_->loose[static_cast<std::size_t>(id)].IsInvalid())
+        return;
+    JPH::BodyInterface& bodies = impl_->system.GetBodyInterface();
+    const JPH::BodyID body = impl_->loose[static_cast<std::size_t>(id)];
+    bodies.ActivateBody(body);
+    bodies.AddLinearAndAngularVelocity(body, JPH::Vec3(speed.x, speed.y, speed.z), JPH::Vec3(spin.x, spin.y, spin.z));
+}
+
+void PhysicsWorld::movePusher(glm::vec3 center, float yaw, glm::vec3 half, float seconds)
+{
+    JPH::BodyInterface& bodies = impl_->system.GetBodyInterface();
+    const bool on = half.x > 0.0f;
+    if (!on)
+        center = {0.0f, -900.0f, 0.0f};
+    const JPH::RVec3 place(center.x, center.y, center.z);
+    const JPH::Quat turn = JPH::Quat::sRotation(JPH::Vec3::sAxisY(), yaw);
+    if (impl_->pusher.IsInvalid()) {
+        if (!on)
+            return;
+        JPH::BodyCreationSettings settings(new JPH::BoxShape(JPH::Vec3(half.x, half.y, half.z), 0.05f), place, turn, JPH::EMotionType::Kinematic, layer::pusher);
+        settings.mFriction = 0.2f;
+        impl_->pusher = bodies.CreateAndAddBody(settings, JPH::EActivation::Activate);
+        impl_->pusherHalf = half;
+        return;
+    }
+    if (on && glm::length(impl_->pusherHalf - half) > 0.02f) {
+        impl_->pusherHalf = half;
+        bodies.SetShape(impl_->pusher, new JPH::BoxShape(JPH::Vec3(half.x, half.y, half.z), 0.05f), false, JPH::EActivation::Activate);
+    }
+    const JPH::Vec3 step(place - bodies.GetPosition(impl_->pusher));
+    if (!on || step.Length() > 4.0f || seconds <= 0.0f)
+        bodies.SetPositionAndRotation(impl_->pusher, place, turn, JPH::EActivation::Activate);
+    else
+        bodies.MoveKinematic(impl_->pusher, place, turn, std::max(seconds, kStep));
 }
 
 void PhysicsWorld::moveMover(int index, glm::vec3 center, float yaw, glm::vec3 half, float seconds)
@@ -395,7 +511,7 @@ float PhysicsWorld::castAll(glm::vec3 from, glm::vec3 to, float radius) const
         JPH::RMat44::sTranslation(JPH::RVec3(from.x, from.y, from.z)), JPH::Vec3(path.x, path.y, path.z));
     JPH::ClosestHitCollisionCollector<JPH::CastShapeCollector> hit;
     impl_->system.GetNarrowPhaseQuery().CastShape(cast, JPH::ShapeCastSettings(), JPH::RVec3::sZero(), hit,
-        impl_->system.GetDefaultBroadPhaseLayerFilter(layer::moving), impl_->system.GetDefaultLayerFilter(layer::moving));
+        impl_->system.GetDefaultBroadPhaseLayerFilter(layer::moving), Walls());
     return hit.HadHit() ? std::clamp(hit.mHit.mFraction, 0.0f, 1.0f) : 1.0f;
 }
 

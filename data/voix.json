@@ -1,0 +1,16 @@
+{
+  "modele": "eleven_multilingual_v2",
+  "personnages": {
+    "luca": {"nom": "Luca", "voix": ["Milara Luca", "Liam", "Will", "Charlie"], "stabilite": 0.40, "style": 0.35, "description": "Homme de 28 ans, grave et posé, ironique, un peu fatigué. Parle bas, sans en faire trop."},
+    "sofia": {"nom": "Sofia", "voix": ["Milara Sofia", "Sarah", "Jessica", "Laura"], "stabilite": 0.42, "style": 0.35, "description": "Femme de 26 ans, vive et élégante, sûre d'elle, sourire dans la voix."},
+    "don": {"nom": "Don Aurelio", "voix": ["Milara Don", "Bill", "George", "Brian"], "stabilite": 0.55, "style": 0.30, "description": "Homme de 65 ans, voix rauque et lente de vieux patron, calme et menaçant."},
+    "enzo": {"nom": "Enzo", "voix": ["Milara Enzo", "Callum", "Roger", "Eric"], "stabilite": 0.38, "style": 0.45, "description": "Homme de 35 ans, sec et nerveux, parle vite, cache quelque chose."},
+    "marco": {"nom": "Marco", "voix": ["Milara Marco", "Chris", "Charlie", "Eric"], "stabilite": 0.36, "style": 0.50, "description": "Homme de 30 ans, chaleureux, mécano blagueur, voix ronde."},
+    "dante": {"nom": "Dante Varrone", "voix": ["Milara Dante", "Daniel", "Brian", "Roger"], "stabilite": 0.50, "style": 0.40, "description": "Homme de 45 ans, froid, distingué, grave."},
+    "giulia": {"nom": "Commissaire Sarti", "voix": ["Milara Giulia", "Matilda", "Alice"], "stabilite": 0.50, "style": 0.30, "description": "Femme de 40 ans, commissaire, ferme et directe."},
+    "tv": {"nom": "Journal télévisé", "voix": ["Milara Tele", "Alice", "Daniel"], "stabilite": 0.70, "style": 0.10, "description": "Présentatrice de journal, neutre et claire."},
+    "tel": {"nom": "Téléphone", "voix": ["Milara Telephone", "Matilda", "Alice"], "stabilite": 0.75, "style": 0.0, "description": "Voix de répondeur, neutre."},
+    "homme": {"nom": "Tireur", "voix": ["Milara Tireur", "Callum", "Roger"], "stabilite": 0.35, "style": 0.5, "description": "Homme de main, agressif."},
+    "garde": {"nom": "Gardien", "voix": ["Milara Gardien", "Bill", "Brian"], "stabilite": 0.45, "style": 0.3, "description": "Gardien bourru."}
+  }
+}

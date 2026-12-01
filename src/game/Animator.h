@@ -17,7 +17,11 @@ public:
     void idle(const std::string& clip);                 // animation d'attente
     void play(const std::string& clip, float from = 0.0f); // une fois, par-dessus le reste
     void playWithin(const std::string& clip, float seconds); // une fois, dans cette duree
-    void talk(bool on) { talking_ = on; }
+    void talk(bool on, float mouth = -1.0f) // mouth : ouverture d'apres la voix, -1 si on ne sait pas
+    {
+        talking_ = on;
+        mouth_ = mouth;
+    }
     void emotion(const std::string& name) { mood_ = name; }
 
     // transform : place du personnage, pour l'elan des cheveux.
@@ -57,6 +61,7 @@ private:
     const ClipSet::Clip* once_ = nullptr;
     std::string mood_;
     bool phone_ = false;
+    float mouth_ = -1.0f;
     bool flat_ = false;
     Pose work_;
     Pose other_;
@@ -72,7 +77,6 @@ private:
     float onceAmount_ = 0.0f;
     float blink_ = 1.0f;
     float clock_ = 0.0f;
-    float mouth_ = 0.0f;
     unsigned random_ = 1;
     bool ground_ = true;
     bool crouched_ = false;

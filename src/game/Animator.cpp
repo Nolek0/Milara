@@ -339,7 +339,8 @@ void Animator::face(float seconds, CharacterInstance& out)
     }
     if (talking_) {
         const float t = clock_;
-        const float open = std::max(0.0f, std::sin(t * 11.0f) * 0.5f + std::sin(t * 17.3f + 1.0f) * 0.35f) * (std::sin(t * 1.7f) > -0.6f ? 1.0f : 0.0f);
+        const float guess = std::max(0.0f, std::sin(t * 11.0f) * 0.5f + std::sin(t * 17.3f + 1.0f) * 0.35f) * (std::sin(t * 1.7f) > -0.6f ? 1.0f : 0.0f);
+        const float open = mouth_ >= 0.0f ? mouth_ * 1.25f : guess;
         set("bouche_ouverte", 0.36f * open, true);
         set("levres_rondes", 0.35f * std::max(0.0f, std::sin(t * 6.1f)) * open, true);
         set("levres_ecartees", 0.25f * open, true);

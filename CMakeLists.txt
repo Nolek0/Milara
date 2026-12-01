@@ -110,6 +110,7 @@ add_executable(milara
     src/game/Story.cpp
     src/game/Fleet.cpp
     src/game/VehicleSet.cpp
+    src/game/Weather.cpp
     src/audio/Audio.cpp
     src/render/Particles.cpp
     src/game/StreetScene.cpp

@@ -45,6 +45,7 @@ bool StreetScene::init(const Gameplay& gameplay)
         if (!renderer_.addModel(prop.file, place, prop.range))
             log::error("Modele absent : %s", prop.file.c_str());
     }
+    renderer_.looseNames(Fleet::looseNames());
     if (!level_.propFile().empty() && !renderer_.loadProps(level_.propModels(), level_.propRanges(), level_.propNear(), level_.propFile()))
         log::error("Objets de la ville absents");
     renderer_.stream(level_.spawn(), true);
@@ -202,6 +203,9 @@ Story::Now StreetScene::storyNow(const Input& input, float seconds)
     now.speed = player_.speed();
     now.seconds = seconds;
     now.busy = fleet_.busy();
+    now.speaking = audio_.speaking();
+    now.voiced = voiced_;
+    now.mouth = audio_.mouth();
     if (fleet_.driving()) {
         const Vehicle& car = *fleet_.car();
         now.driving = true;
@@ -319,6 +323,12 @@ void StreetScene::showroom(const std::string& car)
         }
         return;
     }
+    if (car.rfind("choc", 0) == 0) {
+        goTo(fleet_.crashTest(place, player_.yaw(), car == "choc", car == "chocfort" ? 26.0f : 15.0f), player_.yaw());
+        for (std::size_t i = 1; i < people_.size(); ++i)
+            people_[i]->shown = false;
+        return;
+    }
     fleet_.showroom(place, player_.yaw());
     if (!car.empty())
         fleet_.sit(car);
@@ -344,6 +354,10 @@ void StreetScene::update(const Input& input, float seconds, Control control)
     if (control == Control::Player && storyOn_) {
         now_ = storyNow(input, seconds);
         wishes_ = story_.update(now_);
+        if (wishes_.hush)
+            audio_.hush();
+        if (wishes_.say)
+            voiced_ = soundOn_ && audio_.speak(wishes_.voice, wishes_.voiceAt, wishes_.voiceFlat);
         if (wishes_.car)
             fleet_.add(wishes_.carModel, wishes_.carAt, wishes_.carYaw);
         if (wishes_.leaveCar)
@@ -357,6 +371,9 @@ void StreetScene::update(const Input& input, float seconds, Control control)
         if (input.pressed(Button::Minus) && !story_.busy())
             story_.save(world_.characterPosition());
     }
+    weather_.update(seconds, wishes_.weather);
+    fleet_.setGrip(weather_.grip());
+    life_.setWeather(static_cast<int>(weather_.kind()), std::max(weather_.look().rain, weather_.look().flakes));
     if (control == Control::Player) {
         fleet_.update(input, world_.characterPosition(), player_.yaw(), wishes_.lock, story_.pilotDrives(), seconds);
         glm::vec3 out;
@@ -366,6 +383,8 @@ void StreetScene::update(const Input& input, float seconds, Control control)
             player_.init(gameplay_.player, yaw);
         }
     }
+    if (control == Control::Player && fleet_.driving() && input.pressed(Button::Right))
+        ++radio_; // change de station
     if (control == Control::Player && !wishes_.lock && !fleet_.busy()) {
         stick = {input.left().x, input.left().y};
         sprint = input.held(Button::B);
@@ -423,6 +442,8 @@ void StreetScene::update(const Input& input, float seconds, Control control)
         collisions_.update(world_, level_.spawn(), true);
         world_.placeCharacter(level_.spawn());
     }
+    if (fleet_.lucaBurns())
+        story_.hurtLuca(95.0f);
     camera_.update(world_, fleet_.driving() ? fleet_.car()->position : fleet_.busy() ? fleet_.lucaPlace() : world_.characterPosition(), seconds);
 
     if (life_.ready()) {
@@ -554,12 +575,40 @@ void StreetScene::draw(const Window& window, const Graphics& graphics, float sca
         view.projection = glm::perspective(glm::radians(66.0f), aspect, 0.05f, 1800.0f);
         view.view = glm::lookAt(eye, eye + view.forward, glm::vec3(0, 1, 0));
     }
+    if (shake_ > 0.01f) { // explosion : la camera tremble
+        shake_ *= std::exp(-4.0f * lastSeconds_);
+        const float t = static_cast<float>(SDL_GetTicks() % 100000u) * 0.001f;
+        const glm::vec3 push = glm::vec3(std::sin(t * 61.0f), std::sin(t * 73.0f + 1.0f), std::sin(t * 67.0f + 2.0f)) * shake_ * 0.16f;
+        view.position += push;
+        view.view = glm::lookAt(view.position, view.position + view.forward + push * 0.4f, glm::vec3(0, 1, 0));
+    }
     fleet_.place(view);
     fleet_.smoke(renderer_.particles(), lastSeconds_);
+    Fleet::Blast blast;
+    while (fleet_.takeBlast(blast)) {
+        const float away = glm::length(blast.place - world_.characterPosition());
+        shake_ = std::max(shake_, std::clamp(1.4f - away / 40.0f, 0.0f, 1.2f) * blast.power);
+        life_.blast(blast.place, blast.power);
+        if (!fleet_.driving() && away < 6.5f * blast.power) {
+            story_.hurtLuca(90.0f * (1.0f - away / (6.5f * blast.power)));
+            if (!people_.empty())
+                people_.front()->animator.play("knocked out");
+        }
+    }
+    // Sous un toit : ni pluie ni neige autour de la camera.
+    shelterWait_ -= lastSeconds_;
+    if (shelterWait_ <= 0.0f) {
+        shelterWait_ = 0.25f;
+        sheltered_ = world_.castSphere(view.position, view.position + glm::vec3(0, 22.0f, 0), 0.10f) < 1.0f;
+    }
+    Look look = weather_.look();
+    look.sheltered = sheltered_;
+    renderer_.setLook(look);
     renderer_.particles().update(lastSeconds_);
     if (soundOn_) {
         audio_.listen(view.position, view.forward);
         fleet_.sounds(audio_, view);
+        soundscape(lastSeconds_, view);
     }
     renderer_.draw(view, boxes_, characters_, drawn_, graphics, window.width(), window.height(), scale);
 }
@@ -571,6 +620,53 @@ std::string StreetScene::whereText() const
     std::snprintf(line, sizeof(line), "a %.0f %.0f  %dp  q%d  gens %d  voitures %d  morceaux %d  %d k triangles", static_cast<double>(p.x), static_cast<double>(p.z), renderer_.renderHeight(), qualityLevel_,
         static_cast<int>(drawn_.size()), life_.cars(), renderer_.visibleModels(), renderer_.visibleTriangles() / 1000);
     return line;
+}
+
+// Bruits de fond, pas, tonnerre et musique.
+void StreetScene::soundscape(float seconds, const View& view)
+{
+    const Look& look = weather_.look();
+    const bool indoors = sheltered_ && !fleet_.driving();
+    const bool inCar = fleet_.driving();
+    audio_.ambience(look.rain * (inCar ? 1.2f : 1.0f), 0.15f + 0.75f * look.wind, 0.8f, indoors || inCar);
+    if (weather_.thunder())
+        audio_.play(Audio::Sound::Thunder, view.position + glm::vec3(30.0f, 25.0f, -18.0f) * 0.2f, indoors ? 0.5f : 1.0f);
+    // Les pas de Luca.
+    const glm::vec3 v = world_.characterVelocity();
+    const float speed = std::hypot(v.x, v.z);
+    if (!fleet_.busy() && !climb_.on && world_.characterOnGround() && speed > 0.5f) {
+        stepWait_ -= seconds * speed / (0.62f + 0.17f * speed);
+        if (stepWait_ <= 0.0f) {
+            stepWait_ += 1.0f;
+            const Audio::Sound sound = indoors ? Audio::Sound::Step : look.snow > 0.4f ? Audio::Sound::StepSnow : look.wet > 0.4f ? Audio::Sound::StepWet : Audio::Sound::Step;
+            audio_.play(sound, world_.characterPosition(), std::clamp(0.20f + speed * 0.06f, 0.2f, 0.6f) * (crouched_ ? 0.4f : 1.0f));
+        }
+    } else {
+        stepWait_ = 0.3f;
+    }
+    // Musique : la mission d'abord, puis le danger, la radio, et de temps en temps la ville.
+    std::string track;
+    float volume = 0.34f;
+    bool radio = false;
+    if (storyOn_ && (story_.fighting() || life_.stars() > 0)) {
+        track = "tension";
+        volume = 0.46f;
+    } else if (!wishes_.music.empty()) {
+        track = wishes_.music == "silence" ? "" : wishes_.music;
+    } else if (inCar) {
+        static const char* const stations[] = {"radio_tarantelle", "radio_swing", "ville", ""};
+        track = stations[radio_ % 4];
+        radio = track != "ville";
+        volume = 0.40f;
+    } else {
+        musicWait_ -= seconds;
+        if (musicWait_ < -78.0f)
+            musicWait_ = 70.0f; // un silence entre deux morceaux
+        track = musicWait_ < 0.0f ? (track_ == "famille" || track_ == "ville" ? track_ : (static_cast<int>(SDL_GetTicks() / 1000u) % 2 ? "ville" : "famille")) : "";
+        volume = 0.22f;
+    }
+    track_ = track;
+    audio_.music(track, volume, radio);
 }
 
 void StreetScene::drawHud(const Window& window, const FrameStats& stats, const HudInfo& info) const

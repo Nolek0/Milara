@@ -152,6 +152,8 @@ bool SceneRenderer::init(float characterRadius, float characterHeight)
     if (!glassShader_.load("box.vert", "box.frag", "#define MODEL\n#define GLASS\n"))
         log::error("Vitres indisponibles");
     particles_.init();
+    if (!drops_.load("rain.vert", "rain.frag"))
+        log::error("Pluie indisponible");
     passes_.init();
     glGenBuffers(1, &arenaBuffer_);
     peopleReady_ = person_.load("person.vert", "person.frag") && personShadow_.load("person_shadow.vert", "shadow.frag");
@@ -172,6 +174,7 @@ void SceneRenderer::shutdown()
     leafShader_.destroy();
     glassShader_.destroy();
     particles_.shutdown();
+    drops_.destroy();
     passes_.shutdown();
     sky_.destroy();
     person_.destroy();
@@ -349,6 +352,13 @@ bool SceneRenderer::loadProps(
         StaticModel model;
         model.init(data);
         propModels_.push_back(model);
+        propBounds_.emplace_back(data.low, data.high);
+        int kind = -1;
+        for (std::size_t k = 0; k < looseNames_.size() && kind < 0; ++k) {
+            if (name.find("objet_" + looseNames_[k]) != std::string::npos)
+                kind = static_cast<int>(k);
+        }
+        propLoose_.push_back(kind);
         StaticModel far;
         const bool car = name.find("objet_v_") != std::string::npos;
         if (car || name.find("objet_arbre") != std::string::npos || name.find("objet_cypres") != std::string::npos)
@@ -497,9 +507,9 @@ void SceneRenderer::gatherMoving(const View& view)
         const std::size_t m = static_cast<std::size_t>(item.model);
         if (item.model < 0 || m >= propModels_.size())
             continue;
-        if (item.drawn)
-            propVisible_[m].push_back(item.place);
         const float away = glm::length(glm::vec3(item.place.transform[3]) - view.position);
+        if (item.drawn)
+            (away < kNear * 0.6f && propNear_[m].loaded() && !propCar_[m] ? propNearVisible_[m] : propVisible_[m]).push_back(item.place);
         if (item.shadow)
             propCasters_[away < 27.0f ? 0 : 1][m].push_back(item.place);
     }
@@ -526,6 +536,34 @@ void SceneRenderer::hideParked(std::size_t i, bool hidden)
 {
     glm::vec4& c = propCells_[parked_[i].first].items[parked_[i].second].second.color;
     c.a = hidden ? -1.0f : static_cast<float>(Material::Textured);
+}
+
+void SceneRenderer::looseAround(const glm::vec3& place, float within, std::vector<Loose>& out) const
+{
+    out.clear();
+    const int reach = static_cast<int>(within / 64.0f) + 1;
+    const int cx = static_cast<int>(std::floor(place.x / 64.0f));
+    const int cz = static_cast<int>(std::floor(place.z / 64.0f));
+    for (int x = cx - reach; x <= cx + reach; ++x) {
+        for (int z = cz - reach; z <= cz + reach; ++z) {
+            const auto found = propIndex_.find({x, z});
+            if (found == propIndex_.end())
+                continue;
+            const PropCell& cell = propCells_[found->second];
+            for (std::size_t i = 0; i < cell.items.size(); ++i) {
+                const std::size_t m = static_cast<std::size_t>(cell.items[i].first);
+                const BoxInstance& box = cell.items[i].second;
+                if (propLoose_[m] < 0 || box.color.a < 0.0f || glm::length(glm::vec3(box.transform[3]) - place) > within)
+                    continue;
+                out.push_back({propLoose_[m], cell.items[i].first, found->second, i, box.transform, propBounds_[m].first, propBounds_[m].second});
+            }
+        }
+    }
+}
+
+void SceneRenderer::hideLoose(const Loose& item, bool hidden)
+{
+    propCells_[item.cell].items[item.item].second.color.a = hidden ? -1.0f : static_cast<float>(Material::Textured);
 }
 
 bool SceneRenderer::parkedHidden(std::size_t i) const
@@ -766,6 +804,49 @@ void SceneRenderer::cull(const View& view, const std::vector<BoxInstance>& boxes
         visible_.push_back(*item.second);
 }
 
+void SceneRenderer::light(Shader& shader, bool sheltered) const
+{
+    const Look day;
+    shader.set("uSunLight", look_.sun);
+    shader.set("uSkyLight", sheltered ? day.sky : look_.sky + look_.flash * glm::vec3(1.2f));
+    shader.set("uBounce", sheltered ? day.bounce : look_.bounce);
+    shader.set("uFog", glm::vec4(look_.fog, look_.haze));
+}
+
+// Gouttes et flocons : tout se calcule sur la puce graphique, dans une boite autour de la camera.
+void SceneRenderer::drawDrops(const View& view)
+{
+    if (look_.sheltered || (look_.rain < 0.02f && look_.flakes < 0.02f))
+        return;
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+    glDepthMask(GL_FALSE);
+    glDisable(GL_CULL_FACE);
+    drops_.use();
+    drops_.set("uViewProjection", view.projection * view.view);
+    drops_.set("uCamera", view.position);
+    drops_.set("uRight", glm::vec3(view.view[0][0], view.view[1][0], view.view[2][0]));
+    drops_.set("uTime", time_);
+    glBindVertexArray(emptyArray_);
+    if (look_.rain >= 0.02f) {
+        drops_.set("uFall", glm::vec4(1.6f * look_.wind, -11.0f, 0.9f * look_.wind, 0.0f));
+        drops_.set("uDrop", glm::vec2(0.0065f, 0.46f));
+        drops_.set("uRound", 0.0f);
+        drops_.set("uTint", glm::vec4(look_.middle * 1.3f + 0.14f, 0.42f));
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, static_cast<GLsizei>(2600.0f * look_.rain * (0.55f + 0.45f * quality_.detail)));
+    }
+    if (look_.flakes >= 0.02f) {
+        drops_.set("uFall", glm::vec4(0.7f * look_.wind, -1.25f, 0.4f * look_.wind, 1.0f));
+        drops_.set("uDrop", glm::vec2(0.030f, 0.060f));
+        drops_.set("uRound", 1.0f);
+        drops_.set("uTint", glm::vec4(1.05f, 1.06f, 1.1f, 0.95f));
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, static_cast<GLsizei>(2000.0f * look_.flakes * (0.55f + 0.45f * quality_.detail)));
+    }
+    glBindVertexArray(0);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+}
+
 void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes,
     const std::vector<BoxInstance>& characters, const std::vector<CharacterInstance*>& people, const Graphics& graphics,
     int outputWidth, int outputHeight, float scale)
@@ -850,6 +931,12 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         shader.set("uTime", time_);
         shader.set("uEffects", glm::vec3(shadows ? 1.0f : 0.0f, graphics.fog ? 1.0f : 0.0f,
             graphics.reflections ? 1.0f : 0.0f));
+        shader.set("uHeavenLow", look_.low);
+        shader.set("uHeavenMid", look_.middle);
+        shader.set("uHeavenHigh", look_.high);
+        shader.set("uWeather", glm::vec3(look_.wet, look_.snow, look_.flash));
+        shader.set("uOutdoor", 1.0f);
+        light(shader, false);
         shadows_.bind(shader);
         materials_.bind(shader);
     };
@@ -868,8 +955,13 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     passes_.end(GpuPasses::Depth);
     prepare(surface_);
     for (const Placed* placed : ordered_) {
-        if (!placed->map)
-            placed->model.draw(placed->visible);
+        if (placed->map)
+            continue;
+        if (placed->indoor)
+            surface_.set("uOutdoor", 0.0f);
+        placed->model.draw(placed->visible);
+        if (placed->indoor)
+            surface_.set("uOutdoor", 1.0f);
     }
     passes_.end(GpuPasses::City);
     for (std::size_t i = 0; i < propModels_.size(); ++i) {
@@ -923,6 +1015,7 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         person_.set("uCamera", view.position);
         person_.set("uEffects", glm::vec3(shadows ? 1.0f : 0.0f, graphics.fog ? 1.0f : 0.0f, 0.0f));
         person_.set("uSkin", 4);
+        light(person_, look_.sheltered);
         shadows_.bind(person_);
         materials_.bind(person_);
         for (const auto pass : {CharacterInstance::Pass::Solid, CharacterInstance::Pass::Cut}) {
@@ -950,6 +1043,11 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     sky_.use();
     sky_.set("uInverse", glm::inverse(view.projection * rotation));
     sky_.set("uSunDirection", kSun);
+    sky_.set("uSunLight", look_.sun);
+    sky_.set("uHeavenLow", look_.low);
+    sky_.set("uHeavenMid", look_.middle);
+    sky_.set("uHeavenHigh", look_.high);
+    sky_.set("uClouds", glm::vec4(time_ * (0.004f + 0.02f * look_.wind), glm::clamp(1.25f - look_.sun.x / 2.4f, 0.12f, 1.0f), look_.flash, 0.0f));
     glBindVertexArray(emptyArray_);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
@@ -970,6 +1068,7 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         glDisable(GL_CULL_FACE);
     }
     particles_.draw(view.view, view.projection, view.position);
+    drawDrops(view);
     if (peopleReady_ && !people.empty()) { // degrades, sourcils et cils, fondus par-dessus la peau
         person_.use();
         glEnable(GL_BLEND);

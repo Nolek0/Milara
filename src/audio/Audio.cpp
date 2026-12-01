@@ -1,6 +1,7 @@
 #include "audio/Audio.h"
 
 #include "core/Log.h"
+#include "platform/Paths.h"
 
 #include <SDL.h>
 
@@ -106,6 +107,53 @@ bool Audio::init()
         return std::exp(-t * 30.0f) * (sine(static_cast<double>(t * (140.0f - 180.0f * t))) + low * 1.5f);
     });
 
+    const auto step = [&](Sound sound, float tone, float grit, float length) { // talon puis semelle
+        low = low2 = 0.0f;
+        make(sound, length, [&](float t) {
+            const float n = noise();
+            low += (n - low) * tone;
+            low2 += (low - low2) * tone;
+            const float heel = std::exp(-t * 55.0f) * (sine(static_cast<double>(t * 110.0f)) * 0.5f + low2 * 1.6f);
+            const float sole = t > 0.06f ? std::exp(-(t - 0.06f) * 34.0f) * low * 0.7f : 0.0f;
+            return heel * 0.8f + sole + std::exp(-t * 18.0f) * (n - low) * grit;
+        });
+    };
+    step(Sound::Step, 0.22f, 0.04f, 0.22f);
+    step(Sound::StepWet, 0.40f, 0.22f, 0.26f);
+    step(Sound::StepSnow, 0.12f, 0.16f, 0.30f);
+    low = low2 = 0.0f;
+    make(Sound::Scrape, 0.8f, [&](float t) { // tole qui glisse sur le bitume
+        const float n = noise();
+        low += (n - low) * 0.30f;
+        low2 += (low - low2) * 0.08f;
+        return (low - low2) * (0.6f + 0.4f * sine(static_cast<double>(t * 23.0f))) * std::exp(-t * 3.2f) * 0.8f;
+    });
+    low = 0.0f;
+    make(Sound::Metal, 0.7f, [&](float t) { // une moto ou une poubelle qui tombe
+        low += (noise() - low) * 0.2f;
+        float out = std::exp(-t * 26.0f) * (low * 2.0f + sine(static_cast<double>(t * 92.0f)));
+        out += std::exp(-t * 8.0f) * (sine(static_cast<double>(t * 520.0f)) + 0.7f * sine(static_cast<double>(t * 1187.0f)) + 0.5f * sine(static_cast<double>(t * 1873.0f))) * 0.16f;
+        if (t > 0.17f)
+            out += std::exp(-(t - 0.17f) * 18.0f) * (low * 1.1f + 0.2f * sine(static_cast<double>(t * 640.0f)));
+        return out;
+    });
+    low = low2 = 0.0f;
+    make(Sound::Explosion, 3.4f, [&](float t) { // coup, souffle grave, debris
+        const float n = noise();
+        low += (n - low) * (0.05f + 0.5f * std::exp(-t * 9.0f));
+        low2 += (low - low2) * 0.05f;
+        const float boom = sine(static_cast<double>(52.0f * t - 12.0f * t * t)) * std::exp(-t * 2.6f);
+        return std::tanh((low * 2.6f * std::exp(-t * 2.0f) + boom * 1.5f + low2 * 7.0f * std::exp(-t * 1.2f) + n * std::exp(-t * 40.0f)) * 1.4f);
+    });
+    low = low2 = 0.0f;
+    make(Sound::Thunder, 5.5f, [&](float t) { // claquement puis roulement
+        const float n = noise();
+        low += (n - low) * (0.02f + 0.35f * std::exp(-t * 7.0f));
+        low2 += (low - low2) * 0.03f;
+        const float roll = 0.55f + 0.45f * sine(static_cast<double>(t * 1.3f + 0.4f * std::sin(t * 2.1f)));
+        return std::tanh(low * 1.3f * std::exp(-t * 1.7f) + low2 * 11.0f * roll * std::exp(-t * 0.65f));
+    });
+
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
         log::error("Son indisponible : %s", SDL_GetError());
         return false;
@@ -189,6 +237,199 @@ void Audio::play(Sound sound, const glm::vec3& place, float volume)
         shot.at = 0;
         shot.data = &bank_[static_cast<std::size_t>(sound)];
         return;
+    }
+}
+
+std::shared_ptr<const SoundFile> Audio::file(const std::string& name)
+{
+    const auto found = files_.find(name);
+    if (found != files_.end())
+        return found->second;
+    auto loaded = SoundFile::load(paths::asset("audio/" + name));
+    if (name.rfind("voix/", 0) != 0) // les phrases ne restent pas en memoire
+        files_[name] = loaded;
+    return loaded;
+}
+
+bool Audio::speak(const std::string& name, const glm::vec3& place, bool flat)
+{
+    const auto sound = file("voix/" + name + ".son");
+    if (!sound)
+        return false;
+    const std::lock_guard<std::mutex> lock(mutex_);
+    voice_.start(sound, false);
+    voiceFlat_ = flat;
+    if (flat) {
+        voiceLeft_ = voiceRight_ = 0.62f;
+    } else { // toujours claire, un peu du cote de la personne
+        pan(place, 14.0f, voiceLeft_, voiceRight_);
+        const float most = std::max(std::max(voiceLeft_, voiceRight_), 0.05f);
+        voiceLeft_ = 0.45f + 0.5f * voiceLeft_ / most;
+        voiceRight_ = 0.45f + 0.5f * voiceRight_ / most;
+    }
+    speaking_ = true;
+    return true;
+}
+
+void Audio::hush()
+{
+    const std::lock_guard<std::mutex> lock(mutex_);
+    voice_.stop();
+    speaking_ = false;
+    mouth_ = 0.0f;
+}
+
+void Audio::music(const std::string& name, float volume, bool radio)
+{
+    Deck& now = decks_[static_cast<std::size_t>(deck_)];
+    if (now.name == name) {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        now.wanted = name.empty() ? 0.0f : volume;
+        now.radio = radio;
+        return;
+    }
+    const auto sound = name.empty() ? nullptr : file("musique/" + name + ".son");
+    const std::lock_guard<std::mutex> lock(mutex_);
+    now.wanted = 0.0f; // fondu : l'ancienne s'en va, la nouvelle arrive
+    now.name.clear();
+    deck_ = 1 - deck_;
+    Deck& next = decks_[static_cast<std::size_t>(deck_)];
+    next.name = name;
+    next.radio = radio;
+    next.wanted = sound ? volume : 0.0f;
+    if (sound) {
+        next.gain = 0.0f;
+        next.reader.start(sound, true);
+    }
+}
+
+void Audio::ambience(float rain, float wind, float city, bool inside)
+{
+    const std::lock_guard<std::mutex> lock(mutex_);
+    rainWanted_ = rain;
+    windWanted_ = wind;
+    cityWanted_ = city;
+    muffleWanted_ = inside ? 0.16f : 1.0f;
+}
+
+void Audio::fire(float strength, const glm::vec3& place)
+{
+    const std::lock_guard<std::mutex> lock(mutex_);
+    fireWanted_ = strength;
+    pan(place, 10.0f, fireLeft_, fireRight_);
+}
+
+void Audio::mixMusic(float* out, int frames)
+{
+    const float duckWanted = speaking_ ? 0.34f : 1.0f; // la musique baisse quand on parle
+    for (Deck& d : decks_) {
+        if (!d.reader.on() || (d.wanted <= 0.0f && d.gain < 0.0005f)) {
+            if (d.wanted <= 0.0f)
+                d.reader.stop();
+            continue;
+        }
+        const float speed = d.reader.rate() / rate_;
+        float duck = duck_;
+        for (int i = 0; i < frames; ++i) {
+            d.gain += (d.wanted - d.gain) * 0.000025f;
+            duck += (duckWanted - duck) * 0.00008f;
+            float l = 0.0f;
+            float r = 0.0f;
+            d.reader.next(speed, l, r);
+            if (d.radio) { // petit haut-parleur : ni graves ni aigus
+                const float m = (l + r) * 0.5f;
+                d.low += (m - d.low) * 0.30f;
+                d.high += (d.low - d.high) * 0.035f;
+                l = r = (d.low - d.high) * 1.25f;
+            }
+            out[i * 2] += l * d.gain * duck;
+            out[i * 2 + 1] += r * d.gain * duck;
+        }
+    }
+    duck_ += (duckWanted - duck_) * (1.0f - std::exp(-0.00008f * static_cast<float>(frames)));
+    if (voice_.on()) {
+        const float speed = voice_.rate() / rate_;
+        float most = 0.0f;
+        for (int i = 0; i < frames; ++i) {
+            float l = 0.0f;
+            float r = 0.0f;
+            voice_.next(speed, l, r);
+            if (voiceFlat_) {
+                voiceLow_ += (l - voiceLow_) * 0.34f;
+                voiceHigh_ += (voiceLow_ - voiceHigh_) * 0.05f;
+                l = (voiceLow_ - voiceHigh_) * 1.5f;
+            }
+            most = std::max(most, std::fabs(l));
+            out[i * 2] += l * voiceLeft_ * 1.5f;
+            out[i * 2 + 1] += l * voiceRight_ * 1.5f;
+        }
+        mouth_ = mouth_ * 0.35f + std::min(most * 2.6f, 1.0f) * 0.65f;
+        if (!voice_.on())
+            speaking_ = false;
+    } else {
+        mouth_ = mouth_ * 0.5f;
+    }
+}
+
+// Pluie, vent, rumeur de la ville, feu : du bruit filtre, tout doux pour le processeur.
+void Audio::mixAmbience(float* out, int frames)
+{
+    const float far = 1.0f - std::exp(-static_cast<float>(frames) * 0.00003f);
+    rain_ += (rainWanted_ - rain_) * far;
+    wind_ += (windWanted_ - wind_) * far;
+    city_ += (cityWanted_ - city_) * far;
+    fire_ += (fireWanted_ - fire_) * std::min(far * 4.0f, 1.0f);
+    muffle_ += (muffleWanted_ - muffle_) * std::min(far * 3.0f, 1.0f);
+    if (rain_ + wind_ + city_ + fire_ < 0.004f)
+        return;
+    ambClock_ += static_cast<float>(frames) / rate_;
+    const float gust = 0.55f + 0.30f * std::sin(ambClock_ * 0.43f) + 0.15f * std::sin(ambClock_ * 1.31f + 1.0f);
+    const float traffic = 0.75f + 0.25f * std::sin(ambClock_ * 0.17f);
+    const float open = 0.10f + 0.60f * muffle_; // les murs retirent les aigus
+    for (int i = 0; i < frames; ++i) {
+        const float a = noise();
+        const float b = noise();
+        float l = 0.0f;
+        float r = 0.0f;
+        if (rain_ > 0.002f) {
+            amb_[0] += (a - amb_[0]) * open;
+            amb_[1] += (b - amb_[1]) * open;
+            amb_[2] += (amb_[0] - amb_[2]) * 0.05f;
+            amb_[3] += (amb_[1] - amb_[3]) * 0.05f;
+            if (a * a * a > 0.9965f) // quelques grosses gouttes
+                drop_ = 0.5f;
+            drop_ *= 0.996f;
+            const float tap = drop_ * b * 0.12f * muffle_;
+            l += ((amb_[0] - amb_[2]) * 0.085f + tap) * rain_;
+            r += ((amb_[1] - amb_[3]) * 0.085f + tap) * rain_;
+        }
+        if (wind_ > 0.002f) {
+            amb_[4] += (a - amb_[4]) * (0.006f + 0.010f * gust);
+            amb_[5] += (b - amb_[5]) * (0.006f + 0.010f * gust);
+            l += amb_[4] * wind_ * gust * 0.5f;
+            r += amb_[5] * wind_ * gust * 0.5f;
+        }
+        if (city_ > 0.002f) { // grondement lointain
+            amb_[6] += (a - amb_[6]) * 0.010f;
+            amb_[7] += (b - amb_[7]) * 0.010f;
+            amb_[8] += (amb_[6] - amb_[8]) * 0.02f;
+            amb_[9] += (amb_[7] - amb_[9]) * 0.02f;
+            l += amb_[8] * city_ * traffic * 0.5f;
+            r += amb_[9] * city_ * traffic * 0.5f;
+        }
+        l *= 0.35f + 0.65f * muffle_;
+        r *= 0.35f + 0.65f * muffle_;
+        if (fire_ > 0.002f) {
+            if (b * b * b > 0.994f)
+                crackle_ = 0.8f;
+            crackle_ *= 0.985f;
+            amb_[10] += (a - amb_[10]) * 0.06f;
+            const float burn = (amb_[10] * 0.55f + crackle_ * b * 0.35f) * fire_;
+            l += burn * fireLeft_;
+            r += burn * fireRight_;
+        }
+        out[i * 2] += l;
+        out[i * 2 + 1] += r;
     }
 }
 
@@ -312,6 +553,8 @@ void Audio::mix(float* out, int frames)
             out[i * 2 + 1] += tone * hornRight_;
         }
     }
+    mixAmbience(out, frames);
+    mixMusic(out, frames);
     for (int i = 0; i < frames * 2; ++i)
         out[i] = std::tanh(out[i] * volume_ * 1.4f);
 }

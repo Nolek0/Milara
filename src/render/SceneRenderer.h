@@ -2,6 +2,7 @@
 
 #include "render/Character.h"
 #include "render/GpuPasses.h"
+#include "render/Look.h"
 #include "render/Graphics.h"
 #include "render/InstancedMesh.h"
 #include "render/Materials.h"
@@ -45,7 +46,21 @@ public:
     const glm::mat4& parkedPlace(std::size_t i) const;
     void colorParked(std::size_t i, const glm::vec3& color);
     void hideParked(std::size_t i, bool hidden);
+    void setLook(const Look& look) { look_ = look; }
     std::string passes() const { return passes_.text(); } // temps de la puce graphique par etape
+    // Petits objets de la rue qui peuvent tomber : motos, velos, poubelles...
+    struct Loose {
+        int kind = 0;  // numero dans la liste donnee a looseNames
+        int model = 0;
+        std::size_t cell = 0;
+        std::size_t item = 0;
+        glm::mat4 place{1.0f};
+        glm::vec3 low{0.0f};
+        glm::vec3 high{0.0f};
+    };
+    void looseNames(const std::vector<std::string>& names) { looseNames_ = names; } // avant loadProps
+    void looseAround(const glm::vec3& place, float within, std::vector<Loose>& out) const;
+    void hideLoose(const Loose& item, bool hidden);
     bool parkedHidden(std::size_t i) const;
     // Morceaux de vehicules de l'image, et version de loin.
     void hero(const StaticModel& model, const glm::mat4& place, const glm::vec3& color, bool glass);
@@ -142,6 +157,13 @@ private:
     float propFar_ = 0.0f;
     std::vector<StaticModel> propNear_; // versions detaillees, pour les objets proches
     GpuPasses passes_;
+    std::vector<std::string> looseNames_;
+    std::vector<int> propLoose_; // genre d'objet libre, -1 sinon
+    std::vector<std::pair<glm::vec3, glm::vec3>> propBounds_;
+    Look look_;
+    Shader drops_;
+    void drawDrops(const View& view);
+    void light(Shader& shader, bool sheltered) const;
     std::vector<StaticModel> propFarModels_; // silhouettes, pour les voitures et les arbres au loin
     std::vector<std::vector<BoxInstance>> propFarVisible_;
     std::vector<bool> propLeafy_;

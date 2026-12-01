@@ -10,6 +10,7 @@ import random
 import numpy as np
 
 import details
+import villa
 from citymesh import Mesh, Solid, circle, local
 
 F0 = local(0, 0, 1, 0)
@@ -19,7 +20,7 @@ WARM, COOL = (1.0, 0.86, 0.66), (0.92, 0.97, 1.0)
 
 # nom : (titre, largeur, profondeur, centre vise, rayon de recherche)
 LOTS = {
-    "villa_ferrante": ("Villa Ferrante", 46, 46, (430, 420), 420),
+    "villa_ferrante": ("Villa Ferrante", 62, 53, (430, 420), 760),
     "garage_marco": ("Garage de Marco", 22, 18, (560, -330), 420),
     "appartement_luca": ("Appartement de Luca", 14, 13, (330, -200), 350),
     "boutique": ("Sartoria Moda", 16, 13, (160, -260), 330),
@@ -37,6 +38,7 @@ class Place:
         self.name, self.f, self.base = name, f, base
         self.shell, self.inside, self.solid = Mesh(), Mesh(), Solid()
         self.rooms, self.points, self.blocks, self.props, self.gardens = [], {}, [], [], []
+        self.cellars = []  # sous-sols : le terrain y est creuse
 
     # --- outils ---
     def at(self, x, y, z):
@@ -391,7 +393,7 @@ class Place:
     def point(self, name, x, y, z):
         self.points[name] = (x, y, z)
 
-    def upper(self, x0, y0, x1, y1, z0, z1, tint, roof="roof", eave=0.5, hip=True):
+    def upper(self, x0, y0, x1, y1, z0, z1, tint, roof="roof", eave=0.5, hip=True, shade=(0.72, 0.62, 0.55)):
         """Etages pleins au-dessus, facon facade, puis le toit."""
         ring = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
         if z1 > z0 + 0.2:
@@ -413,7 +415,7 @@ class Place:
                 ridge = [((x0 + x1) / 2, y0 + k), ((x0 + x1) / 2, y1 - k)]
                 faces = [[big[0], big[1], ridge[0]], [big[1], big[2], ridge[1], ridge[0]], [big[2], big[3], ridge[1]], [big[3], big[0], ridge[0], ridge[1]]]
             for f in faces:
-                self.shell.face([self.at(*q, z1 if q in big else z1 + k * 0.42) for q in f], roof, (0.72, 0.62, 0.55))
+                self.shell.face([self.at(*q, z1 if q in big else z1 + k * 0.42) for q in f], roof, shade)
             self.shell.face([self.at(*q, z1 + 0.03) for q in big[::-1]], "trim", (0.8, 0.75, 0.68), sky=0.5)
         else:
             self.shell.face([self.at(*q, z1) for q in ring], "concrete", (0.62, 0.59, 0.55))
@@ -476,121 +478,7 @@ def outer(p, x0, y0, x1, y1, z, h, doors, ext, windows=True, t=0.25, skip=()):
 
 
 def villa_ferrante(p):
-    ext = ("oldplaster", (0.93, 0.80, 0.58))
-    p.gardens += [(-22, -21, 22, 22)]
-    p.plinth(-15.2, -4.2, 15.2, 14.2, 0.08)
-    hole = (-2.75, 8.4, -0.85, 13.4)
-    # bas : garage, cave, vestibule
-    p.room("garage", -15, -4, -6, 14, 0.1, 2.8, ("concrete", (0.75, 0.73, 0.7)), ("concrete", (0.85, 0.82, 0.78)), tone=COOL)
-    p.room("vestibule", -6, -4, 0, 14, 0.1, 2.8, ("pavement", (1, 1, 1)), ("plaster", CREAM), hole_up=hole)
-    p.room("cave", 0, -4, 15, 14, 0.1, 2.8, ("cobble", (0.8, 0.75, 0.7)), ("brick", (0.85, 0.75, 0.7)), ("concrete", (0.6, 0.55, 0.5)), amb=0.10)
-    outer(p, -15, -4, 15, 14, 0.1, 2.8, {"s": [(1.8, 7.2, 2.5)], "w": []}, ("stone", (0.9, 0.86, 0.8)), windows=False)
-    p.wall(-6, -4, -6, 14, 0.1, 2.8, [(6, 7.3, 0, 2.2, "porte")])
-    p.wall(0, -4, 0, 14, 0.1, 2.8, [(10, 11.3, 0, 2.2, "porte")])
-    # etage noble
-    z, h = 3.1, 3.7
-    marble = ("marble", (0.92, 0.88, 0.82))
-    p.room("salon", -15, -4, -3, 8, z, h, ("wood", (1, 1, 1)), ("plaster", (0.62, 0.30, 0.25)))
-    p.room("hall", -3, -4, 4, 8, z, h, marble, ("plaster", (0.93, 0.88, 0.76)))
-    p.room("salle_a_manger", 4, -4, 15, 4, z, h, ("wood", (0.9, 0.85, 0.8)), ("plaster", (0.35, 0.45, 0.38)))
-    p.room("cuisine", 4, 4, 15, 14, z, h, ("pavement", (1, 1, 1)), ("plaster", (0.92, 0.90, 0.84)), tone=COOL)
-    p.room("bureau", -15, 8, -3, 14, z, h, ("wood", (0.7, 0.62, 0.55)), ("wood", (0.55, 0.42, 0.34)))
-    p.room("couloir", -3, 8, 4, 14, z, h, marble, ("plaster", (0.93, 0.88, 0.76)), hole=hole)
-    outer(p, -15, -4, 15, 14, z, h, {"s": [(14.2, 16.8, 2.8)], "n": [(12.2, 13.8, 2.5)]}, ext)
-    p.wall(-3, -4, -3, 8, z, h, [(5, 7.4, 0, 2.6, "porte")])
-    p.wall(-3, 8, -3, 14, z, h, [])
-    p.wall(-15, 8, -3, 8, z, h, [(8, 9.4, 0, 2.4, "porte")])
-    p.wall(-3, 8, 4, 8, z, h, [(3.6, 6.2, 0, 2.6, "porte")])
-    p.wall(4, -4, 4, 14, z, h, [(3.2, 4.8, 0, 2.4, "porte"), (13.6, 15.0, 0, 2.4, "porte")])
-    p.wall(4, 4, 15, 4, z, h, [(5, 6.4, 0, 2.4, "porte")])
-    p.stairs(-2.7, -0.9, 8.5, 13.4, 0.1, z, "wood", WOOD, inside=True)
-    p.wall(-0.85, 8.4, -0.85, 12.4, z, 0.95, (), 0.08)  # rampe
-    p.wall(-2.75, 8.42, -0.85, 8.42, z, 0.95, (), 0.08)
-    # perron
-    p.simple(0.5, -5.4, 0, 8.0, 2.6, 3.06, "stone", (0.85, 0.8, 0.72))
-    p.stairs(-2.0, 3.0, -12.0, -6.7, 0.0, 3.08)
-    p.floor_solid(-3.5, -6.7, 4.5, -4.0, 3.08)
-    # jardin arriere : escalier de service
-    p.simple(2.0, 15.2, 0, 3.4, 2.2, 3.06, "stone", (0.85, 0.8, 0.72))
-    p.stairs(0.9, 3.1, 20.9, 16.28, 0.0, 3.08)
-    p.floor_solid(0.3, 13.9, 3.7, 16.4, 3.08)
-    for x in (0.35, 3.65):  # garde-corps
-        p.simple(x, 15.2, 3.08, 0.16, 2.2, 0.95, "stone", (0.82, 0.77, 0.70))
-    for x in (0.62, 3.38):
-        p.simple(x, 16.2, 3.08, 0.5, 0.2, 0.95, "stone", (0.82, 0.77, 0.70))
-    for a, b, c, d in ((-15.2, -4.2, 15.2, -4.02), (-15.2, 14.02, 15.2, 14.2), (-15.2, -4.2, -15.02, 14.2), (15.02, -4.2, 15.2, 14.2)):
-        p.simple((a + c) / 2, (b + d) / 2, 0, c - a, d - b, 0.35, "stone", (0.9, 0.86, 0.78), z0=2.82, solid=False)
-    p.upper(-15.25, -4.25, 15.25, 14.25, 6.8, 10.2, (0.93, 0.80, 0.58))
-    for x in (-3.2, 4.2):
-        m = Mesh()
-        m.rounded = True
-        m.prism(circle(0, 0, 0.24, 14), 0, 3.6, "marble", (0.92, 0.89, 0.83), taper=0.85)
-        p.put(m, x, -6.2, 3.08, 0, (0.22, 0.22, 3.6))
-    p.simple(0.5, -5.3, 3.08, 8.6, 3.0, 0.4, "marble", (0.92, 0.89, 0.83), z0=3.6, solid=False)
-    # meubles
-    p.rug(-9, 2, z, 6, 4.5, (0.30, 0.08, 0.07))
-    p.sofa(-12.6, 2, z, 0.0, 2.6)
-    p.sofa(-9, 5.6, z, -math.pi / 2, 2.4)
-    p.sofa(-9, -1.6, z, math.pi / 2, 2.4)
-    p.table(-9, 2, z, 1.4, 1.0, h=0.42, layer="marble", tint=(0.9, 0.86, 0.8))
-    p.simple(-14.6, 2, z, 0.7, 2.2, 1.3, "marble", (0.9, 0.86, 0.8))  # cheminee
-    p.simple(-14.6, 2, z, 0.72, 1.2, 0.8, "coat", (0.02, 0.02, 0.02), solid=False)
-    p.painting(-14.8, 2, z + 2.3, 1.8, 1.2, 0, 1)
-    p.painting(-9, 7.85, z + 1.8, 2.4, 1.4, -math.pi / 2, 2)
-    p.shelf(-14.6, 6.4, z, 2.2, 0.4, 2.6, 0, "livres", 4)
-    p.plant(-3.8, 7.2, z)
-    p.plant(-14.3, -3.2, z)
-    p.table(9.5, 0, z, 5.0, 1.5)
-    for k in range(5):
-        for s in (-1, 1):
-            p.chair(7.5 + k, s * 1.15, z, -math.pi / 2 * s)
-    p.chair(6.5, 0, z, 0)
-    p.chair(12.6, 0, z, math.pi)
-    p.cabinet(14.6, 0, z, 2.4, 0.5, 1.2, math.pi, doors=3)
-    p.painting(9.5, 3.85, z + 1.9, 2.6, 1.3, -math.pi / 2, 3)
-    p.counter(14.5, 9, z, 8.0, 0.7, yaw=math.pi)
-    p.counter(9.5, 9.5, z, 3.2, 1.1, yaw=0)
-    p.cabinet(14.5, 13.4, z, 0.9, 0.75, 2.1, math.pi, "chrome", (0.7, 0.7, 0.72), 1)
-    p.simple(12.5, 13.6, z, 1.0, 0.65, 0.92, "coat", (0.10, 0.10, 0.10))
-    p.shelf(7, 13.7, z, 2.2, 0.35, 2.2, -math.pi / 2, "divers", 5)
-    p.simple(10.2, 9.5, z, 0.5, 0.35, 0.02, "chrome", (0.7, 0.7, 0.7), z0=0.96, solid=False)  # plateau
-    p.table(-9, 11, z, 2.2, 1.1, math.pi / 2)
-    p.chair(-10.2, 11, z, 0)
-    p.chair(-7.6, 10.4, z, math.pi)
-    p.chair(-7.6, 11.6, z, math.pi)
-    for k in range(3):
-        p.shelf(-14.6, 9.2 + 1.9 * k, z, 1.8, 0.4, 2.8, 0, "livres", 10 + k)
-    p.painting(-9, 13.85, z + 2.0, 1.4, 1.6, -math.pi / 2, 7)
-    p.simple(-3.6, 12.8, z, 0.7, 0.7, 1.1, "bronze", (0.3, 0.32, 0.35))
-    for k in range(5):
-        p.barrel(2.2 + 0.85 * k, 13.2, 0.1)
-    for k in range(4):
-        p.shelf(14.6, -2.2 + 2.2 * k, 0.1, 2.0, 0.4, 2.2, math.pi, "bouteilles", 20 + k)
-        p.shelf(8.0, -2.2 + 2.2 * k, 0.1, 2.0, 0.4, 2.2, 0, "bouteilles", 30 + k)
-    p.table(4.0, 5, 0.1, 1.8, 0.9)
-    p.add_prop("v_imperatore", -10.5, 2.5, 0.1, -math.pi / 2)
-    p.add_prop("v_classica", -13.2, 10.5, 0.1, -math.pi / 2)
-    p.shelf(-6.5, 12, 0.1, 2.4, 0.4, 2.0, math.pi, "divers", 40)
-    for s in (-1, 1):
-        for k in range(3):
-            if s > 0 or k == 2:  # a gauche, on passe en voiture
-                p.add_prop("cypres", s * (6.5 + 4.6 * k), -19, 0, 0)
-        if s > 0:  # a gauche, la voiture sort du garage
-            p.add_prop("haie", s * 8, -13, 0, 0)
-            p.add_prop("haie", s * 12, -13, 0, 0)
-        p.add_prop("arbre_0" if s > 0 else "arbre_2", s * 18.5, 16, 0, 0)
-        p.add_prop("arbre_1", s * 19, 4, 0, 0)
-        p.add_prop("banc", s * 6, 19, 0, 0)
-    p.add_prop("fleurs_0", -7, -10, 0, 0)
-    p.add_prop("fleurs_2", 8, -10, 0, 0)
-    p.fence(-22.5, -22, 22.5, -22, 2.0, (19.5, 26))
-    p.fence(22.5, -22, 22.5, 22.5, 2.0)
-    p.fence(22.5, 22.5, -22.5, 22.5, 2.0)
-    p.fence(-22.5, 22.5, -22.5, -22, 2.0)
-    for name, q in {"portail": (0.5, -20.5, 0), "entree": (0.5, -3.2, z), "salon": (-7.2, 2.6, z), "cuisine": (8.0, 8.2, z), "plateau": (8.4, 9.5, z),
-                    "salle_a_manger": (9.5, -2.4, z), "bureau": (-6.2, 9.3, z), "couloir": (2.5, 11, z), "cave": (6.0, 9.5, 0.1), "garage": (-8.2, 2.5, 0.1),
-                    "sortie_garage": (-10.5, -7.5, 0), "jardin": (4.6, 21.0, 0), "coffre": (-4.6, 12.6, z)}.items():
-        p.point(name, *q)
+    villa.villa(p)  # plan de Yrn, dans tools/villa.py
 
 
 def garage_marco(p):
