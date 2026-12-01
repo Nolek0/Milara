@@ -12,5 +12,5 @@
     "antialiasing": true,
     "resolution": 0
   },
-  "debug": { "overlay": true }
+  "debug": { "overlay": false }
 }

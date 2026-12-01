@@ -182,6 +182,9 @@ void Input::update()
     key(SDL_SCANCODE_F1, Button::Minus);
     key(SDL_SCANCODE_F2, Button::Y);
     key(SDL_SCANCODE_F3, Button::X);
+    key(SDL_SCANCODE_E, Button::X);
+    key(SDL_SCANCODE_SPACE, Button::A);
+    key(SDL_SCANCODE_F, Button::ZR);
     key(SDL_SCANCODE_LSHIFT, Button::B);
     key(SDL_SCANCODE_C, Button::RightStick);
 #endif

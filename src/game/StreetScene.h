@@ -7,6 +7,8 @@
 #include "game/Gameplay.h"
 #include "game/Level.h"
 #include "game/Player.h"
+#include "game/Story.h"
+#include "game/Vehicle.h"
 #include "physics/PhysicsWorld.h"
 #include "render/SceneRenderer.h"
 
@@ -41,20 +43,19 @@ public:
     void update(const Input& input, float seconds, Control control);
     void setQuality(const Quality& quality, int level);
     void draw(const Window& window, const Graphics& graphics, float scale);
+    void drawHud(const Window& window, const FrameStats& stats) const; // objectifs, carte, dialogues
+    void pilot() { story_.pilot(true); }
+    std::string storyWhere() const { return story_.where(); }
+    void startStory(const std::string& mission); // "" : partie normale
     void drawOverlay(const Window& window, const FrameStats& stats, const HudInfo& info) const;
 
 private:
-    // Un personnage du decor : modele, animation et place.
-    struct Person {
-        std::string name;
-        std::unique_ptr<CharacterModel> model;
-        CharacterInstance body;
-        Animator animator;
-        glm::vec3 place{0.0f};
-        float yaw = 0.0f;
-    };
-
     void loadPeople();
+    void goTo(const glm::vec3& place, float yaw);
+    void drive(const Input& input, float seconds);
+    void enterCar(const Input& input);
+    Story::Now storyNow(const Input& input, float seconds);
+    int carModel(const std::string& name) const;
     float groundAt(glm::vec3 from) const;
     void followPath(float seconds, glm::vec2& stick, bool& sprint);
 
@@ -69,6 +70,15 @@ private:
     std::vector<BoxInstance> characters_;
     ClipSet clips_;
     CityLife life_;
+    Story story_;
+    Story::Now now_;
+    Story::Wishes wishes_;
+    bool storyOn_ = false;
+    std::vector<Vehicle> cars_; // voitures de Luca : missions et voitures prises
+    int driven_ = -1;
+    float lookAway_ = 0.0f;
+    std::string carHint_;
+    std::vector<std::pair<int, glm::mat4>> moving_;
     std::vector<std::unique_ptr<Person>> people_; // Luca en premier
     std::vector<CharacterInstance*> drawn_;
     bool crouched_ = false;

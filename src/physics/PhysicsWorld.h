@@ -57,6 +57,9 @@ public:
     // Part du trajet libre, de 0 (bloque tout de suite) a 1 (rien devant).
     float castSphere(glm::vec3 from, glm::vec3 to, float radius) const;
 
+    // Pareil, contre tout : poteaux, voitures garees, obstacles mobiles.
+    float castAll(glm::vec3 from, glm::vec3 to, float radius) const;
+
     // Avance du temps ecoule, par pas fixes de 1/60 s. Renvoie le nombre de pas.
     int update(float seconds);
 

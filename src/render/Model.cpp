@@ -90,6 +90,7 @@ bool GroundData::load(const std::string& path)
 
 void StaticModel::init(const ModelData& data)
 {
+    sent_ = BoxInstance{glm::mat4(0.0f), glm::vec4(0.0f)}; // nouveau tampon : plus rien d'envoye
     count_ = static_cast<GLsizei>(data.indices.size());
     center_ = (data.low + data.high) * 0.5f;
     radius_ = glm::length(data.high - data.low) * 0.5f;

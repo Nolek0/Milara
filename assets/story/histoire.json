@@ -1,0 +1,144 @@
+{
+ "missions": [
+  {
+   "id": "prologue", "title": "La dernière course", "kind": "histoire", "auto": true, "reward": 0, "next": "planque",
+   "start": {"place": "villa_ferrante", "point": "portail"},
+   "cast": ["seul",
+    {"who": "sofia", "place": "villa_ferrante", "point": "cuisine", "offset": [0, 3.4], "yaw": 180, "idle": "breathing idle"},
+    {"who": "don", "place": "villa_ferrante", "point": "salle_a_manger", "offset": [-2.4, 1.2], "yaw": 90, "idle": "talking"},
+    {"who": "dante", "place": "villa_ferrante", "point": "salle_a_manger", "offset": [2.6, 1.0], "yaw": -90, "idle": "homme idle", "mood": "mefiance"},
+    {"who": "enzo", "place": "villa_ferrante", "point": "couloir", "offset": [0.4, 1.0], "yaw": 180, "idle": "talking on phone"},
+    {"who": "marco", "place": "villa_ferrante", "point": "garage", "offset": [0.6, 2.4], "yaw": 180, "idle": "happy idle"}
+   ],
+   "steps": [
+    {"type": "move", "place": "villa_ferrante", "point": "cuisine", "offset": [0, 0.4], "yaw": 0},
+    {"type": "fade", "text": "Milara. Villa Ferrante.\nCe soir, deux familles mangent à la même table.", "seconds": 5},
+    {"type": "scene", "say": [
+     ["sofia", "Luca. Tu as mis ta cravate rouge. Papa va être content."],
+     ["luca", "On m'a demandé de conduire, pas de plaire."],
+     ["sofia", "Ce soir, tout le monde doit plaire. Dante Varrone est assis à notre table, tu te rends compte ?"],
+     ["luca", "Quinze ans de guerre, et ça finit devant un plat de risotto."],
+     ["sofia", "Si ça finit. Tiens, aide-moi : le plateau, sur l'îlot."]]},
+    {"type": "use", "place": "villa_ferrante", "point": "plateau", "radius": 1.7, "text": "Prends le *plateau* dans la cuisine", "action": "prendre le plateau", "hint": "Stick gauche : marcher. Stick droit : regarder. A : agir."},
+    {"type": "go", "place": "villa_ferrante", "point": "salle_a_manger", "radius": 1.9, "text": "Apporte le plateau à la *salle à manger*"},
+    {"type": "scene", "say": [
+     ["don", "Ah, Luca. Le meilleur chauffeur de Milara. Dante, tu savais que son père conduisait déjà pour moi ?"],
+     ["dante", "On m'a raconté. On m'a aussi raconté comment ça s'est terminé."],
+     ["don", "Ce soir, on ne parle pas des morts. On enterre la guerre. Luca, descends à la cave : une bouteille de 1987."],
+     ["luca", "Tout de suite, Don Aurelio."]]},
+    {"type": "talk", "who": "enzo", "text": "Passe voir *Enzo* dans le couloir", "say": [
+     ["enzo", "...oui. Dans dix minutes. Pas avant. — Luca ! Tu m'as fait peur, petit."],
+     ["luca", "Un problème, Enzo ?"],
+     ["enzo", "Un coup de fil à finir. Reste près du Don, d'accord ? Garde les yeux ouverts."],
+     ["luca", "C'est toi qui me l'as appris."],
+     ["enzo", "Oui. C'est moi."]]},
+    {"type": "use", "place": "villa_ferrante", "point": "cave", "radius": 2.6, "text": "Descends à la *cave* et prends la *bouteille*", "action": "prendre la bouteille", "hint": "Maintiens B pour courir. L'escalier est au bout du couloir.",
+     "cast": [{"who": "enzo", "shown": false}]},
+    {"type": "talk", "who": "marco", "text": "Rejoins *Marco* au *garage* pour préparer la voiture", "say": [
+     ["marco", "Eh, le chauffeur ! Elle tourne comme une horloge. J'ai refait les freins ce matin."],
+     ["luca", "Tu trembles, Marco."],
+     ["marco", "Moi ? C'est... le froid. Écoute, quoi qu'il arrive ce soir, tu prends cette voiture et tu roules. Promis ?"],
+     ["luca", "Pourquoi tu me dis ça ?"],
+     ["marco", "Promis, Luca ?"]]},
+    {"type": "car", "place": "villa_ferrante", "point": "sortie_garage", "model": "berline_1", "yaw": 180},
+    {"type": "fade", "text": "Coupure de courant.\nDes cris, à l'étage.", "seconds": 3.5},
+    {"type": "cast", "cast": ["seul",
+     {"who": "don", "place": "villa_ferrante", "point": "salle_a_manger", "offset": [-1.2, 0.6], "yaw": 90, "idle": "dying", "mood": "choc"},
+     {"who": "sofia", "place": "villa_ferrante", "point": "salle_a_manger", "offset": [-2.6, 0.2], "yaw": 90, "idle": "crouch idle", "mood": "peur"}]},
+    {"type": "fight", "text": "Des hommes cagoulés ! *Débarrasse-toi* d'eux", "hint": "ZR : frapper. Reste en mouvement.",
+     "retry": {"place": "villa_ferrante", "point": "garage", "yaw": 90},
+     "foes": [{"place": "villa_ferrante", "point": "garage", "offset": [2.2, 3.0], "health": 70}, {"place": "villa_ferrante", "point": "garage", "offset": [4.4, 4.4], "health": 70}]},
+    {"type": "go", "place": "villa_ferrante", "point": "salle_a_manger", "radius": 2.4, "text": "Remonte *protéger le Don*"},
+    {"type": "scene", "say": [
+     ["sofia", "Luca ! Ils ont tiré... papa ne bouge plus !"],
+     ["luca", "Don Aurelio ! Don Aurelio, regardez-moi !"],
+     ["don", "Luca... pardonne... à ton père..."],
+     ["sofia", "Il y en a d'autres. Va-t'en ! S'ils te trouvent ici, ils diront que c'est toi !"],
+     ["luca", "Je ne te laisse pas."],
+     ["sofia", "Pars ! La voiture ! Maintenant !"]]},
+    {"type": "fight", "text": "*Frappe* pour te dégager", "retry": {"place": "villa_ferrante", "point": "entree", "yaw": 0},
+     "foes": [{"place": "villa_ferrante", "point": "entree", "offset": [0.5, 4.0], "health": 70}, {"place": "villa_ferrante", "point": "entree", "offset": [-1.0, 6.5], "health": 70}, {"place": "villa_ferrante", "point": "entree", "offset": [1.6, 8.0], "health": 70}]},
+    {"type": "drive", "place": "villa_ferrante", "point": "sortie_garage", "radius": 3.0, "text": "Monte dans la *voiture* devant le garage", "hint": "X : monter. ZR : accélérer. ZL : freiner, reculer. B : frein à main."},
+    {"type": "escape", "text": "*Sème les tireurs*", "distance": 420},
+    {"type": "fade", "text": "Le lendemain.", "seconds": 3},
+    {"type": "fade", "text": "« Le parrain Aurelio Ferrante a été abattu hier soir dans sa villa.\nL'arme porte les empreintes de son chauffeur, Luca Moretti, 24 ans.\nIl est recherché par la police, et par les siens. »", "seconds": 9}
+   ]
+  },
+  {
+   "id": "planque", "title": "Chapitre 1 : Sans famille — Planque", "kind": "histoire", "after": "prologue", "reward": 200,
+   "start": {"place": "appartement_luca", "point": "entree"},
+   "cast": ["seul", {"who": "marco", "place": "garage_marco", "point": "marco", "yaw": 180, "idle": "breathing idle", "mood": "peur"}],
+   "steps": [
+    {"type": "move", "place": "appartement_luca", "point": "sejour", "yaw": 180},
+    {"type": "scene", "say": [
+     ["tv", "...considéré comme dangereux. Toute personne ayant des informations..."],
+     ["luca", "C'est mon visage. Partout. Il faut que je bouge."],
+     ["tel", "Marco : « Viens au garage. Ne prends pas ta voiture habituelle. »"]]},
+    {"type": "car", "place": "appartement_luca", "point": "entree", "offset": [0, -3.6], "model": "citadine_5", "yaw": 90},
+    {"type": "drive", "place": "appartement_luca", "point": "entree", "offset": [0, -3.6], "radius": 3.0, "text": "Sors et prends la *voiture*"},
+    {"type": "wanted", "level": 2},
+    {"type": "lose", "text": "*Sème la police*", "seconds": 75, "hint": "Éloigne-toi et reste hors de vue."},
+    {"type": "go", "place": "garage_marco", "point": "entree", "radius": 4, "text": "Va au *garage de Marco*"},
+    {"type": "talk", "who": "marco", "text": "Parle à *Marco*", "say": [
+     ["marco", "Entre, vite. Personne ne t'a suivi ?"],
+     ["luca", "J'ai fait trois fois le tour des canaux. Marco, je ne l'ai pas tué."],
+     ["marco", "Je le sais. Je le sais, d'accord ? Il y a un lit derrière. Tu restes ici le temps qu'il faut."],
+     ["luca", "Quelqu'un savait que je serais à la villa. Quelqu'un a mis mes empreintes sur cette arme."],
+     ["marco", "Dors. On verra demain."]]},
+    {"type": "contact", "name": "Marco"},
+    {"type": "fade", "text": "Le garage sent l'huile et le café.\nPour la première fois depuis la villa, Luca ferme les yeux.", "seconds": 5}
+   ]
+  },
+  {
+   "id": "telephone", "title": "Le téléphone", "kind": "histoire", "after": "planque", "reward": 350,
+   "start": {"place": "garage_marco", "point": "bureau"},
+   "cast": ["seul", {"who": "marco", "place": "garage_marco", "point": "bureau", "offset": [0.8, -1.0], "yaw": 0, "idle": "texting while standing"}],
+   "steps": [
+    {"type": "scene", "say": [
+     ["luca", "Le Don ne lâchait jamais son téléphone. Il y a forcément quelque chose dedans."],
+     ["marco", "La police a saisi sa voiture. Elle est à la fourrière, au sud. Le portable est peut-être encore dans la boîte à gants."],
+     ["luca", "Alors j'y vais cette nuit."],
+     ["marco", "Luca... parfois il vaut mieux ne pas savoir."]]},
+    {"type": "car", "place": "garage_marco", "point": "entree", "offset": [0, -2.2], "model": "berline_3", "yaw": 90},
+    {"type": "go", "place": "fourriere", "point": "entree", "radius": 5, "text": "Va à la *fourrière*"},
+    {"type": "fight", "text": "Les gardiens t'ont vu. *Neutralise-les*", "retry": {"place": "fourriere", "point": "entree", "yaw": 0},
+     "foes": [{"place": "fourriere", "point": "cour", "offset": [-3, 0], "yaw": 180, "health": 80}, {"place": "fourriere", "point": "cour", "offset": [3, 2], "yaw": 180, "health": 80}, {"place": "fourriere", "point": "cour", "offset": [0, 5], "yaw": 180, "health": 80}]},
+    {"type": "use", "place": "fourriere", "point": "voiture_du_don", "radius": 2.6, "hold": 2.5, "text": "Fouille la *voiture du Don*", "action": "fouiller"},
+    {"type": "scene", "say": [
+     ["luca", "Le portable. Il reste un peu de batterie..."],
+     ["tel", "Dernier message reçu : « Itinéraire confirmé. Villa, 21 h. Le chauffeur sera là. »"],
+     ["luca", "Quelqu'un leur a tout donné. L'heure. L'endroit. Moi."]]},
+    {"type": "wanted", "level": 1},
+    {"type": "escape", "text": "*Quitte la fourrière* avant l'arrivée de la police", "distance": 260},
+    {"type": "contact", "name": "Téléphone du Don"}
+   ]
+  },
+  {
+   "id": "message", "title": "Le message", "kind": "histoire", "after": "telephone", "reward": 500,
+   "start": {"place": "bar_gatto_nero", "point": "entree"},
+   "cast": ["seul",
+    {"who": "sofia", "place": "bar_gatto_nero", "point": "salle", "offset": [1.0, 1.4], "yaw": 180, "idle": "breathing idle", "mood": "tristesse"},
+    {"who": "marco", "place": "garage_marco", "point": "atelier", "offset": [1.0, 2.0], "yaw": 180, "idle": "sad idle", "mood": "peur"}],
+   "steps": [
+    {"type": "talk", "who": "sofia", "text": "Retrouve *Sofia* au fond du bar", "say": [
+     ["sofia", "Tu es venu. J'avais peur que tu croies à un piège."],
+     ["luca", "J'y ai pensé. Puis j'ai pensé à toi."],
+     ["sofia", "Je sais que ce n'est pas toi. J'étais là, Luca. Je t'ai vu te mettre devant lui."],
+     ["luca", "Regarde ça. Le message est arrivé du réseau de la famille. Tu peux savoir de quel téléphone ?"],
+     ["sofia", "Attends... Ce numéro. Je le connais. Toi aussi."],
+     ["luca", "...Marco."]]},
+    {"type": "contact", "name": "Sofia"},
+    {"type": "go", "place": "garage_marco", "point": "entree", "radius": 4, "text": "Retourne au *garage de Marco*"},
+    {"type": "talk", "who": "marco", "text": "Affronte *Marco*", "say": [
+     ["luca", "Le message vient de ton téléphone."],
+     ["marco", "Luca, laisse-moi..."],
+     ["luca", "Dix-sept ans qu'on se connaît. Dis-moi que je me trompe."],
+     ["marco", "Ils avaient ma sœur. Les Varrone. Ils m'ont envoyé une photo d'elle à la sortie du travail. Ils voulaient juste l'heure et l'endroit."],
+     ["luca", "Et moi ? Ils voulaient quoi, de moi ?"],
+     ["marco", "Je ne savais pas que tu porterais le chapeau. Je te le jure sur elle."],
+     ["luca", "Alors tu vas m'aider à le prouver. On va au port."]]},
+    {"type": "fade", "text": "Fin du chapitre 1.\nLa suite se passe à Porto Varrone.", "seconds": 6}
+   ]
+  }
+ ]
+}

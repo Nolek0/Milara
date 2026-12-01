@@ -1,0 +1,1057 @@
+#include "game/Story.h"
+
+#include "core/Log.h"
+#include "game/CityLife.h"
+#include "platform/Input.h"
+#include "platform/Paths.h"
+#include "platform/Window.h"
+
+#include <glm/gtc/matrix_transform.hpp>
+#include <imgui.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <queue>
+
+namespace milara {
+
+namespace {
+
+constexpr float kPi = 3.14159265f;
+constexpr ImU32 kWhite = IM_COL32(244, 241, 233, 255);
+constexpr ImU32 kGold = IM_COL32(255, 205, 92, 255);
+constexpr ImU32 kRed = IM_COL32(226, 70, 58, 255);
+constexpr ImU32 kShade = IM_COL32(10, 12, 18, 190);
+
+float flat(const glm::vec3& a, const glm::vec3& b)
+{
+    return std::hypot(a.x - b.x, a.z - b.z);
+}
+
+std::string nice(const std::string& who)
+{
+    static const std::map<std::string, std::string> names = {{"luca", "Luca"}, {"sofia", "Sofia"}, {"don", "Don Aurelio"}, {"enzo", "Enzo"}, {"marco", "Marco"},
+        {"dante", "Dante Varrone"}, {"giulia", "Commissaire Sarti"}, {"tv", "Journal télévisé"}, {"homme", "Tireur"}, {"garde", "Gardien"}, {"tel", "Téléphone"}};
+    const auto found = names.find(who);
+    return found == names.end() ? who : found->second;
+}
+
+// La police du jeu ne connait que les lettres d'Europe de l'Ouest.
+std::string plain(std::string text)
+{
+    static const std::pair<const char*, const char*> swaps[] = {{"€", "EUR"}, {"œ", "oe"}, {"Œ", "Oe"}, {"—", "-"}, {"–", "-"}, {"’", "'"}, {"…", "..."}};
+    for (const auto& swap : swaps) {
+        for (std::size_t at = text.find(swap.first); at != std::string::npos; at = text.find(swap.first, at))
+            text.replace(at, std::char_traits<char>::length(swap.first), swap.second);
+    }
+    return text;
+}
+
+// Texte centre ; les mots entre * sont dores. Coupe en lignes.
+void centered(ImDrawList* list, const std::string& text, float x, float y, float size, float wide, ImU32 color)
+{
+    ImFont* font = ImGui::GetFont();
+    struct Word {
+        std::string text;
+        bool gold;
+    };
+    std::vector<std::vector<Word>> rows(1);
+    float used = 0.0f;
+    bool gold = false;
+    std::string word;
+    const auto width = [&](const std::string& s) { return font->CalcTextSizeA(size, 10000.0f, 0.0f, s.c_str()).x; };
+    const auto flush = [&] {
+        if (word.empty())
+            return;
+        const float w = width(word);
+        if (used + w > wide && !rows.back().empty()) {
+            rows.emplace_back();
+            used = 0.0f;
+        }
+        rows.back().push_back({word, gold});
+        used += w;
+        word.clear();
+    };
+    for (const char c : plain(text)) {
+        if (c == '\n') {
+            flush();
+            rows.emplace_back();
+            used = 0.0f;
+        } else if (c == '*') {
+            flush();
+            gold = !gold;
+        } else {
+            word += c;
+            if (c == ' ')
+                flush();
+        }
+    }
+    flush();
+    for (std::size_t r = 0; r < rows.size(); ++r) {
+        float total = 0.0f;
+        for (const Word& w : rows[r])
+            total += width(w.text);
+        float at = x - total * 0.5f;
+        const float row = y + static_cast<float>(r) * size * 1.25f - (static_cast<float>(rows.size()) - 1.0f) * size * 1.25f;
+        for (const Word& w : rows[r]) {
+            list->AddText(font, size, {at + size * 0.06f, row + size * 0.06f}, IM_COL32(0, 0, 0, 200), w.text.c_str());
+            list->AddText(font, size, {at, row}, w.gold ? kGold : color, w.text.c_str());
+            at += width(w.text);
+        }
+    }
+}
+
+}
+
+bool Story::load(const mai::NavGraph* graph, const ClipSet* clips, std::vector<std::unique_ptr<Person>>* people, std::vector<CharacterModel*> extras)
+{
+    graph_ = graph;
+    clips_ = clips;
+    people_ = people;
+    extras_ = std::move(extras);
+    try {
+        std::ifstream file(paths::asset("levels/lieux.json"));
+        if (!file)
+            return false;
+        const Json places = Json::parse(file);
+        for (const Json& item : places.at("places")) {
+            Place place;
+            place.name = item.at("name").get<std::string>();
+            place.title = item.at("title").get<std::string>();
+            place.yaw = item.at("yaw").get<float>();
+            const auto vector = [](const Json& v) { return glm::vec3(v.at(0).get<float>(), v.at(1).get<float>(), v.at(2).get<float>()); };
+            place.center = vector(item.at("center"));
+            for (const auto& p : item.at("points").items())
+                place.points[p.key()] = vector(p.value());
+            places_[place.name] = place;
+        }
+        std::ifstream story(paths::asset("story/histoire.json"));
+        if (!story)
+            return false;
+        const Json root = Json::parse(story);
+        for (const Json& item : root.at("missions"))
+            missions_.push_back(item);
+        std::ifstream saved(paths::writable("sauvegarde.json"));
+        if (saved) {
+            const Json kept = Json::parse(saved);
+            done_ = kept.value("missions", done_);
+            contacts_ = kept.value("contacts", contacts_);
+            money_ = kept.value("argent", money_);
+            const Json at = kept.value("place", Json::array());
+            if (at.size() == 3 && !done_.empty()) {
+                savedPlace_ = {at[0].get<float>(), at[1].get<float>(), at[2].get<float>()};
+                fresh_ = false;
+            }
+        }
+    } catch (const Json::exception& e) {
+        log::error("Histoire illisible : %s", e.what());
+        missions_.clear();
+        return false;
+    }
+    log::info("Histoire : %d missions, %d lieux, %d deja faites", static_cast<int>(missions_.size()), static_cast<int>(places_.size()), static_cast<int>(done_.size()));
+    return true;
+}
+
+void Story::shutdown()
+{
+    for (auto* list : {&foes_, &spare_}) {
+        for (const auto& foe : *list) {
+            if (foe->body.model())
+                foe->body.shutdown();
+        }
+        list->clear();
+    }
+}
+
+void Story::save(const glm::vec3& place) const
+{
+    Json root;
+    root["version"] = 1;
+    root["missions"] = done_;
+    root["contacts"] = contacts_;
+    root["argent"] = money_;
+    root["place"] = {place.x, place.y, place.z};
+    std::ofstream file(paths::writable("sauvegarde.json"));
+    file << root.dump(1) << "\n";
+}
+
+glm::vec3 Story::point(const Json& item) const
+{
+    const auto place = places_.find(item.value("place", std::string()));
+    if (place == places_.end())
+        return {};
+    const auto found = place->second.points.find(item.value("point", std::string("entree")));
+    glm::vec3 at = found == place->second.points.end() ? place->second.center : found->second;
+    const Json offset = item.value("offset", Json::array());
+    if (offset.size() == 2) { // x a droite, y vers le fond, dans le repere du lieu
+        const float x = offset[0].get<float>();
+        const float y = offset[1].get<float>();
+        const float c = std::cos(place->second.yaw);
+        const float s = std::sin(place->second.yaw);
+        at.x += x * c - y * s;
+        at.z -= x * s + y * c;
+    }
+    return at;
+}
+
+// "yaw" en degres dans le repere du lieu : 0 regarde vers le fond, 180 vers la rue.
+float Story::heading(const Json& item) const
+{
+    const auto place = places_.find(item.value("place", std::string()));
+    const float base = place == places_.end() ? 0.0f : std::atan2(-std::sin(place->second.yaw), -std::cos(place->second.yaw));
+    return base - item.value("yaw", 0.0f) * kPi / 180.0f;
+}
+
+const Story::Json& Story::stepNow() const
+{
+    if (mission_ < 0)
+        return nothing_;
+    const Json& steps = missions_[static_cast<std::size_t>(mission_)].at("steps");
+    return step_ < static_cast<int>(steps.size()) ? steps[static_cast<std::size_t>(step_)] : nothing_;
+}
+
+Person* Story::find(const std::string& name)
+{
+    for (const auto& person : *people_) {
+        if (person->name == name)
+            return person.get();
+    }
+    return nullptr;
+}
+
+const Person* Story::find(const std::string& name) const
+{
+    for (const auto& person : *people_) {
+        if (person->name == name)
+            return person.get();
+    }
+    return nullptr;
+}
+
+std::string Story::where() const
+{
+    return mission_ < 0 ? std::string("libre") : missions_[static_cast<std::size_t>(mission_)].at("id").get<std::string>() + " " + std::to_string(step_) + " " + stepNow().value("type", std::string("fin"));
+}
+
+void Story::notify(const std::string& text)
+{
+    notes_.emplace_back(plain(text), 5.0f);
+}
+
+std::vector<int> Story::open() const
+{
+    std::vector<int> out;
+    for (std::size_t i = 0; i < missions_.size(); ++i) {
+        const std::string id = missions_[i].at("id").get<std::string>();
+        if (std::find(done_.begin(), done_.end(), id) != done_.end())
+            continue;
+        const std::string after = missions_[i].value("after", std::string());
+        if (after.empty() || std::find(done_.begin(), done_.end(), after) != done_.end())
+            out.push_back(static_cast<int>(i));
+    }
+    return out;
+}
+
+bool Story::start(const std::string& id)
+{
+    for (std::size_t i = 0; i < missions_.size(); ++i) {
+        if (missions_[i].at("id").get<std::string>() == id) {
+            mission_ = static_cast<int>(i);
+            step_ = -1; // entre a la prochaine image
+            return true;
+        }
+    }
+    return false;
+}
+
+void Story::begin(int mission, const Now& now, Wishes& wishes)
+{
+    mission_ = mission;
+    step_ = 0;
+    const Json& item = missions_[static_cast<std::size_t>(mission)];
+    banner_ = item.at("title").get<std::string>();
+    bannerTime_ = 4.5f;
+    applyCast(item.value("cast", Json::array()));
+    enterStep(now, wishes);
+}
+
+// Place les personnages. Les autres disparaissent si la liste commence par "seul".
+void Story::applyCast(const Json& list)
+{
+    for (const Json& item : list) {
+        if (item.is_string() && item.get<std::string>() == "seul") {
+            for (std::size_t i = 1; i < people_->size(); ++i)
+                (*people_)[i]->shown = false;
+            continue;
+        }
+        Person* person = find(item.value("who", std::string()));
+        if (!person)
+            continue;
+        person->shown = item.value("shown", true);
+        if (item.contains("place")) {
+            person->place = point(item);
+            person->yaw = heading(item);
+        }
+        person->animator.idle(item.value("idle", std::string("breathing idle")));
+        person->animator.emotion(item.value("mood", std::string()));
+        person->animator.talk(false);
+    }
+}
+
+void Story::addFoes(const Json& list)
+{
+    for (const Json& item : list) {
+        if (extras_.empty())
+            return;
+        std::unique_ptr<Person> foe;
+        if (!spare_.empty()) {
+            foe = std::move(spare_.back());
+            spare_.pop_back();
+        } else {
+            foe = std::make_unique<Person>();
+        }
+        seed_ = seed_ * 1664525u + 1013904223u;
+        CharacterModel* model = extras_[(seed_ >> 16) % std::min<std::size_t>(extras_.size(), 4)];
+        if (foe->model != model) {
+            if (foe->body.model())
+                foe->body.shutdown();
+            foe->body.init(model);
+            foe->model = model;
+        }
+        foe->name = "homme";
+        foe->animator = Animator();
+        foe->animator.init(clips_, model, seed_);
+        foe->animator.idle("neutral idle");
+        foe->animator.emotion("colere");
+        foe->place = point(item);
+        foe->yaw = heading(item);
+        foe->health = item.value("health", 100.0f);
+        foe->wait = 0.6f + static_cast<float>(foes_.size()) * 0.5f;
+        foe->strike = foe->gone = foe->speed = 0.0f;
+        foe->down = false;
+        foe->shown = true;
+        foes_.push_back(std::move(foe));
+    }
+}
+
+void Story::say(const Json& lines)
+{
+    lines_.clear();
+    line_ = 0;
+    lineTime_ = 0.0f;
+    skip_ = 0.0f;
+    for (const Json& item : lines)
+        lines_.push_back({item.at(0).get<std::string>(), item.at(1).get<std::string>()});
+}
+
+void Story::enterStep(const Now& now, Wishes& wishes)
+{
+    const Json& s = stepNow();
+    const std::string type = s.value("type", std::string("end"));
+    stepTime_ = hold_ = 0.0f;
+    hasTarget_ = false;
+    prompt_.clear();
+    way_.clear();
+    wayTime_ = 0.0f;
+    objective_ = s.value("text", std::string());
+    if (s.contains("hint")) {
+        hint_ = s.at("hint").get<std::string>();
+        hintTime_ = 7.0f;
+    }
+    if (s.contains("cast"))
+        applyCast(s.at("cast"));
+    if (s.contains("foes"))
+        addFoes(s.at("foes"));
+    if (s.contains("place") && type != "car" && type != "move") {
+        target_ = point(s);
+        hasTarget_ = true;
+        radius_ = s.value("radius", 2.0f);
+    }
+    if (s.contains("who")) {
+        if (const Person* person = find(s.at("who").get<std::string>())) {
+            target_ = person->place;
+            hasTarget_ = true;
+            radius_ = s.value("radius", 2.4f);
+        }
+    }
+    if (type == "scene" || type == "talk")
+        say(s.value("say", Json::array()));
+    if (type == "fade") {
+        black_ = s.value("text", std::string());
+        objective_.clear();
+        blackLength_ = blackTime_ = s.value("seconds", 4.0f);
+    }
+    if (type == "move") {
+        wishes.move = true;
+        wishes.to = point(s);
+        wishes.yaw = heading(s);
+        wishes.leaveCar = true;
+    }
+    if (type == "car") {
+        wishes.car = true;
+        wishes.carModel = s.value("model", std::string("berline_1"));
+        wishes.carAt = point(s);
+        wishes.carYaw = heading(s);
+    }
+    if (type == "contact") {
+        const std::string name = s.value("name", std::string());
+        if (std::find(contacts_.begin(), contacts_.end(), name) == contacts_.end()) {
+            contacts_.push_back(name);
+            notify("Nouveau contact : " + name);
+        }
+    }
+    if (type == "money") {
+        money_ += s.value("amount", 0);
+        notify((s.value("amount", 0) >= 0 ? "+ " : "- ") + std::to_string(std::abs(s.value("amount", 0))) + " €");
+    }
+    if (type == "wanted" && now.life)
+        now.life->alert(s.value("level", 2));
+    if (type == "escape")
+        from_ = now.luca;
+}
+
+void Story::nextStep(const Now& now, Wishes& wishes)
+{
+    if (mission_ < 0)
+        return;
+    for (std::size_t i = 1; i < people_->size(); ++i)
+        (*people_)[i]->animator.talk(false);
+    ++step_;
+    const Json& steps = missions_[static_cast<std::size_t>(mission_)].at("steps");
+    if (step_ >= static_cast<int>(steps.size()))
+        finish(now, wishes);
+    else
+        enterStep(now, wishes);
+}
+
+void Story::finish(const Now& now, Wishes& wishes)
+{
+    const Json item = missions_[static_cast<std::size_t>(mission_)];
+    done_.push_back(item.at("id").get<std::string>());
+    const int reward = item.value("reward", 0);
+    money_ += reward;
+    if (reward > 0)
+        notify("+ " + std::to_string(reward) + " €");
+    banner_ = "Mission réussie";
+    bannerTime_ = 4.0f;
+    mission_ = -1;
+    step_ = 0;
+    objective_.clear();
+    prompt_.clear();
+    hasTarget_ = false;
+    for (auto& foe : foes_)
+        spare_.push_back(std::move(foe));
+    foes_.clear();
+    save(now.luca);
+    const std::string next = item.value("next", std::string());
+    if (!next.empty()) {
+        for (std::size_t i = 0; i < missions_.size(); ++i) {
+            if (missions_[i].at("id").get<std::string>() == next)
+                begin(static_cast<int>(i), now, wishes);
+        }
+    }
+}
+
+bool Story::talkOn(const Now& now, Wishes& wishes)
+{
+    if (line_ >= lines_.size())
+        return false;
+    wishes.lock = true;
+    wishes.keepA = true;
+    const Line& line = lines_[line_];
+    lineTime_ += now.seconds;
+    // Maintenir B passe toute la scene.
+    skip_ = now.input->held(Button::B) ? skip_ + now.seconds / 1.2f : 0.0f;
+    if (skip_ >= 1.0f) {
+        line_ = lines_.size();
+        return false;
+    }
+    const float length = 1.4f + static_cast<float>(line.text.size()) * 0.055f;
+    if (lineTime_ > (pilot_ ? 0.9f : length) || (lineTime_ > 0.35f && now.input->pressed(Button::A))) {
+        ++line_;
+        lineTime_ = 0.0f;
+        if (line_ >= lines_.size())
+            return false;
+    }
+    const Line& shown = lines_[line_];
+    Person* speaker = find(shown.who);
+    for (const auto& person : *people_)
+        person->animator.talk(person.get() == speaker);
+    // Champ, contrechamp.
+    const Person* luca = people_->empty() ? nullptr : people_->front().get();
+    if (!luca)
+        return true;
+    const Person* other = speaker && speaker != luca ? luca : nullptr;
+    if (!other) {
+        float best = 9.0f;
+        for (const auto& person : *people_) {
+            const float away = flat(person->place, now.luca);
+            if (person.get() != luca && person->shown && away < best) {
+                best = away;
+                other = person.get();
+            }
+        }
+    }
+    const glm::vec3 a = speaker && speaker != luca ? speaker->place : now.luca; // qui parle
+    if ((speaker == nullptr || !other) && !(speaker == luca))
+        return true; // voix au telephone, television : camera normale
+    const glm::vec3 b = other ? (other == luca ? now.luca : other->place) : now.luca + glm::vec3(std::sin(now.lucaYaw), 0, std::cos(now.lucaYaw)) * 2.0f;
+    glm::vec3 to = b - a;
+    to.y = 0.0f;
+    const float away = std::max(glm::length(to), 0.6f);
+    to /= away;
+    const glm::vec3 side(-to.z, 0.0f, to.x);
+    const glm::vec3 head = a + glm::vec3(0, 1.58f, 0);
+    glm::vec3 eye = head + to * std::min(away * 0.75f, 1.55f) + side * 0.62f + glm::vec3(0, 0.06f, 0);
+    const float free = now.world->castSphere(head, eye, 0.15f);
+    eye = head + (eye - head) * std::max(free - 0.05f, 0.15f);
+    wishes.shot = true;
+    wishes.eye = eye;
+    wishes.target = head - glm::vec3(0, 0.05f, 0) - side * 0.12f;
+    // Ceux qui se parlent se regardent.
+    if (speaker && speaker != luca) {
+        speaker->yaw = std::atan2(now.luca.x - speaker->place.x, now.luca.z - speaker->place.z);
+        wishes.face = true;
+        wishes.yaw = std::atan2(speaker->place.x - now.luca.x, speaker->place.z - now.luca.z);
+    }
+    return true;
+}
+
+void Story::updateFoes(const Now& now, Wishes& wishes)
+{
+    for (const auto& foe : foes_) {
+        Person& f = *foe;
+        if (f.down) {
+            f.gone += now.seconds;
+            f.speed = 0.0f;
+            if (f.gone > 9.0f)
+                f.shown = false;
+            continue;
+        }
+        const glm::vec3 to = now.luca - f.place;
+        const float away = std::hypot(to.x, to.z);
+        f.wait -= now.seconds;
+        f.speed = 0.0f;
+        if (f.strike > 0.0f && (f.strike -= now.seconds) <= 0.0f && away < 1.7f && std::fabs(to.y) < 1.5f) {
+            health_ -= 9.0f;
+            pain_ = 1.0f;
+            calm_ = 0.0f;
+            wishes.hit = true;
+        }
+        if (away > 26.0f || lost_ > 0.0f)
+            continue;
+        f.yaw += std::remainder(std::atan2(to.x, to.z) - f.yaw, 2.0f * kPi) * (1.0f - std::exp(-8.0f * now.seconds));
+        // Un seul frappe a la fois ; les autres tournent autour.
+        int closer = 0;
+        for (const auto& other : foes_) {
+            if (other.get() != &f && !other->down && flat(other->place, now.luca) < away)
+                ++closer;
+        }
+        const float keep = closer == 0 ? 1.05f : 2.1f + 0.5f * static_cast<float>(closer);
+        if (away > keep && f.strike <= 0.0f) {
+            const float speed = away > 5.0f ? 4.0f : 2.2f;
+            const float base = std::atan2(to.x, to.z);
+            for (const float turn : {0.0f, 0.7f, -0.7f, 1.3f, -1.3f}) {
+                const glm::vec3 way(std::sin(base + turn), 0, std::cos(base + turn));
+                const glm::vec3 chest = f.place + glm::vec3(0, 0.9f, 0);
+                if (now.world->castAll(chest, chest + way * (speed * now.seconds + 0.15f), 0.28f) < 1.0f)
+                    continue;
+                f.place += way * speed * now.seconds;
+                f.speed = speed;
+                break;
+            }
+            const glm::vec3 high = f.place + glm::vec3(0, 1.2f, 0);
+            const float free = now.world->castSphere(high, f.place - glm::vec3(0, 1.5f, 0), 0.12f);
+            if (free < 1.0f)
+                f.place.y += (high.y - 2.7f * free - 0.12f - f.place.y) * (1.0f - std::exp(-12.0f * now.seconds));
+        } else if (closer == 0 && away < 1.6f && f.wait <= 0.0f && !f.animator.busy()) {
+            f.animator.play(f.gone < 0.5f ? "punching" : "hook punch");
+            f.gone = f.gone < 0.5f ? 1.0f : 0.0f;
+            f.strike = 0.38f;
+            f.wait = 1.5f;
+        }
+        for (const auto& other : foes_) { // ne se marchent pas dessus
+            const glm::vec3 apart = f.place - other->place;
+            const float d = std::hypot(apart.x, apart.z);
+            if (other.get() != &f && !other->down && d < 0.8f && d > 0.01f)
+                f.place += glm::vec3(apart.x, 0, apart.z) / d * (0.8f - d) * 0.3f;
+        }
+    }
+}
+
+void Story::punch(const Now& now)
+{
+    Person* best = nullptr;
+    float close = 1.75f;
+    for (const auto& foe : foes_) {
+        const glm::vec3 to = foe->place - now.luca;
+        const float away = std::hypot(to.x, to.z);
+        const float facing = away > 0.01f ? (to.x * std::sin(now.lucaYaw) + to.z * std::cos(now.lucaYaw)) / away : 1.0f;
+        if (!foe->down && away < close && (facing > 0.3f || away < 0.6f)) {
+            close = away;
+            best = foe.get();
+        }
+    }
+    if (!best)
+        return;
+    best->health -= 34.0f;
+    best->strike = 0.0f;
+    best->wait = std::max(best->wait, 0.7f);
+    if (best->health <= 0.0f) {
+        best->down = true;
+        best->gone = 0.0f;
+        best->animator.idle("dying");
+    } else {
+        best->animator.play("hit reaction");
+    }
+}
+
+void Story::findWay(const Now& now)
+{
+    way_.clear();
+    if (!graph_ || !hasTarget_ || flat(now.luca, target_) < 40.0f)
+        return;
+    const auto find = [&](const glm::vec3& p) {
+        std::uint32_t best = mai::NavGraph::kNone;
+        float away = 1.0e9f;
+        const std::uint32_t edge = graph_->nearestDriveEdge({p.x, p.z}, 160.0f);
+        if (edge == mai::NavGraph::kNone)
+            return best;
+        for (const std::uint32_t n : {graph_->edges[edge].a, graph_->edges[edge].b}) {
+            const float d = mai::dist(graph_->nodes[n].pos, {p.x, p.z});
+            if (d < away) {
+                away = d;
+                best = n;
+            }
+        }
+        return best;
+    };
+    const std::uint32_t from = find(now.luca);
+    const std::uint32_t to = find(target_);
+    if (from == mai::NavGraph::kNone || to == mai::NavGraph::kNone)
+        return;
+    std::map<std::uint32_t, std::pair<float, std::uint32_t>> seen; // cout, noeud precedent
+    using Item = std::pair<float, std::uint32_t>;
+    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> queue;
+    seen[from] = {0.0f, from};
+    queue.push({0.0f, from});
+    int budget = 6000;
+    while (!queue.empty() && --budget > 0) {
+        const std::uint32_t node = queue.top().second;
+        queue.pop();
+        if (node == to)
+            break;
+        const float cost = seen[node].first;
+        const mai::NavLink* links = graph_->linksOf(node);
+        for (int k = 0; k < graph_->nodes[node].linkCount; ++k) {
+            const mai::NavEdge& edge = graph_->edges[links[k].edge];
+            if (!(edge.flags & mai::EdgeCars) || ((edge.flags & mai::EdgeOneWay) && !links[k].forward))
+                continue;
+            const float next = cost + edge.length;
+            const auto found = seen.find(links[k].other);
+            if (found != seen.end() && found->second.first <= next)
+                continue;
+            seen[links[k].other] = {next, node};
+            queue.push({next + mai::dist(graph_->nodes[links[k].other].pos, graph_->nodes[to].pos), links[k].other});
+        }
+    }
+    if (seen.find(to) == seen.end())
+        return;
+    for (std::uint32_t node = to;; node = seen[node].second) {
+        way_.push_back({graph_->nodes[node].pos.x, graph_->nodes[node].pos.z});
+        if (node == from)
+            break;
+    }
+    std::reverse(way_.begin(), way_.end());
+    way_.push_back({target_.x, target_.z});
+}
+
+Story::Wishes Story::update(const Now& now)
+{
+    Wishes wishes;
+    if (missions_.empty() || people_->empty())
+        return wishes;
+    clock_ += now.seconds;
+    bannerTime_ = std::max(bannerTime_ - now.seconds, 0.0f);
+    hintTime_ = std::max(hintTime_ - now.seconds, 0.0f);
+    pain_ = std::max(pain_ - now.seconds * 1.6f, 0.0f);
+    for (auto& note : notes_)
+        note.second -= now.seconds;
+    notes_.erase(std::remove_if(notes_.begin(), notes_.end(), [](const auto& n) { return n.second <= 0.0f; }), notes_.end());
+    calm_ += now.seconds;
+    if (calm_ > 5.0f)
+        health_ = std::min(health_ + 12.0f * now.seconds, 100.0f);
+    prompt_.clear();
+
+    if (health_ <= 0.0f && lost_ <= 0.0f)
+        lost_ = 0.001f;
+    if (lost_ > 0.0f) { // a terre : on reprend l'etape
+        lost_ += now.seconds;
+        wishes.lock = true;
+        if (lost_ > 3.2f) {
+            lost_ = 0.0f;
+            health_ = 100.0f;
+            for (auto& foe : foes_)
+                spare_.push_back(std::move(foe));
+            foes_.clear();
+            if (mission_ >= 0) {
+                // Revient au dernier combat : on remet les adversaires de l'etape.
+                wishes.move = hasTarget_ || stepNow().contains("retry");
+                if (stepNow().contains("retry")) {
+                    wishes.to = point(stepNow().at("retry"));
+                    wishes.yaw = heading(stepNow().at("retry"));
+                } else {
+                    wishes.move = false;
+                }
+                const bool keep = wishes.move;
+                const glm::vec3 to = wishes.to;
+                const float yaw = wishes.yaw;
+                enterStep(now, wishes);
+                if (keep) {
+                    wishes.move = true;
+                    wishes.to = to;
+                    wishes.yaw = yaw;
+                }
+            }
+        }
+        return wishes;
+    }
+
+    wayTime_ -= now.seconds;
+    if (hasTarget_ && wayTime_ <= 0.0f) {
+        findWay(now);
+        wayTime_ = 3.0f;
+    }
+
+    if (mission_ < 0) { // ville libre : les missions attendent a leur cercle
+        hasTarget_ = false;
+        const std::vector<int> list = open();
+        float best = 1.0e9f;
+        for (const int i : list) {
+            const Json& item = missions_[static_cast<std::size_t>(i)];
+            if (item.value("auto", false) && fresh_) {
+                fresh_ = false;
+                begin(i, now, wishes);
+                return wishes;
+            }
+            if (!item.contains("start"))
+                continue;
+            const glm::vec3 at = point(item.at("start"));
+            const float away = flat(at, now.luca);
+            if (away < best) {
+                best = away;
+                target_ = at;
+                radius_ = 1.8f;
+                hasTarget_ = true;
+            }
+            if (away < (now.driving ? 5.0f : 1.8f) && std::fabs(at.y - now.luca.y) < 2.5f && now.speed < 8.0f) {
+                begin(i, now, wishes);
+                return wishes;
+            }
+        }
+        return wishes;
+    }
+
+    if (step_ < 0) { // lancee par un essai
+        begin(mission_, now, wishes);
+        return wishes;
+    }
+    updateFoes(now, wishes);
+    stepTime_ += now.seconds;
+    const Json& s = stepNow();
+    const std::string type = s.value("type", std::string("end"));
+    if (pilot_ && type != "scene" && type != "fade" && stepTime_ > 1.2f && lines_.size() <= line_ + (type == "talk" ? 0u : 99u)) {
+        // Essai automatique : l'etape est accomplie a la place du joueur.
+        if (type == "fight") {
+            for (const auto& foe : foes_) {
+                foe->down = true;
+                foe->animator.idle("dying");
+            }
+        } else if (type != "go" && type != "use" && type != "talk" && ((type != "drive" && type != "escape") || stepTime_ > 14.0f)) {
+            nextStep(now, wishes);
+            return wishes;
+        } else if (type == "use" || (type == "go" && stepTime_ > 4.0f)) {
+            log::info("Essai : etape %d (%s) %s, a %.1f m", step_, type.c_str(), s.value("text", std::string()).c_str(), static_cast<double>(flat(now.luca, target_)));
+            nextStep(now, wishes);
+            return wishes;
+        }
+    }
+    if (pilot_ && hasTarget_ && (type == "go" || type == "use" || type == "talk" || (type == "drive" && !now.driving)) && stepTime_ > 0.0f && flat(now.luca, target_) > 1.5f) {
+        wishes.move = true;
+        wishes.to = target_ + glm::vec3(0.5f, 0.1f, 0.5f);
+        wishes.yaw = now.lucaYaw;
+        wishes.leaveCar = true;
+        if (type == "go")
+            stepTime_ = std::max(stepTime_, 0.1f);
+    }
+    const bool near = hasTarget_ && flat(target_, now.luca) < radius_ + (now.driving ? 3.0f : 0.0f) && std::fabs(target_.y - now.luca.y) < 2.6f;
+    if (type == "go") {
+        const bool car = s.value("car", false);
+        if (near && (!car || now.driving) && (!now.driving || now.speed < 10.0f))
+            nextStep(now, wishes);
+    } else if (type == "talk" || type == "scene") {
+        if (type == "scene" || stepTime_ < 0.0f) {
+            if (!talkOn(now, wishes))
+                nextStep(now, wishes);
+        } else if (!near) { // il faut d'abord s'approcher
+            lineTime_ = 0.0f;
+        } else {
+            stepTime_ = -1.0e6f; // le dialogue commence
+            talkOn(now, wishes);
+        }
+    } else if (type == "use") {
+        if (near && !now.driving) {
+            wishes.keepA = true;
+            const float need = s.value("hold", 0.0f);
+            prompt_ = (need > 0.0f ? "Maintiens A : " : "A : ") + s.value("action", std::string("prendre"));
+            hold_ = need <= 0.0f ? (now.input->pressed(Button::A) ? 1.0f : 0.0f) : now.input->held(Button::A) ? hold_ + now.seconds / need : std::max(hold_ - now.seconds, 0.0f);
+            if (hold_ >= 1.0f)
+                nextStep(now, wishes);
+        } else {
+            hold_ = 0.0f;
+        }
+    } else if (type == "fight") {
+        int left = 0;
+        for (const auto& foe : foes_)
+            left += foe->down ? 0 : 1;
+        hasTarget_ = false;
+        if (left == 0 && stepTime_ > 1.0f)
+            nextStep(now, wishes);
+    } else if (type == "drive") {
+        if (now.driving)
+            nextStep(now, wishes);
+    } else if (type == "escape") {
+        const float need = s.value("distance", 300.0f);
+        char text[160];
+        std::snprintf(text, sizeof(text), "%s (%d m)", s.value("text", std::string()).c_str(), static_cast<int>(std::max(need - flat(from_, now.luca), 0.0f)));
+        objective_ = text;
+        if (flat(from_, now.luca) > need)
+            nextStep(now, wishes);
+    } else if (type == "lose") {
+        if ((now.life && now.life->stars() == 0 && stepTime_ > 4.0f) || stepTime_ > s.value("seconds", 120.0f))
+            nextStep(now, wishes);
+    } else if (type == "wait") {
+        if (stepTime_ > s.value("seconds", 2.0f))
+            nextStep(now, wishes);
+    } else if (type == "fade") {
+        wishes.lock = true;
+        wishes.keepA = true;
+        if (now.input->pressed(Button::A) && blackLength_ - blackTime_ > 0.8f)
+            blackTime_ = std::min(blackTime_, 0.4f);
+        blackTime_ -= now.seconds;
+        if (blackTime_ <= 0.0f) {
+            black_.clear();
+            nextStep(now, wishes);
+        }
+    } else { // move, car, contact, money, cast, wanted : immediat
+        nextStep(now, wishes);
+    }
+    return wishes;
+}
+
+void Story::animate(float seconds, const glm::vec3& camera)
+{
+    for (const auto& foe : foes_) {
+        Person& f = *foe;
+        if (!f.shown)
+            continue;
+        f.animator.move(f.speed, true, false);
+        const glm::mat4 place = glm::rotate(glm::translate(glm::mat4(1.0f), f.place), f.yaw, glm::vec3(0, 1, 0));
+        f.animator.update(seconds, place, f.body, glm::length(f.place - camera) < 14.0f);
+    }
+}
+
+void Story::collect(std::vector<CharacterInstance*>& out) const
+{
+    for (const auto& foe : foes_) {
+        if (foe->shown)
+            out.push_back(&foe->body);
+    }
+}
+
+void Story::boxes(std::vector<BoxInstance>& out) const
+{
+    if (!hasTarget_ || (mission_ >= 0 && stepNow().value("type", std::string()) == "scene"))
+        return;
+    // Un anneau lumineux qui tourne, et une colonne pour le voir de loin.
+    const glm::vec3 color = mission_ >= 0 ? glm::vec3(1.0f, 0.72f, 0.22f) : glm::vec3(0.95f, 0.22f, 0.16f);
+    const int n = 20;
+    const float r = std::min(radius_, 2.2f) * (0.94f + 0.06f * std::sin(clock_ * 3.0f));
+    for (int i = 0; i < n; ++i) {
+        const float a = clock_ * 0.8f + 2.0f * kPi * static_cast<float>(i) / n;
+        glm::mat4 m = glm::translate(glm::mat4(1.0f), target_ + glm::vec3(std::sin(a) * r, 0.06f, std::cos(a) * r));
+        m = glm::rotate(m, a, glm::vec3(0, 1, 0));
+        out.push_back({glm::scale(m, {r * 0.11f, 0.02f, 0.035f}), glm::vec4(color, 4.0f)});
+    }
+    const float bob = 2.35f + 0.10f * std::sin(clock_ * 2.4f);
+    glm::mat4 m = glm::translate(glm::mat4(1.0f), target_ + glm::vec3(0, bob, 0));
+    m = glm::rotate(m, clock_ * 1.6f, glm::vec3(0, 1, 0));
+    m = glm::rotate(m, kPi * 0.25f, glm::vec3(1, 0, 0));
+    m = glm::rotate(m, 0.6155f, glm::vec3(0, 0, 1));
+    out.push_back({glm::scale(m, glm::vec3(0.11f)), glm::vec4(color, 4.0f)});
+}
+
+void Story::drawMap(const Window& window, const Now& now) const
+{
+    if (!graph_)
+        return;
+    ImDrawList* list = ImGui::GetForegroundDrawList();
+    const float k = static_cast<float>(window.height()) / 720.0f;
+    const ImVec2 low(26 * k, static_cast<float>(window.height()) - 196 * k);
+    const ImVec2 high(low.x + 232 * k, low.y + 168 * k);
+    const ImVec2 middle((low.x + high.x) * 0.5f, low.y + (high.y - low.y) * 0.60f);
+    const float zoom = (now.driving ? 0.62f : 1.05f) * k; // pixels par metre
+    const float c = std::cos(now.cameraYaw);
+    const float s = std::sin(now.cameraYaw);
+    const auto at = [&](float x, float z) {
+        const float dx = x - now.luca.x;
+        const float dz = z - now.luca.z;
+        // devant la camera = vers le haut ; sa droite = (-cos, sin)
+        return ImVec2(middle.x + (-dx * c + dz * s) * zoom, middle.y - (dx * s + dz * c) * zoom);
+    };
+    list->AddRectFilled(low, high, IM_COL32(24, 28, 34, 215), 10 * k);
+    list->PushClipRect(low, high, true);
+    const float reach = 150.0f / (now.driving ? 0.62f : 1.0f);
+    const int sector = graph_->sectorOf({now.luca.x, now.luca.z});
+    if (sector >= 0) {
+        const int sx = sector % graph_->sectorsX;
+        const int sz = sector / graph_->sectorsX;
+        const int span = static_cast<int>(reach / mai::NavGraph::kSectorSize) + 1;
+        for (int z = std::max(sz - span, 0); z <= std::min(sz + span, graph_->sectorsZ - 1); ++z) {
+            for (int x = std::max(sx - span, 0); x <= std::min(sx + span, graph_->sectorsX - 1); ++x) {
+                const mai::Sector& area = graph_->sectors[static_cast<std::size_t>(z * graph_->sectorsX + x)];
+                for (std::uint32_t e = area.firstEdge; e < area.firstEdge + area.edgeCount; ++e) {
+                    const mai::NavEdge& edge = graph_->edges[e];
+                    const bool car = (edge.flags & mai::EdgeCars) != 0;
+                    const float wide = std::max((car ? edge.width : 2.5f) * zoom, 1.5f);
+                    for (std::uint32_t p = 0; p + 1 < edge.pointCount; ++p) {
+                        const mai::Vec2 a = graph_->points[edge.firstPoint + p];
+                        const mai::Vec2 b = graph_->points[edge.firstPoint + p + 1];
+                        list->AddLine(at(a.x, a.z), at(b.x, b.z), car ? IM_COL32(120, 126, 136, 255) : IM_COL32(74, 78, 84, 255), wide);
+                    }
+                }
+            }
+        }
+    }
+    for (std::size_t i = 0; i + 1 < way_.size(); ++i)
+        list->AddLine(at(way_[i].x, way_[i].y), at(way_[i + 1].x, way_[i + 1].y), kGold, 5.0f * k);
+    list->PopClipRect();
+    const auto marker = [&](const glm::vec3& place, ImU32 color, float size) {
+        ImVec2 p = at(place.x, place.z);
+        p.x = std::clamp(p.x, low.x + 9 * k, high.x - 9 * k);
+        p.y = std::clamp(p.y, low.y + 9 * k, high.y - 9 * k);
+        list->AddCircleFilled(p, size * k + 2 * k, IM_COL32(10, 10, 12, 255));
+        list->AddCircleFilled(p, size * k, color);
+    };
+    if (mission_ < 0) {
+        for (const int i : open()) {
+            const Json& item = missions_[static_cast<std::size_t>(i)];
+            if (item.contains("start"))
+                marker(point(item.at("start")), kRed, 7.0f);
+        }
+    } else if (hasTarget_) {
+        marker(target_, kGold, 7.0f);
+    }
+    for (const auto& foe : foes_) {
+        if (!foe->down)
+            marker(foe->place, kRed, 4.0f);
+    }
+    const float a = now.lucaYaw - now.cameraYaw; // Luca, une fleche
+    const auto tip = [&](float turn, float r) { return ImVec2(middle.x - std::sin(a + turn) * r * k, middle.y - std::cos(a + turn) * r * k); };
+    list->AddTriangleFilled(tip(0.0f, 10.0f), tip(2.5f, 8.0f), tip(-2.5f, 8.0f), kWhite);
+    list->AddRect(low, high, IM_COL32(10, 12, 16, 255), 10 * k, 0, 3 * k);
+    // Sante, sous la carte.
+    const float y = high.y + 6 * k;
+    list->AddRectFilled({low.x, y}, {high.x, y + 9 * k}, IM_COL32(20, 22, 26, 220), 4 * k);
+    list->AddRectFilled({low.x, y}, {low.x + (high.x - low.x) * std::clamp(health_ / 100.0f, 0.0f, 1.0f), y + 9 * k}, health_ > 35.0f ? IM_COL32(96, 190, 110, 255) : kRed, 4 * k);
+}
+
+void Story::draw(const Window& window, const Now& now) const
+{
+    if (missions_.empty())
+        return;
+    ImDrawList* list = ImGui::GetForegroundDrawList();
+    const float w = static_cast<float>(window.width());
+    const float h = static_cast<float>(window.height());
+    const float k = h / 720.0f;
+    ImFont* font = ImGui::GetFont();
+    if (pain_ > 0.0f)
+        list->AddRectFilled({0, 0}, {w, h}, IM_COL32(150, 10, 10, static_cast<int>(90.0f * pain_)));
+    if (lost_ > 0.0f) {
+        list->AddRectFilled({0, 0}, {w, h}, IM_COL32(20, 0, 0, static_cast<int>(std::min(lost_ * 120.0f, 220.0f))));
+        centered(list, "Luca est à terre", w * 0.5f, h * 0.45f, 46 * k, w, kRed);
+        return;
+    }
+    if (!black_.empty() || blackTime_ > 0.0f) {
+        const float in = std::clamp((blackLength_ - blackTime_) / 0.5f, 0.0f, 1.0f);
+        const float out = std::clamp(blackTime_ / 0.6f, 0.0f, 1.0f);
+        list->AddRectFilled({0, 0}, {w, h}, IM_COL32(0, 0, 0, static_cast<int>(255.0f * (in < 1.0f && step_ > 0 ? in : 1.0f) * (blackTime_ < 0.6f ? out : 1.0f))));
+        if (in >= 1.0f && blackTime_ > 0.5f)
+            centered(list, black_, w * 0.5f, h * 0.48f, 30 * k, w * 0.7f, kWhite);
+        return;
+    }
+    const bool talking = line_ < lines_.size() && mission_ >= 0 && (stepNow().value("type", std::string()) == "scene" || stepTime_ < 0.0f);
+    if (talking) { // bandes de cinema
+        list->AddRectFilled({0, 0}, {w, 62 * k}, IM_COL32(0, 0, 0, 255));
+        list->AddRectFilled({0, h - 62 * k}, {w, h}, IM_COL32(0, 0, 0, 255));
+        const Line& line = lines_[line_];
+        const std::string name = nice(line.who);
+        centered(list, "*" + name + "* : " + line.text, w * 0.5f, h - 92 * k, 23 * k, w * 0.74f, kWhite);
+        list->AddText(font, 15 * k, {w - 300 * k, h - 40 * k}, IM_COL32(180, 180, 180, 255), "A : suite     maintiens B : passer");
+        if (skip_ > 0.0f) {
+            const ImVec2 at(w - 330 * k, h - 32 * k);
+            list->PathArcTo(at, 12 * k, -kPi * 0.5f, -kPi * 0.5f + 2.0f * kPi * std::min(skip_, 1.0f), 32);
+            list->PathStroke(kGold, 0, 4 * k);
+        }
+        return;
+    }
+    drawMap(window, now);
+    // Argent, en haut a droite.
+    char text[64];
+    std::snprintf(text, sizeof(text), "%d EUR", money_);
+    const float size = 26 * k;
+    const float wide = font->CalcTextSizeA(size, 10000.0f, 0.0f, text).x;
+    list->AddText(font, size, {w - wide - 26 * k + 2, 22 * k + 2}, IM_COL32(0, 0, 0, 220), text);
+    list->AddText(font, size, {w - wide - 26 * k, 22 * k}, IM_COL32(150, 220, 140, 255), text);
+    if (now.life && now.life->stars() > 0) {
+        for (int i = 0; i < 5; ++i) {
+            const ImVec2 p(w - 40 * k - 26 * k * static_cast<float>(i), 66 * k);
+            list->AddCircleFilled(p, 9 * k, i < now.life->stars() ? IM_COL32(90, 150, 255, 255) : IM_COL32(40, 44, 54, 200));
+        }
+    }
+    if (now.driving) {
+        std::snprintf(text, sizeof(text), "%d km/h", static_cast<int>(now.speed * 3.6f + 0.5f));
+        list->AddText(font, 30 * k, {w - 170 * k, h - 92 * k}, IM_COL32(0, 0, 0, 220), text);
+        list->AddText(font, 30 * k, {w - 172 * k, h - 94 * k}, kWhite, text);
+    }
+    if (!objective_.empty())
+        centered(list, objective_, w * 0.5f, h - 74 * k, 25 * k, w * 0.56f, kWhite);
+    if (!prompt_.empty()) {
+        centered(list, prompt_, w * 0.5f, h * 0.66f, 24 * k, w * 0.6f, kWhite);
+        if (hold_ > 0.0f && hold_ < 1.0f) {
+            list->PathArcTo({w * 0.5f, h * 0.66f + 52 * k}, 18 * k, -kPi * 0.5f, -kPi * 0.5f + 2.0f * kPi * hold_, 32);
+            list->PathStroke(kGold, 0, 5 * k);
+        }
+    }
+    if (hintTime_ > 0.0f && !hint_.empty()) {
+        const float ws = font->CalcTextSizeA(20 * k, 10000.0f, 0.0f, hint_.c_str()).x;
+        list->AddRectFilled({26 * k, 190 * k}, {26 * k + ws + 28 * k, 232 * k}, kShade, 8 * k);
+        list->AddText(font, 20 * k, {40 * k, 201 * k}, kWhite, hint_.c_str());
+    }
+    for (std::size_t i = 0; i < notes_.size(); ++i) {
+        const std::string& note = notes_[i].first;
+        const float ws = font->CalcTextSizeA(21 * k, 10000.0f, 0.0f, note.c_str()).x;
+        const float y = h - 150 * k - 50 * k * static_cast<float>(i);
+        list->AddRectFilled({w - ws - 60 * k, y}, {w - 26 * k, y + 42 * k}, kShade, 8 * k);
+        list->AddText(font, 21 * k, {w - ws - 43 * k, y + 10 * k}, kGold, note.c_str());
+    }
+    if (bannerTime_ > 0.0f) {
+        const float show = std::min({bannerTime_ / 0.6f, 1.0f});
+        list->AddRectFilled({0, h * 0.30f}, {w, h * 0.30f + 84 * k}, IM_COL32(0, 0, 0, static_cast<int>(150.0f * show)));
+        centered(list, banner_, w * 0.5f, h * 0.30f + 20 * k, 42 * k, w, IM_COL32(255, 205, 92, static_cast<int>(255.0f * show)));
+    }
+}
+
+}

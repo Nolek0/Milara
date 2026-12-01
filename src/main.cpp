@@ -59,6 +59,8 @@ struct Options {
     std::string capture;      // --capture : enregistre une image puis quitte
     int captureFrame = 150;
     float benchmark = 0.0f;   // --benchmark : duree de la mesure, puis quitte
+    bool pilot = false;       // --pilot : joue la mission tout seul
+    std::string mission;      // --mission nom : essaie une mission
     bool menu = false;        // --menu : ouvre le menu de debug
 };
 
@@ -83,6 +85,12 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
     const bool sceneReady = scene->init(gameplay);
     if (!sceneReady)
         log::error("Scene 3D indisponible");
+
+    if (sceneReady && (options.capture.empty() || !options.mission.empty()) && options.benchmark <= 0.0f)
+        scene->startStory(options.mission);
+    if (options.pilot)
+        scene->pilot();
+    std::string storyWas;
 
     FrameStats stats;
     FramePacer pacer;
@@ -191,6 +199,10 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
             scene->update(input, seconds, mode == Mode::Play ? Control::Player
                 : mode == Mode::Benchmark ? Control::Automatic : Control::Camera);
 
+        if (options.pilot && scene->storyWhere() != storyWas) {
+            storyWas = scene->storyWhere();
+            log::info("Histoire : %s", storyWas.c_str());
+        }
         window.updateSize();
         automatic.update(gpu.ms(), totalMs, targetFps, console.docked());
         if (options.capture.empty()) {
@@ -216,8 +228,12 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
             const HudInfo info{targetFps, gpu.ms(), scale};
             if (mode == Mode::Calibration)
                 calibration.draw(window, console, stats, input, targetFps);
-            else if (overlay)
-                scene->drawOverlay(window, stats, info);
+            else {
+                if (mode == Mode::Play && sceneReady)
+                    scene->drawHud(window, stats);
+                if (overlay)
+                    scene->drawOverlay(window, stats, info);
+            }
             if (!sceneReady)
                 drawPanel(window, "Données du jeu absentes ou abîmées", {"Le dossier switch/Milara/data manque sur la carte SD.",
                     "Relance l'installation depuis le PC (tools/installer.py)."}, "+ et - ensemble : quitter", false);
@@ -279,6 +295,10 @@ int main(int argc, char** argv)
             options.captureFrame = SDL_atoi(argv[++i]);
         else if (name == "--benchmark" && i + 1 < argc)
             options.benchmark = static_cast<float>(SDL_atof(argv[++i]));
+        else if (name == "--mission" && i + 1 < argc)
+            options.mission = argv[++i];
+        else if (name == "--pilot")
+            options.pilot = true;
         else if (name == "--menu")
             options.menu = true;
         else if (name == "--no-effects")

@@ -107,7 +107,9 @@ add_executable(milara
     src/game/Gameplay.cpp
     src/game/Level.cpp
     src/game/Player.cpp
+    src/game/Story.cpp
     src/game/StreetScene.cpp
+    src/game/Vehicle.cpp
     src/physics/PhysicsWorld.cpp
     src/physics/WorkerPool.cpp
     src/render/Character.cpp

@@ -33,7 +33,7 @@ void FollowCamera::turn(float x, float y, float seconds)
 
 void FollowCamera::lookToward(float yaw, float seconds)
 {
-    yaw_ += std::remainder(yaw - yaw_, kTwoPi) * (1.0f - std::exp(-1.5f * seconds));
+    yaw_ += std::remainder(yaw - yaw_, kTwoPi) * (1.0f - std::exp(-(driving_ ? 3.2f : 1.5f) * seconds));
 }
 
 void FollowCamera::update(const PhysicsWorld& world, glm::vec3 feet, float seconds)
@@ -54,10 +54,10 @@ void FollowCamera::update(const PhysicsWorld& world, glm::vec3 feet, float secon
     const glm::vec3 right(-std::cos(yaw_), 0, std::sin(yaw_));
 
     // D'abord le decalage vers l'epaule, puis le recul : chacun s'arrete au mur.
-    const glm::vec3 shoulder = head + right * settings_.shoulder;
+    const float back = driving_ ? 6.6f : settings_.distance;
+    const glm::vec3 shoulder = head + right * (driving_ ? 0.0f : settings_.shoulder);
     pivot_ = head + (shoulder - head) * world.castSphere(head, shoulder, settings_.radius);
-    const float free = world.castSphere(pivot_, pivot_ - forward * settings_.distance, settings_.radius)
-        * settings_.distance;
+    const float free = world.castSphere(pivot_, pivot_ - forward * back, settings_.radius) * back;
 
     // Se rapproche tout de suite, s'eloigne en douceur.
     if (!placed_ || free < distance_)

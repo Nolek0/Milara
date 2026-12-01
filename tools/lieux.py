@@ -568,9 +568,11 @@ def villa_ferrante(p):
     p.shelf(-6.5, 12, 0.1, 2.4, 0.4, 2.0, math.pi, "divers", 40)
     for s in (-1, 1):
         for k in range(3):
-            p.add_prop("cypres", s * (6.5 + 4.6 * k), -19, 0, 0)
-        p.add_prop("haie", s * 8, -13, 0, 0)
-        p.add_prop("haie", s * 12, -13, 0, 0)
+            if s > 0 or k == 2:  # a gauche, on passe en voiture
+                p.add_prop("cypres", s * (6.5 + 4.6 * k), -19, 0, 0)
+        if s > 0:  # a gauche, la voiture sort du garage
+            p.add_prop("haie", s * 8, -13, 0, 0)
+            p.add_prop("haie", s * 12, -13, 0, 0)
         p.add_prop("arbre_0" if s > 0 else "arbre_2", s * 18.5, 16, 0, 0)
         p.add_prop("arbre_1", s * 19, 4, 0, 0)
         p.add_prop("banc", s * 6, 19, 0, 0)
@@ -728,16 +730,16 @@ def galerie(p):
                      "bronze", (0.5, 0.42, 0.25), close=True)
         p.put(m, x, y, 1.1)
     p.counter(10.5, -4.5, 0.1, 3, 0.8, 1.05, math.pi)
-    p.table(-8, 7.6, 0.1, 2.2, 1.0, math.pi / 2)
-    p.chair(-9.2, 7.6, 0.1, 0)
-    p.chair(-6.8, 7.2, 0.1, math.pi)
+    p.table(-6.4, 8.1, 0.1, 2.2, 0.9)
+    p.chair(-6.4, 8.7, 0.1, -math.pi / 2)
+    p.chair(-4.9, 8.2, 0.1, math.pi)
     for k in range(4):
-        p.shelf(-4 + 2.2 * k, 8.7, 0.1, 2.0, 0.4, 2.8, -math.pi / 2, "livres", 150 + k)
+        p.shelf(-2.8 + 2.2 * k, 8.7, 0.1, 2.0, 0.4, 2.8, -math.pi / 2, "livres", 150 + k)
     p.simple(-11.5, 7.6, 0.1, 0.7, 0.8, 1.2, "bronze", (0.28, 0.30, 0.33))
     p.painting(-11.85, 7.6, 2.4, 1.2, 1.0, 0, 160)
     for k in range(3):
         p.simple(7 + 1.7 * k, 2.6, 0.1, 1.2, 1.2, 1.2, "planks", (0.85, 0.75, 0.65))
-    for name, q in {"entree": (8.7, -10.6, 0), "reception": (8.0, -4.5, 0.1), "galerie": (-1.5, -2.5, 0.1), "couloir": (0, 5, 0.1), "bureau": (-5.4, 7.2, 0.1), "coffre": (-10.6, 7.6, 0.1)}.items():
+    for name, q in {"entree": (8.7, -10.6, 0), "reception": (8.0, -4.5, 0.1), "galerie": (-1.5, -2.5, 0.1), "couloir": (0, 5, 0.1), "bureau": (-2.5, 7.2, 0.1), "coffre": (-10.6, 7.6, 0.1)}.items():
         p.point(name, *q)
 
 

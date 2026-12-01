@@ -63,3 +63,33 @@ Stick gauche : marcher / trotter. B : sprint. A : sauter. Clic du stick gauche :
 - Compiler sur PC : effacer aussi `ai/milara_ai.dir` quand un en-tête de l'IA change, sinon le jeu plante (chemins trop longs).
 - Reste simple : trams, bateaux, kiosques, lampadaires, objets vus de loin. Textures des personnages inchangées.
 - Mèches noires sur le haut des oreilles de Luca : pas corrigé.
+
+# 1er décembre, deuxième nuit : fin des textures, optimisation, maisons, début du jeu
+
+## Fait
+- **Textures** : trame des tissus et grain de la peau de près, tram et bateaux refaits, mèches retirées du haut des oreilles de Luca.
+- **Optimisation** (mesures sur la tour, trajet du centre) : carte graphique 1,28 ms au début de la nuit, environ 0,85 ms ensuite. Places des objets envoyées en un seul tampon, ombres triées par distance et avec les personnages simplifiés, rien de calculé pour les personnages hors champ, IA une image sur deux, moins de tests d'occlusion, noms de réglages gardés en mémoire. **Qualité automatique** : si la console ne suit plus, les distances baissent par paliers puis remontent (affiché « qualité -n » dans le panneau de debug).
+- **Dix lieux où l'on entre** (`tools/lieux.py`) : villa Ferrante, garage de Marco, appartement de Luca, boutique de vêtements, bar Gatto Nero, galerie d'Enzo, commissariat, fourrière, entrepôt Varrone, villa des collines. Placés tout seuls le long des rues, meublés, éclairés, avec collisions. `assets/levels/lieux.json` donne les points utiles aux missions.
+- **Le jeu** : missions en JSON (`assets/story/histoire.json`), objectifs, dialogues avec plans de caméra, maintien de B pour passer, marqueurs au sol, minicarte avec tracé, argent, contacts, santé, bagarres aux poings, reprise au combat perdu, sauvegarde automatique après chaque mission.
+- **Conduite** : X pour monter dans une voiture de mission ou prendre une voiture arrêtée dans la circulation, ZR accélérer, ZL freiner, B frein à main.
+- **Contenu** : le prologue et les 3 missions du chapitre 1.
+
+## Vérifié
+- Vérifications automatiques : tous les points des lieux s'atteignent à pied, une voiture roule sans entrer dans les murs, le reste comme avant.
+- Essai automatique (`milara.exe --mission nom --pilot`) : les 4 missions vont au bout. Cet essai téléporte Luca et met les adversaires à terre : **personne n'a encore joué les missions à la manette.**
+
+## Mes choix
+- Pas d'armes à feu pour l'instant (pas de modèles) : les combats sont aux poings.
+- La nuit et la pluie du prologue ne sont pas faites : il se joue à la lumière du soir.
+- X ouvre les voitures, X ne remet donc plus les caisses de test en place.
+- Le grand panneau de debug est coupé au départ (menu, bouton -), il reste les FPS en petit.
+- « EUR » à la place du signe euro : la police d'écran ne l'a pas.
+- Pour recommencer à zéro : effacer `sauvegarde.json`.
+
+## Pas fait
+- Chapitres 2 à 5, fins, annexes, téléphone, grande carte, achats dans la boutique (le lieu existe), météo, nuit, voix et sons.
+- Les façades des lieux n'ont pas de vitres (fenêtres ouvertes à petits bois).
+- Les tireurs du prologue ne poursuivent pas en voiture.
+
+# À vérifier en premier sur la Switch Lite
+Les FPS en ville et dans la villa, la mémoire au chargement (84 Mo de matières), le temps de démarrage.

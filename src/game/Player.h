@@ -19,6 +19,7 @@ public:
     // Peu incline : marche. A fond : trot. Bouton maintenu ou martele : sprint.
     void update(PhysicsWorld& world, glm::vec2 stick, bool sprintHeld, float cameraYaw, float seconds, bool crouched = false);
 
+    void face(float yaw) { yaw_ = yaw; }
     float yaw() const { return yaw_; }
     Gait gait() const { return gait_; }
     float speed() const { return glm::length(velocity_); }

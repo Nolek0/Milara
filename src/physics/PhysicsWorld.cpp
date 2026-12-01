@@ -379,6 +379,19 @@ float PhysicsWorld::castSphere(glm::vec3 from, glm::vec3 to, float radius) const
     return hit.HadHit() ? std::clamp(hit.mHit.mFraction, 0.0f, 1.0f) : 1.0f;
 }
 
+float PhysicsWorld::castAll(glm::vec3 from, glm::vec3 to, float radius) const
+{
+    JPH::SphereShape sphere(radius);
+    sphere.SetEmbedded();
+    const glm::vec3 path = to - from;
+    const JPH::RShapeCast cast(&sphere, JPH::Vec3::sReplicate(1.0f),
+        JPH::RMat44::sTranslation(JPH::RVec3(from.x, from.y, from.z)), JPH::Vec3(path.x, path.y, path.z));
+    JPH::ClosestHitCollisionCollector<JPH::CastShapeCollector> hit;
+    impl_->system.GetNarrowPhaseQuery().CastShape(cast, JPH::ShapeCastSettings(), JPH::RVec3::sZero(), hit,
+        impl_->system.GetDefaultBroadPhaseLayerFilter(layer::moving), impl_->system.GetDefaultLayerFilter(layer::moving));
+    return hit.HadHit() ? std::clamp(hit.mHit.mFraction, 0.0f, 1.0f) : 1.0f;
+}
+
 int PhysicsWorld::update(float seconds)
 {
     const Uint64 start = SDL_GetPerformanceCounter();

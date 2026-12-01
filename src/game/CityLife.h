@@ -24,6 +24,7 @@ public:
         float yaw = 0.0f;
         bool crouched = false;
         bool sprinting = false;
+        bool driving = false;
     };
 
     bool init(const ClipSet* clips, PhysicsWorld* world, const std::vector<std::string>& propModels);
@@ -35,6 +36,12 @@ public:
     void punch();      // Luca frappe devant lui
     bool hitLuca();    // vrai une fois si un PNJ vient de frapper Luca
     void setPeople(float share) { share_ = share; }
+    const mai::NavGraph& graph() const { return graph_; }
+    std::vector<CharacterModel*> models() const;
+    void alert(int level);           // la police cherche Luca
+    // Luca prend la voiture de l'IA la plus proche. Renvoie le modele, ou -1.
+    int takeCar(const glm::vec3& near, glm::vec3& place, float& yaw);
+    void runOver(const glm::vec3& place, float yaw, float speed); // la voiture de Luca touche des passants
     int stars() const { return ready_ ? world_.wanted().level : 0; }
     int pedestrians() const { return shownPeople_; }
     int cars() const { return shownCars_; }

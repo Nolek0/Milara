@@ -1,6 +1,7 @@
 #include "core/SelfTest.h"
 
 #include "core/Benchmark.h"
+#include "game/Vehicle.h"
 #include "game/CityCollisions.h"
 #include "render/Model.h"
 #include "core/Log.h"
@@ -12,6 +13,9 @@
 #include "platform/Paths.h"
 #include "render/Graphics.h"
 
+#include <nlohmann/json.hpp>
+#include <tuple>
+#include <set>
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -272,6 +276,102 @@ void ville()
     check(inside, "Luca reste au sol dans la ville pendant 10 minutes");
     check(reached > 100 && skipped * 10 < reached, "le trajet de la ville se parcourt sans rester bloque");
     check(most < 120, "les collisions loin de Luca se liberent");
+    // Une voiture roule, tourne, s'arrete contre un mur et reste au sol.
+    {
+        Vehicle car;
+        glm::vec3 a = level.path()[0];
+        glm::vec3 b = level.path()[1];
+        for (std::size_t i = 0; i + 1 < level.path().size(); ++i) { // un bout de rue degage
+            a = level.path()[i];
+            b = level.path()[i + 1];
+            if (glm::length(b - a) < 20.0f)
+                continue;
+            collisions.update(world, a, true);
+            const glm::vec3 to = glm::normalize(b - a);
+            const glm::vec3 up(0, 0.95f, 0);
+            if (world.castAll(a + up - to * 2.0f, a + up + to * 14.0f, 0.9f) >= 1.0f)
+                break;
+        }
+        car.place(0, a + glm::vec3(0, 0.3f, 0), std::atan2(b.x - a.x, b.z - a.z));
+        bool sound = true;
+        float far = 0.0f;
+        float fast = 0.0f;
+        for (int i = 0; i < 30 * 60; ++i) {
+            Vehicle::Controls controls;
+            const int phase = (i / 90) % 4;
+            controls.throttle = phase == 3 ? -1.0f : 1.0f;
+            controls.steer = phase == 1 ? 0.6f : phase == 2 ? -0.7f : 0.0f;
+            controls.handbrake = phase == 2 && i % 30 < 6;
+            if (i % 15 == 0)
+                collisions.update(world, car.position, true);
+            car.update(world, controls, kFrame);
+            far = std::max(far, glm::length(car.position - a));
+            fast = std::max(fast, std::fabs(car.speed));
+            const glm::vec3 chest = car.position + glm::vec3(0, 0.95f, 0);
+            sound = sound && std::isfinite(car.position.x + car.position.y + car.yaw + car.speed) && car.position.y > -4.0f && car.position.y < 12.0f
+                && world.castSphere(chest, chest + glm::vec3(0, 0.02f, 0), 0.15f) > 0.0f;
+        }
+        check(sound && far > 25.0f && fast > 8.0f, "la voiture roule et reste hors des murs");
+        log::info("Voiture : %.0f m du depart au plus loin, %.0f km/h au plus", static_cast<double>(far), static_cast<double>(fast * 3.6f));
+    }
+    // Chaque point de chaque lieu s'atteint a pied depuis l'entree.
+    std::ifstream placesFile(paths::asset("levels/lieux.json"));
+    bool reachable = static_cast<bool>(placesFile);
+    if (reachable) {
+        const nlohmann::json places = nlohmann::json::parse(placesFile);
+        for (const nlohmann::json& place : places.at("places")) {
+            const auto at = [](const nlohmann::json& v) { return glm::vec3(v.at(0).get<float>(), v.at(1).get<float>(), v.at(2).get<float>()); };
+            const glm::vec3 center = at(place.at("center"));
+            collisions.update(world, center, true);
+            const auto& points = place.at("points");
+            const glm::vec3 from = at(points.contains("portail") ? points.at("portail") : points.at("entree"));
+            constexpr float kCell = 0.35f;
+            const float reach = place.at("half").at(0).get<float>() + place.at("half").at(1).get<float>() + 6.0f;
+            std::set<std::tuple<int, int, int>> seen; // case x, case z, etage de 1 m
+            std::vector<glm::vec3> queue;
+            const auto key = [&](const glm::vec3& p) {
+                return std::make_tuple(static_cast<int>(std::lround((p.x - from.x) / kCell)), static_cast<int>(std::lround((p.z - from.z) / kCell)),
+                    static_cast<int>(std::lround(p.y)));
+            };
+            const auto ground = [&](glm::vec3 p, float& height) {
+                const glm::vec3 high(p.x, p.y + 0.95f, p.z);
+                const float free = world.castSphere(high, high - glm::vec3(0, 1.9f, 0), 0.2f);
+                height = high.y - 1.9f * free - 0.2f;
+                return free < 1.0f && free > 0.0f;
+            };
+            float height = from.y;
+            ground(from + glm::vec3(0, 0.2f, 0), height);
+            queue.push_back({from.x, height, from.z});
+            seen.insert(key(queue.front()));
+            for (std::size_t i = 0; i < queue.size() && queue.size() < 60000u; ++i) {
+                const glm::vec3 p = queue[i];
+                for (const glm::vec2& step : {glm::vec2(kCell, 0), glm::vec2(-kCell, 0), glm::vec2(0, kCell), glm::vec2(0, -kCell)}) {
+                    glm::vec3 next(from.x + kCell * static_cast<float>(std::lround((p.x + step.x - from.x) / kCell)), p.y, from.z + kCell * static_cast<float>(std::lround((p.z + step.y - from.z) / kCell)));
+                    if (std::hypot(next.x - center.x, next.z - center.z) > reach || !ground(next, height) || std::fabs(height - p.y) > 0.40f)
+                        continue;
+                    next.y = height;
+                    if (seen.count(key(next)))
+                        continue;
+                    if (world.castAll(p + glm::vec3(0, 0.80f, 0), next + glm::vec3(0, 0.80f, 0), 0.27f) < 1.0f
+                        || world.castAll(p + glm::vec3(0, 1.45f, 0), next + glm::vec3(0, 1.45f, 0), 0.25f) < 1.0f)
+                        continue;
+                    seen.insert(key(next));
+                    queue.push_back(next);
+                }
+            }
+            for (const auto& item : points.items()) {
+                const glm::vec3 goal = at(item.value());
+                float best = 1.0e9f;
+                for (const glm::vec3& p : queue)
+                    best = std::min(best, glm::length(p - goal));
+                if (best > 1.6f) {
+                    reachable = false;
+                    log::error("%s : %s hors d'atteinte (%.1f m, %d cases)", place.at("name").get<std::string>().c_str(), item.key().c_str(), static_cast<double>(best), static_cast<int>(queue.size()));
+                }
+            }
+        }
+    }
+    check(reachable, "tous les points des lieux s'atteignent a pied");
     // Un point dans chaque quartier : le sol tient Luca.
     bool held = true;
     const glm::vec2 places[] = {{150, -100}, {640, 260}, {1250, 350}, {-1150, -1400}, {-600, 900}, {1500, -420}, {-1500, 100}};

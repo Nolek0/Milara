@@ -178,7 +178,7 @@ void CityLife::update(const Luca& luca, const View& view, float seconds)
 
     // Bousculer quelqu'un en courant.
     bumpWait_ -= seconds;
-    if (bumpWait_ <= 0.0f && glm::length(luca.velocity) > 2.2f) {
+    if (bumpWait_ <= 0.0f && !luca.driving && glm::length(luca.velocity) > 2.2f) {
         for (const mai::PedAgent& ped : world_.peds()) {
             if (ped.active && mai::dist(ped.pos, {luca.position.x, luca.position.z}) < 0.75f) {
                 mai::GameEvent event;
@@ -351,6 +351,75 @@ void CityLife::punch()
     events_.push(event);
 }
 
+std::vector<CharacterModel*> CityLife::models() const
+{
+    std::vector<CharacterModel*> out;
+    for (const auto& model : models_)
+        out.push_back(model.get());
+    return out;
+}
+
+void CityLife::alert(int level)
+{
+    if (!ready_)
+        return;
+    for (int i = 0; i < level * 3 && world_.wanted().level < level; ++i)
+        world_.addCrime(mai::EventType::Gunshot, {luca_.position.x, luca_.position.z}, true);
+}
+
+int CityLife::takeCar(const glm::vec3& near, glm::vec3& place, float& yaw)
+{
+    if (!ready_ || carModels_.empty())
+        return -1;
+    int best = -1;
+    float close = 3.6f;
+    const std::vector<mai::CarAgent>& cars = world_.cars();
+    for (std::size_t i = 0; i < cars.size(); ++i) {
+        const float away = mai::dist(cars[i].pos, {near.x, near.z});
+        if (cars[i].active && !cars[i].police && cars[i].speed < 5.0f && away < close) {
+            close = away;
+            best = static_cast<int>(i);
+        }
+    }
+    if (best < 0)
+        return -1;
+    const mai::CarAgent& car = cars[static_cast<std::size_t>(best)];
+    place = {car.pos.x, groundHeight(car.pos.x, car.pos.z), car.pos.z};
+    yaw = 1.5707963f - car.heading;
+    const int model = carModels_[(car.id * 2654435761u >> 9) % carModels_.size()];
+    mai::GameEvent event;
+    event.type = mai::EventType::VehicleJacked;
+    event.source = mai::kPlayerId;
+    event.target = car.id;
+    event.position = {place.x, place.y, place.z};
+    events_.push(event);
+    world_.despawnCar(best);
+    return model;
+}
+
+void CityLife::runOver(const glm::vec3& place, float yaw, float speed)
+{
+    if (!ready_ || std::fabs(speed) < 3.5f || bumpWait_ > 0.0f)
+        return;
+    const glm::vec2 ahead(std::sin(yaw), std::cos(yaw));
+    for (const mai::PedAgent& ped : world_.peds()) {
+        if (!ped.active || ped.carSeat >= 0)
+            continue;
+        const glm::vec2 to(ped.pos.x - place.x, ped.pos.z - place.z);
+        if (std::fabs(glm::dot(to, ahead)) > 2.5f || std::fabs(to.x * ahead.y - to.y * ahead.x) > 1.15f)
+            continue;
+        mai::GameEvent event;
+        event.type = mai::EventType::VehicleHit;
+        event.source = mai::kPlayerId;
+        event.target = ped.id;
+        event.position = {ped.pos.x, place.y, ped.pos.z};
+        event.strength = std::min(std::fabs(speed) / 10.0f, 1.5f);
+        events_.push(event);
+        bumpWait_ = 0.6f;
+        return;
+    }
+}
+
 bool CityLife::hitLuca()
 {
     const bool was = hit_;
@@ -413,6 +482,7 @@ mai::PlayerState CityLife::player() const
     state.heading = 1.5707963f - luca_.yaw;
     state.crouching = luca_.crouched;
     state.sprinting = luca_.sprinting;
+    state.inVehicle = luca_.driving;
     return state;
 }
 
