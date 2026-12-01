@@ -29,7 +29,7 @@ const void* offset(std::size_t bytes)
 }
 
 template <typename T>
-bool readAll(std::ifstream& stream, std::vector<T>& out, std::size_t count)
+bool readAll(std::istream& stream, std::vector<T>& out, std::size_t count)
 {
     out.resize(count);
     stream.read(reinterpret_cast<char*>(out.data()), static_cast<std::streamsize>(count * sizeof(T)));
@@ -53,19 +53,23 @@ bool ModelData::bounds(const std::string& path, glm::vec3& low, glm::vec3& high)
 bool ModelData::load(const std::string& path)
 {
     std::ifstream stream(path, std::ios::binary);
-    Header h;
-    if (!stream || !stream.read(reinterpret_cast<char*>(&h), sizeof(h))
-        || std::memcmp(h.magic, "MILM", 4) != 0 || h.version != 2
-        || h.vertices > 4000000u || h.indices > 12000000u) {
+    if (!stream || !read(stream)) {
         log::error("Modele illisible : %s", path.c_str());
         return false;
     }
+    return true;
+}
+
+bool ModelData::read(std::istream& stream)
+{
+    Header h;
+    if (!stream.read(reinterpret_cast<char*>(&h), sizeof(h)) || std::memcmp(h.magic, "MILM", 4) != 0 || h.version != 2
+        || h.vertices > 4000000u || h.indices > 12000000u)
+        return false;
     low = {h.low[0], h.low[1], h.low[2]};
     high = {h.high[0], h.high[1], h.high[2]};
     bool ok = readAll(stream, vertices, h.vertices) && readAll(stream, indices, h.indices);
     ok = ok && std::all_of(indices.begin(), indices.end(), [&](unsigned i) { return i < h.vertices; });
-    if (!ok)
-        log::error("Modele abime : %s", path.c_str());
     return ok;
 }
 

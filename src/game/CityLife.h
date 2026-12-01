@@ -14,6 +14,7 @@
 namespace milara {
 
 class PhysicsWorld;
+class VehicleSet;
 
 // La vie de la ville : passants et voitures menes par l'IA (dossier ai/).
 class CityLife : public mai::WorldView {
@@ -27,7 +28,7 @@ public:
         bool driving = false;
     };
 
-    bool init(const ClipSet* clips, PhysicsWorld* world, const std::vector<std::string>& propModels);
+    bool init(const ClipSet* clips, PhysicsWorld* world);
     void shutdown();
     bool ready() const { return ready_; }
 
@@ -39,8 +40,20 @@ public:
     const mai::NavGraph& graph() const { return graph_; }
     std::vector<CharacterModel*> models() const;
     void alert(int level);           // la police cherche Luca
-    // Luca prend la voiture de l'IA la plus proche. Renvoie le modele, ou -1.
-    int takeCar(const glm::vec3& near, glm::vec3& place, float& yaw);
+    // Les voitures de l'IA a dessiner cette image.
+    struct Traffic {
+        unsigned id = 0;
+        glm::vec3 place{0.0f};
+        float yaw = 0.0f;
+        float speed = 0.0f;
+        float steer = 0.0f;
+        float seconds = 0.0f;
+        bool police = false;
+    };
+    const std::vector<Traffic>& traffic() const { return traffic_; }
+    void setVehicles(const VehicleSet* set) { vehicles_ = set; }
+    // Luca prend la voiture de l'IA la plus proche, si elle est presque arretee.
+    bool takeCar(const glm::vec3& near, glm::vec3& place, float& yaw, unsigned& id, bool& police);
     void runOver(const glm::vec3& place, float yaw, float speed); // la voiture de Luca touche des passants
     int stars() const { return ready_ ? world_.wanted().level : 0; }
     int pedestrians() const { return shownPeople_; }
@@ -48,8 +61,6 @@ public:
     float milliseconds() const { return milliseconds_; }
 
     void collect(std::vector<CharacterInstance*>& people) const;
-    // Voitures a dessiner : numero du modele d'objet, et place.
-    const std::vector<std::pair<int, glm::mat4>>& carPlaces() const { return carPlaces_; }
 
     // Ce que l'IA demande au jeu.
     mai::RayResult raycast(const mai::Vec3& from, const mai::Vec3& to) const override;
@@ -86,8 +97,9 @@ private:
     mutable mai::EventQueue<64> events_;
     std::vector<std::unique_ptr<CharacterModel>> models_;
     std::vector<std::unique_ptr<Body>> bodies_;
-    std::vector<int> carModels_;
-    std::vector<std::pair<int, glm::mat4>> carPlaces_;
+    const VehicleSet* vehicles_ = nullptr;
+    std::vector<Traffic> traffic_;
+    std::unordered_map<unsigned, float> headings_; // pour le braquage des roues
     mutable std::unordered_map<long long, float> ground_;
     Luca luca_;
     View view_;

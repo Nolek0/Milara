@@ -391,7 +391,7 @@ void Story::enterStep(const Now& now, Wishes& wishes)
     }
     if (type == "car") {
         wishes.car = true;
-        wishes.carModel = s.value("model", std::string("berline_1"));
+        wishes.carModel = s.value("model", std::string("v_corsara"));
         wishes.carAt = point(s);
         wishes.carYaw = heading(s);
     }
@@ -778,7 +778,7 @@ Story::Wishes Story::update(const Now& now)
             return wishes;
         }
     }
-    if (pilot_ && hasTarget_ && (type == "go" || type == "use" || type == "talk" || (type == "drive" && !now.driving)) && stepTime_ > 0.0f && flat(now.luca, target_) > 1.5f) {
+    if (pilot_ && hasTarget_ && (type == "go" || type == "use" || type == "talk" || (type == "drive" && !now.busy)) && stepTime_ > 0.0f && flat(now.luca, target_) > 1.5f) {
         wishes.move = true;
         wishes.to = target_ + glm::vec3(0.5f, 0.1f, 0.5f);
         wishes.yaw = now.lucaYaw;

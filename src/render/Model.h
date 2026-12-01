@@ -5,6 +5,7 @@
 #include <glad/glad.h>
 #include <glm/glm.hpp>
 
+#include <istream>
 #include <string>
 #include <vector>
 
@@ -26,6 +27,7 @@ struct ModelData {
 
     static bool bounds(const std::string& path, glm::vec3& low, glm::vec3& high); // sans lire le reste
     bool load(const std::string& path); // faux si le fichier est absent ou abime
+    bool read(std::istream& stream);    // au milieu d'un fichier plus grand
 };
 
 // Carte du sol d'un carre de ville : rues, marquages, herbe et eau.

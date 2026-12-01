@@ -139,6 +139,7 @@ struct PhysicsWorld::Impl {
     ~Impl() { remove(false); }
 
     std::vector<JPH::BodyID> movers;
+    std::vector<glm::vec3> moverHalf;
     float jump = 0.0f; // saut demande, en m/s
 
     void moveCharacter()
@@ -303,6 +304,12 @@ void PhysicsWorld::moveMover(int index, glm::vec3 center, float yaw, glm::vec3 h
             JPH::EMotionType::Kinematic, layer::moving);
         body = bodies.CreateAndAddBody(settings, JPH::EActivation::Activate);
         return;
+    }
+    if (i >= impl_->moverHalf.size())
+        impl_->moverHalf.resize(i + 1, glm::vec3(0.0f));
+    if (glm::length(impl_->moverHalf[i] - half) > 0.02f) { // autre voiture, autre taille
+        impl_->moverHalf[i] = half;
+        bodies.SetShape(body, new JPH::BoxShape(JPH::Vec3(half.x, half.y, half.z), 0.05f), false, JPH::EActivation::Activate);
     }
     const JPH::Vec3 step(place - bodies.GetPosition(body));
     if (step.Length() > 3.0f || seconds <= 0.0f)

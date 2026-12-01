@@ -96,3 +96,18 @@ En fin de nuit, la tour bride tout affichage à 5,4 FPS (écran en veille), mêm
 
 # À vérifier en premier sur la Switch Lite
 Les FPS en ville et dans la villa, la mémoire au chargement (84 Mo de matières), le temps de démarrage.
+
+# 1er décembre, les véhicules
+
+- **24 véhicules** dessinés par `tools/vehicules.py`, tous avec 3 ou 5 portes : citadines, berlines, break, SUV, 4x4, coupé, cabriolet, pick-up, fourgon, monospace, ancienne, taxi, police, ambulance, supercar, trois voitures de course (Fulmine GT, Rondine R, Vento LM) et quatre camions (caisse, benne, citerne, plateau). Marques et formes inventées.
+- Chaque véhicule a quatre versions : complète (14 000 à 18 000 triangles, portes et vitres séparées, habitacle, moins de 12 m, trois à la fois), moyenne (environ 2 500), de loin (400 à 900). Roues et volant à part.
+- **X** (le bouton du haut, le triangle des autres manettes) : monter, ouvrir une portière arrière ou le coffre, descendre. Toutes les voitures se prennent : garées, arrêtées dans la circulation, de mission.
+- **Conduite** : puissance, poids, adhérence, boîte et régime propres à chaque modèle (`vehicules.json`), caisse sur ressorts, dérapage au frein à main.
+- **Fumée** : échappement, pneus, chocs, échappement vertical noir des camions. Traces de pneus au sol.
+- **Son** : moteur calculé en direct (cylindres, régime, charge), pneus, vent, démarreur, portières, chocs, klaxon (L). Aucun fichier son.
+- **Vue intérieure** : clic du stick droit.
+- Les collisions des voitures garées sont faites par le jeu (22 plus proches), plus par la ville : elles peuvent donc partir.
+- Essais : `--garage` (toutes les voitures), `--garage saetta`, `--garage saetta:dedans`, `--garage saetta:fumee`, `--garage tour` (monte, roule et descend tout seul).
+- Rareté : les voitures de course apparaissent très rarement dans les rues.
+
+Pas fait : dégâts visibles, phares allumés, aiguilles qui bougent sur le compteur, passagers et conducteurs visibles dans les voitures du trafic, achat de voitures. Matières : 37, 103 Mo.

@@ -16,6 +16,7 @@ public:
     void move(float speed, bool onGround, bool crouched);
     void idle(const std::string& clip);                 // animation d'attente
     void play(const std::string& clip, float from = 0.0f); // une fois, par-dessus le reste
+    void playWithin(const std::string& clip, float seconds); // une fois, dans cette duree
     void talk(bool on) { talking_ = on; }
     void emotion(const std::string& name) { mood_ = name; }
 
@@ -63,6 +64,7 @@ private:
     float airAmount_ = 0.0f;
     float crouchAmount_ = 0.0f;
     float onceTime_ = 0.0f;
+    float onceSpeed_ = 1.0f;
     float onceAmount_ = 0.0f;
     float blink_ = 1.0f;
     float clock_ = 0.0f;

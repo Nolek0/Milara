@@ -4,6 +4,7 @@
 #include "render/Graphics.h"
 #include "render/InstancedMesh.h"
 #include "render/Materials.h"
+#include "render/Particles.h"
 #include "render/Model.h"
 #include "render/ModelStreamer.h"
 #include "render/PostProcess.h"
@@ -35,11 +36,22 @@ public:
     // Morceau de ville, limites connues d'avance. ground : carte du sol, vide sinon.
     bool addSector(const std::string& file, float range, const std::string& ground, const glm::vec3& low, const glm::vec3& high);
     // Objets repetes (arbres, lampadaires), tous en memoire, dessines pres de la camera.
+    unsigned instanceBuffer() const { return arenaBuffer_; }
+    // Voitures garees de la ville (objets "v_...").
+    std::size_t parkedCount() const { return parked_.size(); }
+    int parkedModel(std::size_t i) const;
+    const glm::mat4& parkedPlace(std::size_t i) const;
+    void colorParked(std::size_t i, const glm::vec3& color);
+    void hideParked(std::size_t i, bool hidden);
+    // Morceaux de vehicules de l'image, et version de loin.
+    void hero(const StaticModel& model, const glm::mat4& place, const glm::vec3& color, bool glass);
+    void far(int model, const glm::mat4& place, const glm::vec3& color, bool drawn, bool shadow);
+    bool sees(const glm::vec3& center, float radius) const;
+    Particles& particles() { return particles_; }
     void setQuality(const Quality& quality) { quality_ = quality; }
     bool loadProps(const std::vector<std::string>& models, const std::vector<float>& ranges, const std::vector<std::string>& near,
         const std::string& file);
     // Objets en mouvement de cette image (voitures) : numero du modele d'objet, et place.
-    void setMoving(const std::vector<std::pair<int, glm::mat4>>& places) { moving_ = places; }
     // Charge et libere les morceaux autour de ce point. wait : attend que tout soit la.
     void stream(const glm::vec3& position, bool wait);
     void draw(const View& view, const std::vector<BoxInstance>& boxes,
@@ -118,6 +130,7 @@ private:
     float propFar_ = 0.0f;
     std::vector<StaticModel> propNear_; // versions detaillees, pour les objets proches
     std::vector<bool> propLeafy_;
+    std::vector<bool> propCar_;
     std::vector<std::vector<BoxInstance>> propNearVisible_;
     std::vector<std::vector<BoxInstance>> propVisible_;
     std::vector<std::vector<BoxInstance>> propCasters_[3]; // par distance : pres, milieu, loin
@@ -132,7 +145,30 @@ private:
     void sendProps();
     Quality quality_;
     std::vector<PropCell> propCells_;
-    std::vector<std::pair<int, glm::mat4>> moving_;
+    struct Moving {
+        int model = 0;
+        BoxInstance place;
+        bool drawn = true;
+        bool shadow = true;
+    };
+    std::vector<Moving> moving_;
+    struct Hero {
+        const StaticModel* model = nullptr;
+        BoxInstance place;
+        bool glass = false;
+        int first = 0;
+    };
+    std::vector<Hero> heroes_;
+    struct Bunch { // memes morceaux, dessines d'un coup
+        const StaticModel* model = nullptr;
+        int first = 0;
+        int count = 0;
+        bool glass = false;
+    };
+    std::vector<Bunch> bunches_;
+    std::vector<std::pair<std::size_t, std::size_t>> parked_; // carre, objet
+    Particles particles_;
+    Shader glassShader_;
     float time_ = 0.0f;
     int triangles_ = 0;
     int drawn_ = 0;

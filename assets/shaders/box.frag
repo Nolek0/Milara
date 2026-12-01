@@ -341,6 +341,7 @@ void main()
     float polish = 0.0;
     float sky = 1.0; // occlusion ambiante
     float shine = 0.08; // part de reflet vue de face
+    float glassy = 0.0;
     bool photos = uPhotos > 0.5;
 
     if (material == 4) { // lumiere : enseignes, lampadaires
@@ -375,11 +376,15 @@ void main()
                 shine = 0.42;
             } else if (vLayer > 72.5) { // vitre de voiture, lisse
                 albedo = vec3(0.010, 0.012, 0.014);
+#ifdef GLASS
+                glassy = 1.0;
+#endif
                 polish = 0.92;
                 gloss = 1.0;
                 shine = 0.10;
             } else if (vLayer > 71.5) { // carrosserie vernie
-                albedo = vShade * vShade * 0.55 + vShade * 0.04;
+                vec3 coatColor = vShade * vColor.rgb;
+                albedo = coatColor * coatColor * 0.55 + coatColor * 0.04;
                 polish = 0.82;
                 gloss = 0.75;
                 shine = 0.04;
@@ -431,6 +436,10 @@ void main()
             albedo = texel.rgb * vShade;
             polish = texel.a;
             gloss = smoothstep(0.9, 0.98, texel.a);
+            if (vLayer > 32.5 && vLayer < 34.5) { // phares et feux : sous une glace
+                gloss = 0.55;
+                albedo *= 1.6;
+            }
             bool leafy = vLayer > 25.5 && vLayer < 27.5;
             if (leafy) {
 #ifdef LEAVES
@@ -527,5 +536,13 @@ void main()
         float fog = 1.0 - exp(-distance * distance * 0.0000035);
         color = mix(color, vec3(0.80, 0.66, 0.50), clamp(fog, 0.0, 1.0));
     }
+#ifdef GLASS
+    if (glassy > 0.5) {
+        vec3 toCamera = normalize(uCamera - vWorld);
+        float edge = pow(1.0 - max(dot(n, toCamera), 0.0), 4.0);
+        oColor = vec4(mix(color, mirrored(reflect(-toCamera, n)), 0.35 + 0.5 * edge), 0.26 + 0.60 * edge);
+        return;
+    }
+#endif
     oColor = vec4(color, 1.0);
 }

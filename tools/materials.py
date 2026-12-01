@@ -35,4 +35,11 @@ LAYERS = {
     "foliage": {"scale": 0.9},  # couche 27 : feuillage serre
     "coat": {"scale": 1.0},  # couche 28 : metal peint et plastique
     "bronze": {"photo": "metal_plate_02", "scale": 2.0, "neutral": True},
+    "leather": {"photo": "brown_leather", "scale": 0.45, "neutral": True},
+    "carbon": {"scale": 0.25},
+    "gauges": {"scale": 0.0},  # compteurs en haut, ecran en bas
+    "headlamp": {"scale": 0.0},
+    "tailamp": {"scale": 0.0},
+    "grille": {"scale": 0.4},
+    "tyre": {"scale": 0.0},
 }

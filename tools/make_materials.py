@@ -87,7 +87,109 @@ def layer(name, spec):
             g = (g + np.roll(g, 1, 0) + np.roll(g, 1, 1) + np.roll(g, (1, 1), (0, 1))) / 4
         g = (g - g.mean()) / g.std()
         return np.repeat(np.clip(0.74 + 0.012 * g, 0, 1)[..., None], 3, -1), slope(g, 0.10), np.full((SIZE, SIZE), 0.45)
+    made = automobile(name)
+    if made is not None:
+        return made
     raise ValueError(name)
+
+
+def automobile(name):
+    """Matieres dessinees pour les vehicules."""
+    y, x = np.mgrid[0:SIZE, 0:SIZE] / SIZE
+    full = lambda v: np.full((SIZE, SIZE), float(v))
+    if name == "carbon":
+        u, v = (x * 24).astype(int), (y * 24).astype(int)
+        warp = ((u + v) % 4) < 2
+        fine = np.where(warp, np.sin(x * 24 * 2 * np.pi * 5), np.sin(y * 24 * 2 * np.pi * 5)) * 0.5 + 0.5
+        fu, fv = (x * 24) % 1, (y * 24) % 1
+        bump = np.where(warp, np.sin(fv * np.pi), np.sin(fu * np.pi))
+        c = (0.16 + 0.12 * bump) * (0.85 + 0.15 * fine) + np.where(warp, 0.05, 0.0)
+        return np.repeat(c[..., None], 3, -1), slope(bump, 1.6), full(0.85)
+    if name == "gauges":
+        c = np.zeros((SIZE, SIZE, 3)) + 0.02
+
+        def ring(cx, cy, r, w, col):
+            c[np.abs(np.hypot(x - cx, y - cy) - r) < w] = col
+
+        def needle(cx, cy, r, ang, col):
+            dx, dy = np.sin(ang), np.cos(ang)
+            t = (x - cx) * dx + (y - cy) * dy
+            n = np.abs((x - cx) * dy - (y - cy) * dx)
+            c[(t > -0.02) & (t < r) & (n < 0.0035 * (1.3 - t / r))] = col
+
+        for cx, ang in ((0.26, 4.3), (0.74, 3.7)):
+            ring(cx, 0.26, 0.185, 0.006, (0.55, 0.57, 0.60))
+            for k in range(41):
+                a = 0.85 + 4.6 * k / 40
+                r0 = 0.15 if k % 5 == 0 else 0.162
+                dx, dy = np.sin(a), np.cos(a)
+                t = (x - cx) * dx + (y - 0.26) * dy
+                n = np.abs((x - cx) * dy - (y - 0.26) * dx)
+                red = cx > 0.5 and k > 33
+                c[(t > r0) & (t < 0.176) & (n < (0.003 if k % 5 == 0 else 0.0016))] = (0.95, 0.15, 0.08) if red else (0.95, 0.95, 0.92)
+            needle(cx, 0.26, 0.165, ang, (1.0, 0.30, 0.10))
+            c[np.hypot(x - cx, y - 0.26) < 0.022] = (0.12, 0.12, 0.13)
+        c[(np.abs(x - 0.5) < 0.035) & (y > 0.12) & (y < 0.40)] = (0.03, 0.10, 0.14)
+        for k in range(6):
+            c[(np.abs(x - 0.5) < 0.025) & (np.abs(y - (0.16 + 0.04 * k)) < 0.010)] = (0.25, 0.75, 0.85) if k > 1 else (0.1, 0.3, 0.35)
+        s = y > 0.5  # ecran : une petite carte
+        c[s] = (0.06, 0.09, 0.12)
+        yy = (y - 0.5) * 2
+        for a, b, w in ((0.3, 0.8, 0.012), (-0.5, 1.1, 0.010), (1.4, 0.05, 0.014), (0.0, 0.55, 0.008), (-1.8, 1.6, 0.010)):
+            c[s & (np.abs(yy - (a * x + b - 0.3)) < w)] = (0.45, 0.50, 0.55)
+        c[s & (np.abs(yy - (0.9 * x + 0.05)) < 0.013)] = (0.95, 0.70, 0.20)
+        c[s & (np.hypot(x - 0.5, yy - 0.5) < 0.035)] = (0.25, 0.65, 1.0)
+        c[s & ((x < 0.02) | (x > 0.98) | (yy < 0.04) | (yy > 0.96))] = (0.01, 0.01, 0.01)
+        return c, flat_normal(), full(0.7)
+    if name == "headlamp":  # u : de l'exterieur vers l'interieur
+        c = np.zeros((SIZE, SIZE, 3)) + np.array([0.16, 0.17, 0.18])
+        c *= (0.8 + 0.4 * (np.sin(x * 90) * 0.5 + 0.5))[..., None]
+        h = np.zeros((SIZE, SIZE))
+        for cx, r in ((0.30, 0.30), (0.70, 0.24)):
+            d = np.hypot((x - cx) * 1.25, y - 0.52)
+            c[d < r] = np.array([0.45, 0.46, 0.48])
+            c[d < r * 0.90] = np.array([0.10, 0.10, 0.11])
+            lens = d < r * 0.78
+            glow = np.clip(1 - d / (r * 0.78), 0, 1)
+            c = np.where(lens[..., None], np.array([0.75, 0.80, 0.86]) * (0.45 + 0.75 * glow[..., None]), c)
+            h = np.where(lens, np.sqrt(np.clip(1 - (d / (r * 0.78)) ** 2, 0, 1)), h)
+        c[(y > 0.80) & (y < 0.93) & (x > 0.06) & (x < 0.94)] = (0.95, 0.96, 0.98)
+        c[(y < 0.05) | (y > 0.97) | (x < 0.025) | (x > 0.975)] = (0.02, 0.02, 0.02)
+        return np.clip(c, 0, 1), slope(h, 10.0), full(0.90)
+    if name == "tailamp":
+        cells = (np.sin(x * 2 * np.pi * 26) * np.sin(y * 2 * np.pi * 20)) * 0.5 + 0.5
+        c = (np.zeros((SIZE, SIZE, 3)) + np.array([0.42, 0.015, 0.012])) * (0.7 + 0.5 * cells)[..., None]
+        c[(np.abs(y - 0.30) < 0.10) & (x > 0.06) & (x < 0.94)] = (0.85, 0.06, 0.04)
+        c[(np.abs(y - 0.72) < 0.12) & (x > 0.06) & (x < 0.42)] = (0.80, 0.34, 0.04)
+        c[(np.abs(y - 0.72) < 0.12) & (x > 0.50) & (x < 0.80)] = (0.75, 0.75, 0.74)
+        c[(y < 0.05) | (y > 0.95) | (x < 0.03) | (x > 0.97)] = (0.02, 0.01, 0.01)
+        return np.clip(c, 0, 1), slope(cells, 1.2), full(0.88)
+    if name == "grille":  # nid d'abeilles
+        qx, qy = x * 14, y * 14
+        best = np.full((SIZE, SIZE), 9.0)
+        for o in (0, 0.5):
+            dx = np.abs((qx + o) % 1 - 0.5)
+            dy = np.abs((qy + o) % 1 - 0.5)
+            best = np.minimum(best, np.maximum(dx * 1.15 + dy * 0.6, dy * 1.2))
+        bar = best > 0.36
+        c = np.where(bar[..., None], np.array([0.17, 0.17, 0.18]), np.array([0.015, 0.015, 0.016]))
+        return c * 1.0, slope(np.where(bar, 1.0, 0.0), 1.5), np.where(bar, 0.55, 0.1)
+    if name == "tyre":  # v : d'un flanc a l'autre ; u : un dixieme de tour
+        c = np.full((SIZE, SIZE), 0.17)
+        h = np.full((SIZE, SIZE), 1.0)
+        tread = np.abs(y - 0.5) < 0.17
+        for k in (0.40, 0.47, 0.53, 0.60):
+            c[np.abs(y - k) < 0.008] = 0.05
+            h[np.abs(y - k) < 0.008] = 0.0
+        sl = ((x * 6 + np.abs(y - 0.5) * 9) % 1) < 0.13
+        c[tread & sl] = 0.06
+        h[tread & sl] = 0.0
+        for k in (0.16, 0.20, 0.80, 0.84):
+            c[np.abs(y - k) < 0.004] = 0.24
+        c[(np.abs(np.abs(y - 0.5) - 0.40) < 0.035) & (((x * 9) % 1) < 0.62) & (((x * 2) % 1) < 0.6)] = 0.27
+        grain = 1 + 0.14 * (rng.random((SIZE, SIZE)) - 0.5)
+        return np.repeat((c * grain)[..., None], 3, -1), slope(h, 2.5), full(0.22)
+    return None
 
 
 def leaves(cut):

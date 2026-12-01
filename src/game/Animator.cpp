@@ -94,8 +94,16 @@ void Animator::idle(const std::string& clip)
     }
 }
 
+void Animator::playWithin(const std::string& clip, float seconds)
+{
+    play(clip);
+    if (once_)
+        onceSpeed_ = once_->seconds() / std::max(seconds, 0.1f);
+}
+
 void Animator::play(const std::string& clip, float from)
 {
+    onceSpeed_ = 1.0f;
     const ClipSet::Clip* found = clips_->find(clip);
     if (!found)
         return;
@@ -221,12 +229,12 @@ void Animator::update(float seconds, const glm::mat4& transform, CharacterInstan
         mix(work_, other_, airAmount_ * 0.9f);
     }
     if (once_) {
-        onceTime_ += seconds;
+        onceTime_ += seconds * onceSpeed_;
         const float left = once_->seconds() - onceTime_;
         if (left <= 0.0f) {
             once_ = nullptr;
         } else {
-            onceAmount_ = std::min({onceTime_ / 0.15f, left / 0.25f, 1.0f});
+            onceAmount_ = std::min({onceTime_ / (0.15f * onceSpeed_), left / (0.25f * onceSpeed_), 1.0f});
             sample(*once_, onceTime_, other_);
             other_.hips.x = other_.hips.z = 0.0f; // sur place
             mix(work_, other_, onceAmount_);

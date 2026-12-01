@@ -563,8 +563,8 @@ def villa_ferrante(p):
         p.shelf(14.6, -2.2 + 2.2 * k, 0.1, 2.0, 0.4, 2.2, math.pi, "bouteilles", 20 + k)
         p.shelf(8.0, -2.2 + 2.2 * k, 0.1, 2.0, 0.4, 2.2, 0, "bouteilles", 30 + k)
     p.table(4.0, 5, 0.1, 1.8, 0.9)
-    p.add_prop("berline_1", -10.5, 2.5, 0.1, -math.pi / 2)
-    p.add_prop("citadine_5", -13.2, 10.5, 0.1, -math.pi / 2)
+    p.add_prop("v_imperatore", -10.5, 2.5, 0.1, -math.pi / 2)
+    p.add_prop("v_classica", -13.2, 10.5, 0.1, -math.pi / 2)
     p.shelf(-6.5, 12, 0.1, 2.4, 0.4, 2.0, math.pi, "divers", 40)
     for s in (-1, 1):
         for k in range(3):
@@ -600,8 +600,8 @@ def garage_marco(p):
     p.wall(5, 1, 9, 1, 0.1, 4.8, [])
     p.upper(-9.2, -6.2, 9.2, 8.2, 4.9, 4.9, (0.8, 0.7, 0.6), hip=False)
     p.car_lift(-5.0, 3.2, 0.1, math.pi / 2)
-    p.add_prop("citadine_2", -5.0, 3.2, 0.85, math.pi / 2)
-    p.add_prop("berline_3", -1.0, 2.8, 0.1, math.pi / 2)
+    p.add_prop("v_pulce", -5.0, 3.2, 0.85, math.pi / 2)
+    p.add_prop("v_saetta", -1.0, 2.8, 0.1, math.pi / 2)
     p.counter(-3, 7.5, 0.1, 6, 0.7, yaw=-math.pi / 2, top="planks", body="metal", tint=(0.4, 0.4, 0.4))
     p.shelf(-8.7, 4, 0.1, 2.6, 0.45, 2.2, 0, "divers", 50)
     p.shelf(-8.7, 0.8, 0.1, 2.6, 0.45, 2.2, 0, "divers", 51)
@@ -784,7 +784,7 @@ def fourriere(p):
     p.table(-16, -11, 0.1, 1.4, 0.8)
     p.chair(-16, -12, 0.1, math.pi / 2)
     p.cabinet(-17.6, -9.4, 0.1, 1.2, 0.5, 1.6, 0, "coat", (0.42, 0.44, 0.46))
-    names = ["citadine_0", "berline_3", "fourgon_0", "citadine_5", "berline_4", "citadine_3", "berline_0", "citadine_2", "berline_1", "fourgon_4"]
+    names = ["v_rondine", "v_corsara", "v_carico", "v_pulce", "v_viaggio", "v_montagna", "v_taxi", "v_famiglia", "v_mulo", "v_classica"]
     for k in range(9):
         p.add_prop(names[k % 10], -16 + 4.0 * k, 10.5, 0, math.pi / 2)
         if k > 1:
@@ -810,7 +810,7 @@ def entrepot_varrone(p):
     for k in range(2):
         p.add_prop(f"conteneur_{k}", -5.5, 4 + 7 * k, 0.1, math.pi / 2)
         p.block(-6.8, 1 + 7 * k, -4.2, 7 + 7 * k, 0.1, 2.7)
-    p.add_prop("fourgon_0", -11.5, -8.5, 0.1, math.pi / 2)
+    p.add_prop("v_titano", -11.5, -8.5, 0.1, math.pi / 2)
     p.table(16, -9, 0.1, 1.8, 0.9)
     p.chair(16, -10, 0.1, math.pi / 2)
     p.shelf(19.6, -6, 0.1, 2.2, 0.4, 2.2, math.pi, "divers", 180)

@@ -1,5 +1,6 @@
 #include "game/Vehicle.h"
 
+#include "game/VehicleSet.h"
 #include "physics/PhysicsWorld.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -11,20 +12,27 @@ namespace milara {
 
 namespace {
 constexpr float kPi = 3.14159265f;
-constexpr float kTop = 36.0f;     // m/s, 130 km/h
-constexpr float kReverse = 8.0f;
-constexpr float kWheelBase = 2.7f;
-constexpr float kNose = 1.45f;    // du centre aux boules de collision
-constexpr float kBall = 0.62f;
-constexpr float kBallHeight = 0.95f;
+constexpr int kGears = 6;
+// Part de la vitesse maximale atteinte en bout de chaque rapport.
+constexpr float kGearTop[kGears] = {0.20f, 0.34f, 0.50f, 0.67f, 0.84f, 1.02f};
+
+float smooth(float rate, float seconds)
+{
+    return 1.0f - std::exp(-rate * seconds);
+}
 }
 
-void Vehicle::place(int which, const glm::vec3& where, float angle)
+void Vehicle::place(const VehicleType* kind, int which, const glm::vec3& where, float angle, const glm::vec3& paint)
 {
-    model = which;
+    *this = Vehicle{};
+    type = kind;
+    index = which;
     position = where;
     yaw = angle;
-    speed = steer_ = slide_ = pitch_ = roll_ = fall_ = crash = 0.0f;
+    color = paint;
+    doors.assign(kind->parts.size(), 0.0f);
+    wanted.assign(kind->parts.size(), 0.0f);
+    rpm = kind->idle;
 }
 
 glm::vec3 Vehicle::forward() const
@@ -32,7 +40,7 @@ glm::vec3 Vehicle::forward() const
     return {std::sin(yaw), 0.0f, std::cos(yaw)};
 }
 
-glm::mat4 Vehicle::transform() const
+glm::mat4 Vehicle::ground() const
 {
     glm::mat4 m = glm::translate(glm::mat4(1.0f), position);
     m = glm::rotate(m, yaw - kPi * 0.5f, glm::vec3(0, 1, 0)); // le modele regarde vers x
@@ -40,7 +48,20 @@ glm::mat4 Vehicle::transform() const
     return glm::rotate(m, roll_, glm::vec3(1, 0, 0));
 }
 
-float Vehicle::ground(const PhysicsWorld& world, const glm::vec3& at) const
+glm::mat4 Vehicle::transform() const
+{
+    glm::mat4 m = glm::translate(ground(), glm::vec3(0.0f, 0.35f, 0.0f));
+    m = glm::rotate(m, leanPitch_, glm::vec3(0, 0, 1));
+    m = glm::rotate(m, leanRoll_, glm::vec3(1, 0, 0));
+    return glm::translate(m, glm::vec3(0.0f, -0.35f, 0.0f));
+}
+
+glm::vec3 Vehicle::world(const glm::vec3& local) const
+{
+    return glm::vec3(transform() * glm::vec4(local, 1.0f));
+}
+
+float Vehicle::floorAt(const PhysicsWorld& world, const glm::vec3& at) const
 {
     const glm::vec3 high = at + glm::vec3(0.0f, 1.1f, 0.0f);
     const glm::vec3 low = at - glm::vec3(0.0f, 2.5f, 0.0f);
@@ -48,61 +69,117 @@ float Vehicle::ground(const PhysicsWorld& world, const glm::vec3& at) const
     return free < 1.0f ? glm::mix(high.y, low.y, free) - 0.12f : at.y - 2.0f;
 }
 
+void Vehicle::moveDoors(float seconds)
+{
+    for (std::size_t i = 0; i < doors.size(); ++i)
+        doors[i] += std::clamp(wanted[i] - doors[i], -2.4f * seconds, 2.2f * seconds);
+}
+
+void Vehicle::rest(const PhysicsWorld& world, float seconds)
+{
+    moveDoors(seconds);
+    running = false;
+    load = skid = 0.0f;
+    rpm = std::max(rpm - 2500.0f * seconds, 0.0f);
+    steer += (0.0f - steer) * smooth(1.5f, seconds);
+    if (std::fabs(speed) < 0.05f) {
+        speed = 0.0f;
+        if (!still_)
+            settle(world, 0.0f, 0.0f, seconds);
+        still_ = std::fabs(leanPitch_) + std::fabs(leanRoll_) + std::fabs(leanPitchSpeed_) < 0.002f;
+        return;
+    }
+    const float was = speed;
+    Controls none;
+    update(world, none, seconds);
+    speed = std::copysign(std::max(std::fabs(speed) - 2.0f * seconds, 0.0f), was);
+    running = false;
+}
+
 void Vehicle::update(const PhysicsWorld& world, const Controls& controls, float seconds)
 {
-    // Moteur, freins, air.
+    moveDoors(seconds);
+    still_ = false;
+    running = true;
+    const VehicleType& t = *type;
     const float throttle = std::clamp(controls.throttle, -1.0f, 1.0f);
-    if (throttle > 0.0f) {
-        const float push = speed < 0.0f ? 14.0f : 8.2f * (1.0f - std::max(speed, 0.0f) / kTop);
-        speed += throttle * push * seconds;
+    const float top = t.top;
+    const float before = speed;
+
+    // --- Moteur : puissance limitee par l'adherence des roues motrices ---
+    const float share = t.drive == 2 ? 1.0f : t.drive == 1 ? 0.62f : 0.56f; // poids sur les roues motrices
+    const float hold = t.grip * share;
+    float spinning = 0.0f;
+    shift_ = std::max(shift_ - seconds, 0.0f);
+    if (throttle > 0.0f && speed > -0.5f) {
+        const float engine = t.power * 1000.0f * 0.85f / (std::max(speed, 4.5f) * t.mass) * (shift_ > 0.0f ? 0.25f : 1.0f);
+        const float pull = throttle * std::min(engine, t.truck ? 2.6f : 9.5f);
+        spinning = std::clamp((pull - hold * 0.92f) / std::max(hold, 1.0f), 0.0f, 1.0f);
+        speed += std::min(pull, hold) * seconds;
+        if (speed > top)
+            speed = std::max(speed - 6.0f * seconds, top);
+    } else if (throttle > 0.0f) {
+        speed += throttle * 13.0f * seconds;
     } else if (throttle < 0.0f) {
-        speed += throttle * (speed > 0.5f ? 15.0f : 5.5f) * seconds;
-        speed = std::max(speed, -kReverse);
+        speed += throttle * (speed > 0.5f ? std::min(t.grip * 1.05f, 12.0f) : 4.5f) * seconds;
+        speed = std::max(speed, t.truck ? -6.0f : -10.0f);
     }
+    braking = throttle < 0.0f && before > 0.5f;
     if (controls.handbrake)
-        speed -= std::copysign(std::min(std::fabs(speed), 9.0f * seconds), speed);
-    const float drag = (throttle == 0.0f ? 1.6f : 0.15f) + 0.0016f * speed * speed;
+        speed -= std::copysign(std::min(std::fabs(speed), 7.5f * seconds), speed);
+    const float drag = (throttle == 0.0f ? 1.1f : 0.12f) + 0.35f * t.power * 1000.0f / (t.mass * top * top * top) * speed * speed;
     speed -= std::copysign(std::min(std::fabs(speed), drag * seconds), speed);
 
-    // Direction : braque moins a grande vitesse.
-    const float most = glm::mix(0.58f, 0.10f, std::clamp(std::fabs(speed) / 30.0f, 0.0f, 1.0f));
-    const float wanted = std::clamp(controls.steer, -1.0f, 1.0f) * most;
-    steer_ += std::clamp(wanted - steer_, -2.6f * seconds, 2.6f * seconds);
-    float rate = speed / kWheelBase * std::tan(steer_);
-    const float grip = controls.handbrake ? 14.0f : 9.5f; // acceleration laterale possible
-    if (std::fabs(rate * speed) > grip)
+    // --- Direction : braque moins a grande vitesse ---
+    const float base = std::max(t.half().x * 1.25f, 1.8f);
+    const float most = glm::mix(t.truck ? 0.62f : 0.60f, t.race ? 0.13f : 0.10f, std::clamp(std::fabs(speed) / 32.0f, 0.0f, 1.0f));
+    const float goal = std::clamp(controls.steer, -1.0f, 1.0f) * most;
+    steer += std::clamp(goal - steer, -2.8f * seconds, 2.8f * seconds);
+    float rate = speed / base * std::tan(steer);
+    const float grip = controls.handbrake ? t.grip * 1.5f : t.grip;
+    float beyond = 0.0f;
+    if (std::fabs(rate * speed) > grip) {
+        beyond = std::clamp(std::fabs(rate * speed) / grip - 1.0f, 0.0f, 1.0f);
         rate = std::copysign(grip / std::max(std::fabs(speed), 0.1f), rate);
+    }
     if (controls.handbrake && std::fabs(speed) > 6.0f)
-        slide_ += rate * speed * 0.55f * seconds;
-    slide_ *= std::exp(-(controls.handbrake ? 1.4f : 5.0f) * seconds);
+        slide_ += rate * speed * 0.60f * seconds;
+    if (t.drive == 1 && spinning > 0.05f && std::fabs(speed) > 3.0f) // propulsion : l'arriere part
+        slide_ += rate * speed * spinning * 0.5f * seconds;
+    slide_ *= std::exp(-(controls.handbrake ? 1.3f : 4.2f) * seconds);
+    const float locked = controls.handbrake && std::fabs(speed) > 2.0f ? 0.8f : 0.0f;
+    const float hard = throttle < -0.8f && speed > 8.0f ? 0.35f : 0.0f;
+    skid += (std::clamp(std::max({spinning, beyond, locked, hard, std::fabs(slide_) * 0.28f}), 0.0f, 1.0f) - skid) * smooth(10.0f, seconds);
 
-    // Tourne, sauf si un bout de la voiture entrerait dans un mur.
+    // --- Tourne, sauf si un bout de la voiture entrerait dans un mur ---
+    const float noseLength = std::max(t.half().x - 0.75f, 0.8f);
+    const float ball = std::clamp(t.half().z * 0.72f, 0.5f, 0.95f);
+    const glm::vec3 up(0.0f, std::max(0.95f, ball + 0.32f), 0.0f);
     const float turned = yaw - rate * seconds;
-    const glm::vec3 up(0.0f, kBallHeight, 0.0f);
-    const glm::vec3 nose(std::sin(turned) * kNose, 0.0f, std::cos(turned) * kNose);
-    if (world.castAll(position + up, position + up + nose, kBall) >= 1.0f && world.castAll(position + up, position + up - nose, kBall) >= 1.0f)
+    const glm::vec3 center = position + forward() * t.middle().x;
+    const glm::vec3 nose(std::sin(turned) * noseLength, 0.0f, std::cos(turned) * noseLength);
+    if (rate == 0.0f || (world.castAll(center + up, center + up + nose, ball) >= 1.0f && world.castAll(center + up, center + up - nose, ball) >= 1.0f))
         yaw = std::remainder(turned, 2.0f * kPi);
     else
         speed *= std::exp(-3.0f * seconds);
 
-    // Avance ; contre un obstacle, glisse le long ou s'arrete.
+    // --- Avance ; contre un obstacle, glisse le long ou s'arrete ---
     const glm::vec3 ahead = forward();
     const glm::vec3 right(-ahead.z, 0.0f, ahead.x);
     glm::vec3 step = (ahead * speed + right * slide_) * seconds;
     const auto free = [&](const glm::vec3& move) {
         float least = 1.0f;
-        for (const float end : {kNose, -kNose}) {
-            const glm::vec3 from = position + up + ahead * end;
+        for (const float end : {noseLength, -noseLength}) {
+            const glm::vec3 from = position + ahead * (t.middle().x + end) + up;
             // Deja au contact (trottoir, autre voiture) : une boule plus petite, pour pouvoir repartir.
-            const bool touching = world.castAll(from, from + glm::vec3(0, 0.01f, 0), kBall) < 1.0f;
-            least = std::min(least, world.castAll(from, from + move, touching ? 0.30f : kBall));
+            const bool touching = world.castAll(from, from + glm::vec3(0, 0.01f, 0), ball) < 1.0f;
+            least = std::min(least, world.castAll(from, from + move, touching ? ball * 0.5f : ball));
         }
         return least;
     };
-    const float length = glm::length(step);
-    if (length > 1e-5f) {
-        const float open = free(step);
-        if (open < 1.0f) {
+    if (glm::length(step) > 1e-5f) {
+        const float clear = free(step);
+        if (clear < 1.0f) {
             crash = std::max(crash, std::fabs(speed));
             bool slid = false;
             for (const float turn : {0.45f, -0.45f, 0.9f, -0.9f}) {
@@ -118,31 +195,83 @@ void Vehicle::update(const PhysicsWorld& world, const Controls& controls, float 
                 }
             }
             if (!slid) {
-                step *= std::max(open - 0.05f, 0.0f);
-                speed *= -0.18f;
+                step *= std::max(clear - 0.05f, 0.0f);
+                speed *= -0.16f;
                 slide_ = 0.0f;
             }
         }
         position += step;
     }
+    settle(world, rate, (speed - before) / std::max(seconds, 0.001f), seconds);
 
-    // Colle au sol, avec la pente.
-    const float front = ground(world, position + ahead * 1.3f);
-    const float rear = ground(world, position - ahead * 1.3f);
-    const float left = ground(world, position - right * 0.7f);
-    const float other = ground(world, position + right * 0.7f);
+    // --- Boite et regime, pour le son et l'aiguille ---
+    const float fast = std::fabs(speed);
+    load += ((throttle > 0.0f ? throttle : 0.0f) - load) * smooth(9.0f, seconds);
+    const float low = gear > 1 ? kGearTop[gear - 2] * top : 0.0f;
+    const float high = kGearTop[gear - 1] * top;
+    if (gear < kGears && fast > high * (0.80f + 0.18f * load) && shift_ <= 0.0f) {
+        ++gear;
+        shift_ = t.race ? 0.08f : 0.22f;
+    } else if (gear > 1 && fast < low * 0.62f && shift_ <= 0.0f) {
+        --gear;
+        shift_ = 0.12f;
+    }
+    float target = t.idle + (t.redline - t.idle) * std::clamp(fast / (kGearTop[gear - 1] * top), 0.0f, 1.0f) * 0.98f;
+    if (spinning > 0.05f)
+        target = std::max(target, t.redline * (0.55f + 0.45f * spinning));
+    if (controls.handbrake && throttle > 0.0f && fast < 3.0f) // sur place, frein serre
+        target = std::max(target, t.redline * 0.85f);
+    target = std::max(target, t.idle + load * t.redline * 0.12f);
+    rpm += (target - rpm) * smooth(throttle > 0.0f ? 7.0f : 4.5f, seconds);
+
+    spin -= speed * seconds / t.wheelRadius;
+    const float slipping = spinning > 0.05f ? spinning * 14.0f : 0.0f;
+    driveSpin = controls.handbrake && fast > 2.0f && t.drive != 0 ? driveSpin : driveSpin - (speed + slipping) * seconds / t.wheelRadius;
+    if (controls.handbrake && throttle > 0.3f && fast < 3.0f && t.drive != 0) { // roues arriere qui patinent
+        driveSpin -= 22.0f * seconds;
+        skid = std::max(skid, 0.9f * throttle);
+    }
+}
+
+// Colle au sol, avec la pente ; la caisse bouge sur ses ressorts.
+void Vehicle::settle(const PhysicsWorld& world, float rate, float push, float seconds)
+{
+    const VehicleType& t = *type;
+    const glm::vec3 ahead = forward();
+    const glm::vec3 right(-ahead.z, 0.0f, ahead.x);
+    const float far = std::max(t.half().x * 0.62f, 1.1f);
+    const float wide = t.half().z * 0.8f;
+    const float front = floorAt(world, position + ahead * far);
+    const float rear = floorAt(world, position - ahead * far);
+    const float left = floorAt(world, position - right * wide);
+    const float other = floorAt(world, position + right * wide);
     const float height = (front + rear) * 0.5f;
     if (position.y > height + 0.25f) { // en l'air
         fall_ += 9.8f * seconds;
         position.y = std::max(position.y - fall_ * seconds, height);
     } else {
+        if (fall_ > 2.0f)
+            leanPitchSpeed_ -= fall_ * 0.25f;
         fall_ = 0.0f;
-        position.y += (height - position.y) * (1.0f - std::exp(-14.0f * seconds));
+        position.y += (height - position.y) * smooth(14.0f, seconds);
     }
-    const float blend = 1.0f - std::exp(-9.0f * seconds);
-    const float lean = std::clamp(-rate * speed * 0.006f, -0.06f, 0.06f);
-    pitch_ += (std::clamp(std::atan2(front - rear, 2.6f), -0.4f, 0.4f) - pitch_) * blend;
-    roll_ += (std::clamp(std::atan2(left - other, 1.4f), -0.3f, 0.3f) + lean - roll_) * blend;
+    const float blend = smooth(9.0f, seconds);
+    pitch_ += (std::clamp(std::atan2(front - rear, far * 2.0f), -0.4f, 0.4f) - pitch_) * blend;
+    roll_ += (std::clamp(std::atan2(left - other, wide * 2.0f), -0.3f, 0.3f) - roll_) * blend;
+
+    const float soft = t.race ? 0.35f : t.truck ? 0.8f : 1.0f;
+    const float wantPitch = std::clamp(push * 0.0042f * soft, -0.05f, 0.04f);
+    const float wantRoll = std::clamp(-rate * speed * 0.0075f * soft, -0.075f, 0.075f);
+    const float k = 90.0f;
+    const float damp = 11.0f;
+    const int steps = std::max(1, static_cast<int>(seconds / 0.017f + 0.5f));
+    const float dt = seconds / static_cast<float>(steps);
+    for (int i = 0; i < steps; ++i) {
+        leanPitchSpeed_ += ((wantPitch - leanPitch_) * k - leanPitchSpeed_ * damp) * dt;
+        leanRollSpeed_ += ((wantRoll - leanRoll_) * k - leanRollSpeed_ * damp) * dt;
+        leanPitch_ = std::clamp(leanPitch_ + leanPitchSpeed_ * dt, -0.09f, 0.09f);
+        leanRoll_ = std::clamp(leanRoll_ + leanRollSpeed_ * dt, -0.12f, 0.12f);
+    }
 }
 
 }

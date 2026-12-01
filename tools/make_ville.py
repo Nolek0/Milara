@@ -21,6 +21,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import details  # noqa: E402
 import lieux  # noqa: E402
 import streetprops  # noqa: E402
+import vehicules  # noqa: E402
 from citymesh import Mesh, Solid, cathedral, circle, local, tower, write_solids  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -1159,8 +1160,11 @@ for o in crossings:
             if edge[cell(e)] > 0.1 and not built[cell(e)]:
                 put("feu", e, math.atan2(u[1] * s, u[0] * s))
 
-CARS = [n for n in PROPS if n.startswith(("citadine", "berline"))]
-VANS = [n for n in PROPS if n.startswith("fourgon")]
+PARKED = [(n, v.get("rare", 1.0), n in vehicules.TRUCKS) for n, v in list(vehicules.CARS.items()) + list(vehicules.TRUCKS.items()) if v.get("rare", 1.0) > 0]
+PARKED_W = np.array([p_[1] * (0.12 if p_[2] else 1.0) for p_ in PARKED])
+PARKED_W /= PARKED_W.sum()
+CAR_SIZE = {n: ((v["tail"] + v["nose"]) / 2, v["width"] / 2) for n, v in vehicules.CARS.items()}
+CAR_SIZE.update({n: (v["box"][0] / 2 + 1.3, 1.25) for n, v in vehicules.TRUCKS.items()})
 count = 0
 for r in roads:
     if r["kind"] not in ("residential", "unclassified", "tertiary", "secondary") or r["width"] < 8 or r["level"] != 0:
@@ -1183,11 +1187,13 @@ for r in roads:
                         math.dist(p, q) < 11 for i in (-1, 0, 1) for j in (-1, 0, 1)
                         for q in buckets.get((int(p[0] // 16) + i, int(p[1] // 16) + j), ())):
                     continue
-                name = VANS[int(life.integers(len(VANS)))] if life.random() < 0.07 else CARS[int(life.integers(len(CARS)))]
+                name, _, lorry = PARKED[int(life.choice(len(PARKED), p=PARKED_W))]
+                if lorry:
+                    if r["width"] < 10 or s < 0:
+                        continue
+                    pos += 5.5
                 turn = math.atan2(dy, dx) + (math.pi if s > 0 else 0)
-                put(name, p, turn)
-                f_ = local(p[0], p[1], dx, dy)
-                get(thins, p, Solid).ring([f_(-2.0, -0.85), f_(2.0, -0.85), f_(2.0, 0.85), f_(-2.0, 0.85)], float(altitude(*p)) - 0.2, float(altitude(*p)) + 1.4, True)
+                put(f"v_{name}", p, turn)  # la collision est faite par le jeu : la voiture peut partir
                 count += 1
         travelled += length
 step(f"{count} voitures garees")
@@ -1496,7 +1502,7 @@ FEET = {"banc": (0.9, 0.25, 0.9), "scooter": (0.8, 0.2, 1.0), "velo": (0.85, 0.1
         "buisson": (0.6, 0.6, 0), "jardiniere": (0.3, 0.8, 0.6), "pot": (0.35, 0.35, 0.6), "kiosque": (1.6, 1.6, 0), "colonne": (0.65, 0.65, 0),
         "etal": (1.0, 1.45, 0), "terrasse": (1.15, 1.15, 0), "arret": (0.7, 2.0, 0), "statue": (2.2, 1.8, 0), "fontaine": (0.3, 0.3, 1.4), "feu": (0.1, 0.1, 3.0),
         "lampe": (0.12, 0.12, 0), "arbre": (0.2, 0.2, 0), "cypres": (0.3, 0.3, 0), "conteneur": (3.0, 1.2, 0), "tram": (9.2, 1.2, 0),
-        "citadine": (1.9, 0.85, 0), "berline": (2.3, 0.92, 0), "fourgon": (2.45, 0.98, 0)}
+        **{f"v_{n}": (a, b, 0) for n, (a, b) in CAR_SIZE.items()}}
 HALF, BODY = 0.5, 0.28
 WIDE = int(SPAN / HALF)
 full = np.repeat(np.repeat((shown < 0.2) | yards, 2, 0), 2, 1)
@@ -1538,7 +1544,7 @@ for name, place in places.items():
         fill_shape(shape_)
     fill_shape([f_(-wide / 2, -deep / 2 + (0 if name != "fourriere" else 1)), f_(wide / 2, -deep / 2), f_(wide / 2, deep / 2), f_(-wide / 2, deep / 2)])
 for n, items in placed.items():
-    foot_ = FEET.get(n) or FEET.get(n.rsplit("_", 1)[0])
+    foot_ = FEET.get(n) or (None if n.startswith("v_") else FEET.get(n.rsplit("_", 1)[0]))
     if not foot_:
         continue
     lx, ly, high = foot_

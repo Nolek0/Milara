@@ -78,121 +78,6 @@ def wheel(m, x, y, r, width, side, rim=(0.50, 0.50, 0.52), n=16):
         m.face(p if side < 0 else p[::-1], "chrome" if k % 2 == 0 else "coat", rim if k % 2 == 0 else DARK)
 
 
-SECTION = [(-0.84, 0.0), (-0.985, 0.16), (-1.0, 0.45), (-0.985, 0.72), (-0.93, 0.90), (-0.78, 0.985), (-0.4, 1.02), (0.0, 1.03),
-           (0.4, 1.02), (0.78, 0.985), (0.93, 0.90), (0.985, 0.72), (1.0, 0.45), (0.985, 0.16), (0.84, 0.0)]
-
-CARS = {  # (x, demi-largeur, bas, haut) d'arriere en avant ; vitrage : bas arriere/avant, toit arriere/avant, hauteurs
-    "citadine": dict(
-        body=[(-1.85, 0.66, 0.44, 0.78), (-1.80, 0.75, 0.33, 0.88), (-1.55, 0.80, 0.26, 0.93), (-1.0, 0.81, 0.24, 0.94), (0.0, 0.81, 0.24, 0.93),
-              (0.75, 0.81, 0.24, 0.92), (1.10, 0.80, 0.25, 0.88), (1.50, 0.77, 0.28, 0.80), (1.75, 0.70, 0.33, 0.71), (1.85, 0.60, 0.40, 0.63)],
-        glass=(-1.72, 1.08, -1.28, 0.28, 0.90, 1.48), wheel=0.30, axles=(-1.18, 1.18), doors=(-0.45, 0.62)),
-    "berline": dict(
-        body=[(-2.30, 0.70, 0.46, 0.80), (-2.25, 0.80, 0.34, 0.90), (-1.95, 0.87, 0.27, 0.95), (-1.2, 0.89, 0.25, 0.95), (0.0, 0.89, 0.24, 0.93),
-              (0.95, 0.89, 0.24, 0.91), (1.45, 0.88, 0.25, 0.86), (1.95, 0.84, 0.28, 0.78), (2.20, 0.76, 0.33, 0.70), (2.30, 0.64, 0.40, 0.62)],
-        glass=(-1.62, 1.18, -1.02, 0.30, 0.91, 1.42), wheel=0.32, axles=(-1.40, 1.42), doors=(-0.45, 0.72)),
-    "fourgon": dict(
-        body=[(-2.45, 0.86, 0.42, 1.88), (-2.42, 0.92, 0.32, 2.05), (-2.2, 0.95, 0.28, 2.08), (-1.0, 0.95, 0.26, 2.09), (0.75, 0.95, 0.26, 2.08),
-              (0.98, 0.94, 0.26, 1.95), (1.55, 0.93, 0.27, 1.20), (1.75, 0.92, 0.28, 1.12), (2.2, 0.88, 0.31, 1.00), (2.40, 0.80, 0.36, 0.88), (2.45, 0.70, 0.42, 0.78)],
-        glass=None, wheel=0.34, axles=(-1.50, 1.50), doors=(0.10, 0.80)),
-}
-
-
-def car(kind, paint):
-    m = Mesh()
-    spec = CARS[kind]
-    body = spec["body"]
-    rows = [[(x, u * w, z0 + v * (z1 - z0)) for u, v in SECTION] for x, w, z0, z1 in body]
-    low = (0.065, 0.065, 0.07)
-
-    def skin(i, j):
-        return ("coat", low) if j in (0, len(SECTION) - 2) else ("paint", paint)
-
-    grid(m, rows, skin, paint, sky=lambda p: 0.45 + 0.55 * min(max((p[2] - 0.2) / 0.5, 0), 1))
-    for row, back in ((rows[0], True), (rows[-1], False)):
-        c = np.mean(row, 0)
-        for p, q in zip(row, row[1:] + row[:1]):
-            m.face([c, q, p] if not back else [c, p, q], "paint", paint)
-    half = max(w for _, w, _, _ in body)
-    # dessous
-    m.face([(body[0][0], -half * 0.8, 0.3), (body[0][0], half * 0.8, 0.3), (body[-1][0], half * 0.7, 0.3), (body[-1][0], -half * 0.7, 0.3)], "coat", low, sky=0.2)
-    if spec["glass"]:
-        x0, x1, t0, t1, z0, z1 = spec["glass"]
-        cuts = (0.0, 0.07, 0.46, 0.51, 0.90, 1.0)
-
-        def ring(k, shrink=0.0):  # k : 0 en bas, 1 en haut
-            xa, xb = x0 + (t0 - x0) * k, x1 + (t1 - x1) * k
-            hw = half * (0.955 - 0.225 * k) - shrink
-            xa, xb = xa + shrink * 2, xb - shrink * 2
-            bulge = 0.05 * (1 - k * 0.5)
-            z = z0 + (z1 - z0) * k
-            right = [(xa + (xb - xa) * c, -hw, z) for c in cuts]
-            left = [(xa + (xb - xa) * c, hw, z) for c in cuts[::-1]]
-            return right + [(xb + bulge, 0, z + 0.01)] + left + [(xa - bulge, 0, z + 0.01)]
-
-        levels = [ring(0.0), ring(0.06), ring(0.84), ring(0.95), ring(1.0, 0.06)]
-
-        def pane(i, j):
-            side = j if j < 5 else j - 7
-            if i != 1:
-                return "paint", paint
-            if j in (5, 6, 12, 13):  # pare-brise et lunette
-                return "carglass", (1, 1, 1)
-            return ("carglass", (1, 1, 1)) if side in (1, 3) else ("coat", DARK) if side == 2 else ("paint", paint)
-
-        grid(m, levels, pane, paint, close=True)
-        top = levels[-1]
-        c = np.mean(top, 0) + (0, 0, 0.025)
-        for p, q in zip(top, top[1:] + top[:1]):
-            m.smooth([c, p, q], [(0, 0, 1), (0, 0, 1), (0, 0, 1)], "paint", paint)
-    else:  # fourgon : pare-brise et vitres de cabine
-        for s in (-1, 1):
-            p = [(0.22, s * 0.958, 1.28), (0.22, s * 0.955, 1.78), (0.90, s * 0.95, 1.78), (1.38, s * 0.945, 1.28)]
-            m.face(p if s > 0 else p[::-1], "carglass")
-        m.face([(1.56, -0.80, 1.25), (1.56, 0.80, 1.25), (1.06, 0.80, 1.90), (1.06, -0.80, 1.90)], "carglass")
-        m.face([(-2.46, 0.7, 1.15), (-2.46, -0.7, 1.15), (-2.45, -0.7, 1.75), (-2.45, 0.7, 1.75)], "carglass")
-        for s in (-1, 1):
-            p = [(-2.1, s * 0.957, 1.0), (-2.1, s * 0.957, 1.03), (0.1, s * 0.957, 1.03), (0.1, s * 0.957, 1.0)]
-            m.face(p if s > 0 else p[::-1], "coat", (0.1, 0.1, 0.1))
-    r = spec["wheel"]
-    for x in spec["axles"]:
-        for s in (-1, 1):
-            ys = s * (half + 0.004)
-            arch = [(x + (r + 0.055) * math.cos(t), ys, r + (r + 0.055) * math.sin(t)) for t in [-0.25 + (math.pi + 0.5) * k / 12 for k in range(13)]]
-            m.face(arch if s < 0 else arch[::-1], "coat", (0.02, 0.02, 0.02), sky=0.3)
-            wheel(m, x, s * (half + 0.015), r, 0.20, s)
-    front, back = body[-1], body[0]
-
-    def slab(x0, x1, y0, y1, z0, z1, layer, tint):
-        m.box(F, x0, x1, y0, y1, z0, z1, layer, tint, bottom=True)
-
-    for s in (-1, 1):  # phares, feux, retroviseurs, poignees, portieres
-        w1 = body[-2][1]
-        y0, y1 = sorted((s * (w1 - 0.30), s * (w1 - 0.02)))
-        z = body[-2][3] - 0.13
-        slab(body[-2][0] - 0.02, body[-2][0] + 0.07, y0, y1, z - 0.06, z + 0.06, "chrome", (0.95, 0.95, 0.92))
-        w0 = body[1][1]
-        y0, y1 = sorted((s * (w0 - 0.22), s * (w0 + 0.005)))
-        zt = min(body[1][3] - 0.10, 0.85)
-        slab(body[1][0] - 0.06, body[1][0] + 0.08, y0, y1, zt - 0.09, zt + 0.08, "carred", (0.62, 0.03, 0.025))
-        d = spec["doors"]
-        mx = d[1] + 0.10 if kind != "fourgon" else 1.15
-        y0, y1 = sorted((s * (half - 0.02), s * (half + 0.16)))
-        zm = 0.96 if kind != "fourgon" else 1.30
-        slab(mx, mx + 0.09, y0, y1, zm, zm + 0.12, "paint", paint)
-        for x in d:
-            p = [(x, s * (half + 0.003), 0.34), (x, s * (half + 0.002), 0.86), (x + 0.012, s * (half + 0.002), 0.86), (x + 0.012, s * (half + 0.003), 0.34)]
-            m.face(p if s > 0 else p[::-1], "coat", (0.02, 0.02, 0.02))
-            y0, y1 = sorted((s * half, s * (half + 0.025)))
-            slab(x + 0.06, x + 0.20, y0, y1, 0.74, 0.765, "chrome", (0.6, 0.6, 0.6))
-    for x, w, sgn in ((front[0], front[1], 1), (back[0], back[1], -1)):
-        x0, x1 = sorted((x - sgn * 0.14, x + sgn * 0.022))
-        slab(x0, x1, -w * 1.02, w * 1.02, 0.36, 0.46, "coat", (0.05, 0.05, 0.055))
-        x0, x1 = sorted((x, x + sgn * 0.030))
-        slab(x0, x1, -0.26, 0.26, 0.47 if sgn > 0 else 0.56, 0.57 if sgn > 0 else 0.67, "coat", (0.82, 0.82, 0.80))
-    slab(front[0] - 0.05, front[0] + 0.02, -front[1] * 0.75, front[1] * 0.75, 0.475, 0.58, "coat", (0.03, 0.03, 0.03))
-    return m
-
-
 def scooter(paint):
     m = Mesh()
     for x in (-0.56, 0.62):
@@ -494,10 +379,9 @@ def person(shirt, trousers, skin, hair, seat=0.45):
 def build():
     """nom -> Mesh de pres, seulement pour les objets qui en ont une."""
     out = {}
-    paints = [(0.75, 0.75, 0.74), (0.08, 0.08, 0.09), (0.42, 0.06, 0.05), (0.08, 0.15, 0.32), (0.35, 0.36, 0.37), (0.55, 0.50, 0.38)]
-    for kind, choice in (("citadine", (0, 2, 3, 5)), ("berline", (1, 3, 4, 0)), ("fourgon", (0, 4))):
-        for c in choice:
-            out[f"{kind}_{c}"] = car(kind, paints[c])
+    import vehicules
+    for name in vehicules.NAMES:
+        out[f"v_{name}"] = vehicules.static(name, 1)[0]
     for k, c in enumerate(((0.55, 0.08, 0.06), (0.10, 0.28, 0.30), (0.80, 0.78, 0.70), (0.10, 0.10, 0.11))):
         out[f"scooter_{k}"] = scooter(c)
     for k, c in enumerate(((0.10, 0.25, 0.20), (0.50, 0.10, 0.08), (0.12, 0.12, 0.13))):

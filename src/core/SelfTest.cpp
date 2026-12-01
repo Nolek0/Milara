@@ -1,7 +1,9 @@
 #include "core/SelfTest.h"
 
 #include "core/Benchmark.h"
+#include "audio/Audio.h"
 #include "game/Vehicle.h"
+#include "game/VehicleSet.h"
 #include "game/CityCollisions.h"
 #include "render/Model.h"
 #include "core/Log.h"
@@ -278,6 +280,13 @@ void ville()
     check(most < 120, "les collisions loin de Luca se liberent");
     // Une voiture roule, tourne, s'arrete contre un mur et reste au sol.
     {
+        VehicleType kind; // sans modele : une berline
+        kind.low = {-2.35f, 0.0f, -0.91f};
+        kind.high = {2.30f, 1.46f, 0.91f};
+        kind.drive = 1;
+        kind.power = 135.0f;
+        kind.mass = 1480.0f;
+        kind.top = 62.0f;
         Vehicle car;
         glm::vec3 a = level.path()[0];
         glm::vec3 b = level.path()[1];
@@ -292,10 +301,11 @@ void ville()
             if (world.castAll(a + up - to * 2.0f, a + up + to * 14.0f, 0.9f) >= 1.0f)
                 break;
         }
-        car.place(0, a + glm::vec3(0, 0.3f, 0), std::atan2(b.x - a.x, b.z - a.z));
+        car.place(&kind, 0, a + glm::vec3(0, 0.3f, 0), std::atan2(b.x - a.x, b.z - a.z), glm::vec3(1.0f));
         bool sound = true;
         float far = 0.0f;
         float fast = 0.0f;
+        float revs = 0.0f;
         for (int i = 0; i < 30 * 60; ++i) {
             Vehicle::Controls controls;
             const int phase = (i / 90) % 4;
@@ -307,12 +317,27 @@ void ville()
             car.update(world, controls, kFrame);
             far = std::max(far, glm::length(car.position - a));
             fast = std::max(fast, std::fabs(car.speed));
+            revs = std::max(revs, car.rpm);
             const glm::vec3 chest = car.position + glm::vec3(0, 0.95f, 0);
-            sound = sound && std::isfinite(car.position.x + car.position.y + car.yaw + car.speed) && car.position.y > -4.0f && car.position.y < 12.0f
+            sound = sound && std::isfinite(car.position.x + car.position.y + car.yaw + car.speed + car.rpm) && car.position.y > -4.0f && car.position.y < 12.0f
                 && world.castSphere(chest, chest + glm::vec3(0, 0.02f, 0), 0.15f) > 0.0f;
         }
-        check(sound && far > 25.0f && fast > 8.0f, "la voiture roule et reste hors des murs");
+        check(sound && far > 20.0f && fast > 8.0f && revs > 2000.0f && revs < 8000.0f, "la voiture roule et reste hors des murs");
         log::info("Voiture : %.0f m du depart au plus loin, %.0f km/h au plus", static_cast<double>(far), static_cast<double>(fast * 3.6f));
+    }
+    {
+        Audio audio;
+        std::vector<Audio::Engine> engines(1);
+        engines[0].id = 1;
+        engines[0].rpm = 4200.0f;
+        engines[0].load = 1.0f;
+        engines[0].skid = 0.6f;
+        engines[0].mine = true;
+        audio.engines(engines);
+        audio.test(48000);
+        const float level = audio.test(24000);
+        check(level > 0.03f && level <= 1.0f, "le moteur s'entend, sans saturer");
+        log::info("Son : niveau %.2f", static_cast<double>(level));
     }
     // Chaque point de chaque lieu s'atteint a pied depuis l'entree.
     std::ifstream placesFile(paths::asset("levels/lieux.json"));

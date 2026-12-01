@@ -31,6 +31,7 @@
 | Photo de matière painted_metal_shutter | 1k | CC0 | https://polyhaven.com/a/painted_metal_shutter |
 | Photo de matière gravel_floor_02 | 1k | CC0 | https://polyhaven.com/a/gravel_floor_02 |
 | Photo de matière metal_plate_02 | 1k | CC0 | https://polyhaven.com/a/metal_plate_02 |
+| Photo de matière brown_leather | 1k | CC0 | https://polyhaven.com/a/brown_leather |
 | Tracé de la ville (modifié) | 30/11/2026 | ODbL, © OpenStreetMap contributors | https://www.openstreetmap.org/copyright |
 
 ## Personnages

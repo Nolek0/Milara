@@ -8,7 +8,7 @@
 #include "game/Level.h"
 #include "game/Player.h"
 #include "game/Story.h"
-#include "game/Vehicle.h"
+#include "game/Fleet.h"
 #include "physics/PhysicsWorld.h"
 #include "render/SceneRenderer.h"
 
@@ -44,6 +44,9 @@ public:
     void setQuality(const Quality& quality, int level);
     void draw(const Window& window, const Graphics& graphics, float scale);
     void drawHud(const Window& window, const FrameStats& stats) const; // objectifs, carte, dialogues
+    void showroom(const std::string& car); // essai : toutes les voitures, ou au volant de l'une
+    void startSound() { soundOn_ = audio_.init(); }
+    float soundLevel(int frames) { return audio_.test(frames); }
     void pilot() { story_.pilot(true); }
     std::string storyWhere() const { return story_.where(); }
     void startStory(const std::string& mission); // "" : partie normale
@@ -52,10 +55,7 @@ public:
 private:
     void loadPeople();
     void goTo(const glm::vec3& place, float yaw);
-    void drive(const Input& input, float seconds);
-    void enterCar(const Input& input);
     Story::Now storyNow(const Input& input, float seconds);
-    int carModel(const std::string& name) const;
     float groundAt(glm::vec3 from) const;
     void followPath(float seconds, glm::vec2& stick, bool& sprint);
 
@@ -74,16 +74,16 @@ private:
     Story::Now now_;
     Story::Wishes wishes_;
     bool storyOn_ = false;
-    std::vector<Vehicle> cars_; // voitures de Luca : missions et voitures prises
-    int driven_ = -1;
+    Fleet fleet_;
+    Audio audio_;
+    bool soundOn_ = false;
     float lookAway_ = 0.0f;
-    std::string carHint_;
-    std::vector<std::pair<int, glm::mat4>> moving_;
     std::vector<std::unique_ptr<Person>> people_; // Luca en premier
     std::vector<CharacterInstance*> drawn_;
     bool crouched_ = false;
     int qualityLevel_ = 0;
     float punchIn_ = 0.0f;
+    std::string lucaClip_ = "breathing idle";
     float lastSeconds_ = 0.0f;
     std::size_t pathIndex_ = 0;
     float pathTime_ = 0.0f; // depuis le depart du trajet

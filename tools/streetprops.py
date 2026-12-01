@@ -6,6 +6,7 @@ import math
 import random
 
 import details
+import vehicules
 from citymesh import Mesh as Flat, bench, circle, lamp, local
 
 
@@ -46,47 +47,6 @@ def blob(m, x, y, z, r, h, tint, layer="foliage", n=8):
             n0, n1 = z0 * 1.6 - 0.5, z1 * 1.6 - 0.5
             nn = [(*na, n0), (*nb, n0), (*nb, n1), (*na, n1)] if r1 else [(*na, n0), (*nb, n0), (0, 0, 1)]
             m.smooth(p[:3] if r1 == 0 else p, nn, layer, tint, 0.65 + 0.35 * z1)
-
-
-def car(kind, paint):
-    """Profils de carrosserie (x, z), de l'arriere a l'avant."""
-    m = Mesh()
-    length, width, body, cabin = {
-        "citadine": (3.7, 1.62, [(-1.85, 0.35), (-1.85, 0.85), (-1.7, 0.95), (1.0, 0.92), (1.75, 0.78), (1.85, 0.6), (1.85, 0.35)],
-                     [(-1.65, 0.95), (-1.25, 1.48), (0.35, 1.48), (1.0, 0.92)]),
-        "berline": (4.6, 1.78, [(-2.3, 0.38), (-2.3, 0.88), (-1.5, 0.95), (1.1, 0.93), (2.15, 0.78), (2.3, 0.6), (2.3, 0.38)],
-                    [(-1.75, 0.94), (-1.1, 1.43), (0.35, 1.43), (1.15, 0.93)]),
-        "fourgon": (4.9, 1.9, [(-2.45, 0.40), (-2.45, 2.0), (-2.35, 2.08), (0.9, 2.08), (1.7, 1.15), (2.4, 0.95), (2.45, 0.40)], None),
-    }[kind]
-    w = width / 2
-    for s in (-1, 1):
-        pts = [(x, s * w, z) for x, z in body]
-        m.face(pts if s > 0 else pts[::-1], "paint", paint)
-    for (x0, z0), (x1, z1) in zip(body, body[1:]):
-        m.face([(x0, w, z0), (x0, -w, z0), (x1, -w, z1), (x1, w, z1)], "paint", paint)
-    m.face([(body[0][0], -w, 0.35), (body[0][0], w, 0.35), (body[-1][0], w, 0.35), (body[-1][0], -w, 0.35)], PLAIN, DARK, sky=0.3)
-    if cabin:
-        t = w - 0.18
-        for (x0, z0), (x1, z1) in zip(cabin, cabin[1:]):
-            y0, y1 = (w - 0.03 if z0 < 1.2 else t), (w - 0.03 if z1 < 1.2 else t)
-            glass = abs(z0 - z1) > 0.2
-            m.face([(x0, y0, z0), (x0, -y0, z0), (x1, -y1, z1), (x1, y1, z1)], "carglass" if glass else PLAIN, (1, 1, 1) if glass else paint)
-        for s in (-1, 1):
-            pts = [(x, s * (w - 0.03 if z < 1.2 else t), z) for x, z in cabin]
-            m.face(pts if s > 0 else pts[::-1], "carglass")
-    else:
-        for s in (-1, 1):
-            pts = [(0.35, s * (w + 0.01), 1.25), (0.35, s * (w + 0.01), 1.85), (0.95, s * (w + 0.01), 1.85), (1.5, s * (w + 0.01), 1.25)]
-            m.face(pts if s > 0 else pts[::-1], "carglass")
-        m.face([(1.66, w - 0.12, 1.2), (1.66, -w + 0.12, 1.2), (0.98, -w + 0.12, 2.0), (0.98, w - 0.12, 2.0)][::-1], "carglass")
-    for x in (-length * 0.31, length * 0.31):
-        for s in (-1, 1):
-            wheel(m, x, s * (w - 0.08), 0.31, 0.11)
-    front, back = body[-1][0], body[0][0]
-    for s in (-1, 1):
-        box(m, front - 0.03, front + 0.02, s * w * 0.72 - 0.16, s * w * 0.72 + 0.16, 0.55, 0.68, (0.95, 0.95, 0.9))
-        box(m, back - 0.02, back + 0.03, s * w * 0.78 - 0.12, s * w * 0.78 + 0.12, 0.62, 0.80, (0.55, 0.05, 0.04))
-    return m
 
 
 def scooter(paint):
@@ -493,10 +453,8 @@ def build():
     for k, c in enumerate(((0.45, 0.13, 0.10), (0.10, 0.20, 0.32), (0.50, 0.34, 0.10), (0.16, 0.26, 0.19))):
         out[f"conteneur_{k}"] = (Mesh(), 320)
         box(out[f"conteneur_{k}"][0], -3.0, 3.0, -1.2, 1.2, 0, 2.6, tuple(min(x * 1.25, 1) for x in c), "corrugated")
-    paints = [(0.75, 0.75, 0.74), (0.08, 0.08, 0.09), (0.42, 0.06, 0.05), (0.08, 0.15, 0.32), (0.35, 0.36, 0.37), (0.55, 0.50, 0.38)]
-    for kind, choice in (("citadine", (0, 2, 3, 5)), ("berline", (1, 3, 4, 0)), ("fourgon", (0, 4))):
-        for c in choice:
-            out[f"{kind}_{c}"] = (car(kind, paints[c]), 140)
+    for name in vehicules.NAMES:
+        out[f"v_{name}"] = (vehicules.static(name, 2)[0], 140)
     for k, c in enumerate(((0.55, 0.08, 0.06), (0.10, 0.28, 0.30), (0.80, 0.78, 0.70), (0.10, 0.10, 0.11))):
         out[f"scooter_{k}"] = (scooter(c), 80)
     for k, c in enumerate(((0.10, 0.25, 0.20), (0.50, 0.10, 0.08), (0.12, 0.12, 0.13))):

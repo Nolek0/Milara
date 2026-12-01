@@ -48,13 +48,13 @@ void FollowCamera::update(const PhysicsWorld& world, glm::vec3 feet, float secon
 
     // La hauteur est lissee pour que les marches ne secouent pas l'image.
     height_ = placed_ ? height_ + (feet.y - height_) * (1.0f - std::exp(-12.0f * seconds)) : feet.y;
-    const glm::vec3 head(feet.x, height_ + settings_.targetHeight, feet.z);
+    const glm::vec3 head(feet.x, height_ + (driving_ ? 0.45f + carHeight_ * 0.75f : settings_.targetHeight), feet.z);
 
     const glm::vec3 forward(std::cos(pitch_) * std::sin(yaw_), -std::sin(pitch_), std::cos(pitch_) * std::cos(yaw_));
     const glm::vec3 right(-std::cos(yaw_), 0, std::sin(yaw_));
 
     // D'abord le decalage vers l'epaule, puis le recul : chacun s'arrete au mur.
-    const float back = driving_ ? 6.6f : settings_.distance;
+    const float back = driving_ ? 2.4f + carLength_ * 0.98f : settings_.distance;
     const glm::vec3 shoulder = head + right * (driving_ ? 0.0f : settings_.shoulder);
     pivot_ = head + (shoulder - head) * world.castSphere(head, shoulder, settings_.radius);
     const float free = world.castSphere(pivot_, pivot_ - forward * back, settings_.radius) * back;

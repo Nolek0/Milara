@@ -32,6 +32,10 @@ bool SceneRenderer::init(float characterRadius, float characterHeight)
     shadowsReady_ = shadows_.init();
     if (!probe_.load("shadow.vert", "shadow.frag"))
         log::error("Test d'occlusion indisponible");
+    if (!glassShader_.load("box.vert", "box.frag", "#define GLASS\n"))
+        log::error("Vitres indisponibles");
+    particles_.init();
+    glGenBuffers(1, &arenaBuffer_);
     peopleReady_ = person_.load("person.vert", "person.frag") && personShadow_.load("person_shadow.vert", "shadow.frag");
     materials_.init(paths::asset("textures/materials.mta"));
     cube_.init(InstancedMesh::cube());
@@ -46,6 +50,8 @@ void SceneRenderer::shutdown()
     surface_.destroy();
     groundShader_.destroy();
     leafShader_.destroy();
+    glassShader_.destroy();
+    particles_.shutdown();
     sky_.destroy();
     person_.destroy();
     probe_.destroy();
@@ -215,6 +221,8 @@ bool SceneRenderer::loadProps(
     }
     propNear_.resize(propModels_.size());
     propLeafy_.resize(propModels_.size(), false);
+    for (const std::string& name : models)
+        propCar_.push_back(name.find("objet_v_") != std::string::npos);
     propNearVisible_.resize(propModels_.size());
     for (std::size_t i = 0; i < std::min(near.size(), propNear_.size()); ++i) {
         ModelData data;
@@ -231,7 +239,6 @@ bool SceneRenderer::loadProps(
     for (auto& lists : propCasters_)
         lists.resize(propModels_.size());
     spans_.resize(propModels_.size());
-    glGenBuffers(1, &arenaBuffer_);
     for (std::size_t i = 0; i < propModels_.size(); ++i) {
         propModels_[i].share(arenaBuffer_);
         if (propNear_[i].loaded())
@@ -265,6 +272,8 @@ bool SceneRenderer::loadProps(
             }
             glm::mat4 place = glm::rotate(glm::translate(glm::mat4(1.0f), {v[0], v[1], v[2]}), v[3], glm::vec3(0, 1, 0));
             place = glm::scale(place, glm::vec3(v[4]));
+            if (models[m].find("objet_v_") != std::string::npos)
+                parked_.emplace_back(found.first->second, propCells_[found.first->second].items.size());
             propCells_[found.first->second].items.push_back({static_cast<int>(m), {place, {1.0f, 1.0f, 1.0f, static_cast<float>(Material::Textured)}}});
         }
     }
@@ -306,12 +315,14 @@ void SceneRenderer::gatherProps(const View& view)
         if (!ahead && away > kShade)
             continue;
         for (const auto& item : propCell.items) {
+            if (item.second.color.a < 0.0f)
+                continue; // remplace par un vehicule du jeu
             const glm::vec3 p(item.second.transform[3]);
             const float d = glm::length(glm::vec2(p.x, p.z) - eye);
             const float range = propRanges_[static_cast<std::size_t>(item.first)] * quality_.distance;
             if (ahead && d < range && glm::dot(glm::vec2(p.x, p.z) - eye, forward) > -6.0f) {
                 const std::size_t m = static_cast<std::size_t>(item.first);
-                std::vector<BoxInstance>& list = d < near && propNear_[m].loaded() ? propNearVisible_[m] : propVisible_[m];
+                std::vector<BoxInstance>& list = d < (propCar_[m] ? near * 0.72f : near) && propNear_[m].loaded() ? propNearVisible_[m] : propVisible_[m];
                 list.push_back(item.second);
                 const float grow = (range - d) / (range * 0.10f); // grandit en arrivant, au lieu d'apparaitre d'un coup
                 if (grow < 1.0f) {
@@ -326,21 +337,62 @@ void SceneRenderer::gatherProps(const View& view)
     }
 }
 
-// Les voitures de l'IA rejoignent les objets de la ville.
+// Les voitures qui roulent rejoignent les objets de la ville.
 void SceneRenderer::gatherMoving(const View& view)
 {
-    const glm::vec3 forward = view.forward;
-    for (const auto& item : moving_) {
-        const std::size_t m = static_cast<std::size_t>(item.first);
-        if (m >= propModels_.size())
+    for (const Moving& item : moving_) {
+        const std::size_t m = static_cast<std::size_t>(item.model);
+        if (item.model < 0 || m >= propModels_.size())
             continue;
-        const BoxInstance place{item.second, {1.0f, 1.0f, 1.0f, static_cast<float>(Material::Textured)}};
-        const glm::vec3 to = glm::vec3(item.second[3]) - view.position;
-        if (glm::dot(to, forward) > -5.0f)
-            (glm::length(to) < kNear * quality_.detail && propNear_[m].loaded() ? propNearVisible_ : propVisible_)[m].push_back(place);
-        if (glm::length(to) < 45.0f)
-            propCasters_[glm::length(to) < 27.0f ? 0 : 1][m].push_back(place);
+        if (item.drawn)
+            propVisible_[m].push_back(item.place);
+        const float away = glm::length(glm::vec3(item.place.transform[3]) - view.position);
+        if (item.shadow)
+            propCasters_[away < 27.0f ? 0 : 1][m].push_back(item.place);
     }
+    moving_.clear();
+}
+
+int SceneRenderer::parkedModel(std::size_t i) const
+{
+    return propCells_[parked_[i].first].items[parked_[i].second].first;
+}
+
+const glm::mat4& SceneRenderer::parkedPlace(std::size_t i) const
+{
+    return propCells_[parked_[i].first].items[parked_[i].second].second.transform;
+}
+
+void SceneRenderer::colorParked(std::size_t i, const glm::vec3& color)
+{
+    glm::vec4& c = propCells_[parked_[i].first].items[parked_[i].second].second.color;
+    c = glm::vec4(color, c.a);
+}
+
+void SceneRenderer::hideParked(std::size_t i, bool hidden)
+{
+    glm::vec4& c = propCells_[parked_[i].first].items[parked_[i].second].second.color;
+    c.a = hidden ? -1.0f : static_cast<float>(Material::Textured);
+}
+
+void SceneRenderer::hero(const StaticModel& model, const glm::mat4& place, const glm::vec3& color, bool glass)
+{
+    if (model.loaded())
+        heroes_.push_back({&model, {place, glm::vec4(color, static_cast<float>(Material::Textured))}, glass, 0});
+}
+
+void SceneRenderer::far(int model, const glm::mat4& place, const glm::vec3& color, bool drawn, bool shadow)
+{
+    moving_.push_back({model, {place, glm::vec4(color, static_cast<float>(Material::Textured))}, drawn, shadow});
+}
+
+bool SceneRenderer::sees(const glm::vec3& center, float radius) const
+{
+    for (const glm::vec4& plane : planes_) {
+        if (glm::dot(glm::vec3(plane), center) + plane.w < -radius)
+            return false;
+    }
+    return true;
 }
 
 void SceneRenderer::sendProps()
@@ -365,6 +417,16 @@ void SceneRenderer::sendProps()
             span.casterCount[level] = total;
         }
     }
+    // Les morceaux de vehicules, regroupes par modele.
+    std::stable_sort(heroes_.begin(), heroes_.end(), [](const Hero& a, const Hero& b) { return a.glass != b.glass ? b.glass : a.model < b.model; });
+    bunches_.clear();
+    for (const Hero& hero : heroes_) {
+        if (bunches_.empty() || bunches_.back().model != hero.model || bunches_.back().glass != hero.glass)
+            bunches_.push_back({hero.model, static_cast<int>(arena_.size()), 0, hero.glass});
+        ++bunches_.back().count;
+        arena_.push_back(hero.place);
+    }
+    heroes_.clear();
     if (arena_.empty())
         return;
     glBindBuffer(GL_ARRAY_BUFFER, arenaBuffer_);
@@ -610,6 +672,12 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
             triangles_ += propNear_[i].triangles() * spans_[i].nearCount;
         }
     }
+    for (const Bunch& bunch : bunches_) {
+        if (!bunch.glass) {
+            bunch.model->drawShared(bunch.first, bunch.count);
+            triangles_ += bunch.model->triangles() * bunch.count;
+        }
+    }
     // Les feuilles decoupees a part : elles percent leur image.
     prepare(leafShader_);
     for (std::size_t i = 0; i < propModels_.size(); ++i) {
@@ -671,6 +739,21 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
 
+    if (std::any_of(bunches_.begin(), bunches_.end(), [](const Bunch& b) { return b.glass; })) { // vitres des vehicules
+        glEnable(GL_BLEND);
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+        glDepthMask(GL_FALSE);
+        glEnable(GL_CULL_FACE);
+        prepare(glassShader_);
+        for (const Bunch& bunch : bunches_) {
+            if (bunch.glass)
+                bunch.model->drawShared(bunch.first, bunch.count);
+        }
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
+        glDisable(GL_CULL_FACE);
+    }
+    particles_.draw(view.view, view.projection, view.position);
     if (peopleReady_ && !people.empty()) { // degrades, sourcils et cils, fondus par-dessus la peau
         person_.use();
         glEnable(GL_BLEND);

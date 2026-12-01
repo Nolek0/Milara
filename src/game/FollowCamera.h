@@ -16,7 +16,7 @@ public:
     void recenter(float yaw) { recentering_ = true; wantedYaw_ = yaw; }
     void update(const PhysicsWorld& world, glm::vec3 feet, float seconds);
 
-    void drive(bool on) { driving_ = on; }
+    void drive(bool on, float length = 4.4f, float height = 1.4f) { driving_ = on; carLength_ = length; carHeight_ = height; }
     float yaw() const { return yaw_; }
     float distance() const { return distance_; }
     View view(float aspect) const;
@@ -33,6 +33,8 @@ private:
     bool recentering_ = false;
     bool placed_ = false;
     bool driving_ = false;
+    float carLength_ = 4.4f;
+    float carHeight_ = 1.4f;
 };
 
 }

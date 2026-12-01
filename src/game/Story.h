@@ -50,6 +50,7 @@ public:
         float cameraYaw = 0.0f;
         float speed = 0.0f;   // m/s, a pied ou en voiture
         bool driving = false;
+        bool busy = false;    // dans une voiture, ou en train de monter
         float seconds = 0.0f;
     };
     // Ce que l'histoire demande au jeu. Remis a zero a chaque image.

@@ -1,6 +1,7 @@
 #include "game/CityLife.h"
 
 #include "core/Log.h"
+#include "game/VehicleSet.h"
 #include "physics/PhysicsWorld.h"
 #include "platform/Paths.h"
 
@@ -16,7 +17,6 @@ namespace milara {
 namespace {
 
 const char* const kModels[] = {"passant_h1", "passant_h2", "passant_h3", "passant_h4", "passant_f1", "passant_f2"};
-const char* const kCars[] = {"citadine_0", "berline_1", "citadine_2", "berline_3", "citadine_3", "berline_4", "citadine_5", "berline_0", "fourgon_0", "fourgon_4"};
 constexpr float kShown = 85.0f;    // metres : au-dela, les passants ne sont pas dessines
 constexpr float kShownCars = 190.0f;
 
@@ -31,7 +31,7 @@ mai::Json settings(const char* name)
 
 }
 
-bool CityLife::init(const ClipSet* clips, PhysicsWorld* world, const std::vector<std::string>& propModels)
+bool CityLife::init(const ClipSet* clips, PhysicsWorld* world)
 {
     clips_ = clips;
     physics_ = world;
@@ -56,12 +56,6 @@ bool CityLife::init(const ClipSet* clips, PhysicsWorld* world, const std::vector
         if (model->load(paths::asset(std::string("models/persos/") + name + ".prs")))
             models_.push_back(std::move(model));
     }
-    for (const char* name : kCars) {
-        const std::string file = std::string("ville/objet_") + name + ".mdl";
-        const auto found = std::find(propModels.begin(), propModels.end(), file);
-        if (found != propModels.end())
-            carModels_.push_back(static_cast<int>(found - propModels.begin()));
-    }
     if (models_.empty() || !world_.init(&graph_, this, config)) {
         log::error("IA de la ville indisponible");
         return false;
@@ -73,8 +67,7 @@ bool CityLife::init(const ClipSet* clips, PhysicsWorld* world, const std::vector
     for (int i = 0; i < kPeople; ++i)
         bodies_.push_back(std::make_unique<Body>());
     ready_ = true;
-    log::info("IA : %d passants differents, %d voitures, graphe de %d noeuds", static_cast<int>(models_.size()),
-        static_cast<int>(carModels_.size()), static_cast<int>(graph_.nodes.size()));
+    log::info("IA : %d passants differents, graphe de %d noeuds", static_cast<int>(models_.size()), static_cast<int>(graph_.nodes.size()));
     return true;
 }
 
@@ -288,38 +281,54 @@ void CityLife::fill(const Luca& luca, float seconds)
 
 void CityLife::placeCars(float seconds)
 {
-    carPlaces_.clear();
-    if (carModels_.empty())
-        return;
+    traffic_.clear();
     struct Solid {
         float away;
         glm::vec3 center;
         float yaw;
+        glm::vec3 half;
     };
     std::vector<Solid> solids;
-    for (const mai::CarAgent& car : world_.cars()) {
+    for (mai::CarAgent& car : world_.carsMut()) {
         if (!car.active)
             continue;
+        glm::vec3 half(2.1f, 0.70f, 0.85f);
+        if (vehicles_) {
+            const VehicleType& type = vehicles_->type(vehicles_->pick(VehicleSet::mix(car.id), car.police));
+            half = {type.half().x * 0.96f, type.half().y * 0.80f, type.half().z * 0.92f};
+            car.length = type.half().x * 2.0f;
+            car.width = std::min(type.half().z * 2.0f, 2.3f);
+        }
         const float further = car.speed * owed_;
         const glm::vec2 at(car.pos.x + std::cos(car.heading) * further, car.pos.z + std::sin(car.heading) * further);
         const glm::vec3 p(at.x, groundHeight(at.x, at.y), at.y);
         const float away = glm::length(p - view_.position);
         if (away > kShownCars)
             continue;
-        // Les modeles regardent vers x.
-        const float yaw = -car.heading;
-        glm::mat4 place = glm::rotate(glm::translate(glm::mat4(1.0f), p), yaw, glm::vec3(0, 1, 0));
-        const int model = car.police ? carModels_[1 % carModels_.size()] : carModels_[(car.id * 2654435761u >> 9) % carModels_.size()];
-        carPlaces_.emplace_back(model, place);
+        Traffic item;
+        item.id = car.id;
+        item.place = p;
+        item.yaw = 1.5707963f - car.heading;
+        item.speed = car.speed;
+        item.seconds = seconds;
+        item.police = car.police;
+        float& last = headings_.emplace(car.id, car.heading).first->second;
+        const float turn = std::remainder(car.heading - last, 6.2831853f);
+        last = car.heading;
+        item.steer = car.speed > 0.5f ? std::clamp(turn / std::max(seconds, 0.001f) * 2.7f / car.speed, -0.55f, 0.55f) : 0.0f;
+        traffic_.push_back(item);
         if (car.ghostTimer <= 0.0f && away < 60.0f)
-            solids.push_back({glm::length(p - luca_.position), p + glm::vec3(0, 0.75f, 0), yaw});
+            solids.push_back({glm::length(p - luca_.position), p + glm::vec3(0, 0.25f + half.y, 0), -car.heading, half});
     }
-    shownCars_ = static_cast<int>(carPlaces_.size());
+    if (headings_.size() > 400u)
+        headings_.clear();
+    shownCars_ = static_cast<int>(traffic_.size());
     std::sort(solids.begin(), solids.end(), [](const Solid& a, const Solid& b) { return a.away < b.away; });
     for (int i = 0; i < kSolidCars; ++i) {
         const bool on = i < static_cast<int>(solids.size());
-        physics_->moveMover(i, on ? solids[static_cast<std::size_t>(i)].center : glm::vec3(0, -500.0f - 5.0f * static_cast<float>(i), 0),
-            on ? solids[static_cast<std::size_t>(i)].yaw : 0.0f, {2.1f, 0.70f, 0.85f}, seconds);
+        const Solid none{0.0f, glm::vec3(0, -500.0f - 5.0f * static_cast<float>(i), 0), 0.0f, {2.1f, 0.70f, 0.85f}};
+        const Solid& s = on ? solids[static_cast<std::size_t>(i)] : none;
+        physics_->moveMover(i, s.center, s.yaw, s.half, seconds);
     }
 }
 
@@ -367,26 +376,27 @@ void CityLife::alert(int level)
         world_.addCrime(mai::EventType::Gunshot, {luca_.position.x, luca_.position.z}, true);
 }
 
-int CityLife::takeCar(const glm::vec3& near, glm::vec3& place, float& yaw)
+bool CityLife::takeCar(const glm::vec3& near, glm::vec3& place, float& yaw, unsigned& id, bool& police)
 {
-    if (!ready_ || carModels_.empty())
-        return -1;
+    if (!ready_)
+        return false;
     int best = -1;
-    float close = 3.6f;
+    float close = 1.0e9f;
     const std::vector<mai::CarAgent>& cars = world_.cars();
     for (std::size_t i = 0; i < cars.size(); ++i) {
-        const float away = mai::dist(cars[i].pos, {near.x, near.z});
-        if (cars[i].active && !cars[i].police && cars[i].speed < 5.0f && away < close) {
+        const float away = mai::dist(cars[i].pos, {near.x, near.z}) - cars[i].length * 0.5f;
+        if (cars[i].active && cars[i].speed < 5.0f && away < 1.6f && away < close) {
             close = away;
             best = static_cast<int>(i);
         }
     }
     if (best < 0)
-        return -1;
+        return false;
     const mai::CarAgent& car = cars[static_cast<std::size_t>(best)];
     place = {car.pos.x, groundHeight(car.pos.x, car.pos.z), car.pos.z};
     yaw = 1.5707963f - car.heading;
-    const int model = carModels_[(car.id * 2654435761u >> 9) % carModels_.size()];
+    id = car.id;
+    police = car.police;
     mai::GameEvent event;
     event.type = mai::EventType::VehicleJacked;
     event.source = mai::kPlayerId;
@@ -394,7 +404,7 @@ int CityLife::takeCar(const glm::vec3& near, glm::vec3& place, float& yaw)
     event.position = {place.x, place.y, place.z};
     events_.push(event);
     world_.despawnCar(best);
-    return model;
+    return true;
 }
 
 void CityLife::runOver(const glm::vec3& place, float yaw, float speed)

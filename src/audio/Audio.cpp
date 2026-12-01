@@ -1,0 +1,289 @@
+#include "audio/Audio.h"
+
+#include "core/Log.h"
+
+#include <SDL.h>
+
+#include <algorithm>
+#include <cmath>
+
+namespace milara {
+
+namespace {
+constexpr float kTwoPi = 6.2831853f;
+
+float sine(double turns)
+{
+    return static_cast<float>(std::sin((turns - std::floor(turns)) * static_cast<double>(kTwoPi)));
+}
+
+float soft(float x) // ecrete en douceur
+{
+    return x / (1.0f + std::fabs(x));
+}
+}
+
+float Audio::noise()
+{
+    seed_ = seed_ * 1664525u + 1013904223u;
+    return static_cast<float>(seed_ >> 16) / 32768.0f - 1.0f;
+}
+
+bool Audio::init()
+{
+    // --- Petits sons, calcules une fois ---
+    const auto make = [this](Sound sound, float seconds, auto&& f) {
+        std::vector<float>& data = bank_[static_cast<std::size_t>(sound)];
+        data.resize(static_cast<std::size_t>(seconds * rate_));
+        for (std::size_t i = 0; i < data.size(); ++i)
+            data[i] = f(static_cast<float>(i) / rate_);
+    };
+    float low = 0.0f;
+    float low2 = 0.0f;
+    make(Sound::DoorOpen, 0.35f, [&](float t) { // declic de serrure puis frottement
+        const float n = noise();
+        low += (n - low) * 0.25f;
+        const float click = std::exp(-t * 90.0f) * (sine(static_cast<double>(t * 950.0f)) * 0.5f + n * 0.6f);
+        const float second = t > 0.06f ? std::exp(-(t - 0.06f) * 70.0f) * (sine(static_cast<double>(t * 420.0f)) * 0.7f + n * 0.3f) : 0.0f;
+        return click * 0.7f + second * 0.6f + low * 0.10f * std::exp(-t * 7.0f);
+    });
+    low = 0.0f;
+    make(Sound::DoorClose, 0.5f, [&](float t) { // coup sourd, joint, claquement
+        low += (noise() - low) * 0.10f;
+        low2 += (low - low2) * 0.10f;
+        const float thump = std::exp(-t * 22.0f) * sine(static_cast<double>(t * (95.0f - 60.0f * t)));
+        return thump * 1.2f + low * std::exp(-t * 26.0f) * 2.2f + std::exp(-t * 120.0f) * noise() * 0.5f;
+    });
+    low = low2 = 0.0f;
+    make(Sound::Start, 1.15f, [&](float t) { // demarreur puis le moteur prend
+        const float crank = t < 0.75f ? 0.5f + 0.5f * sine(static_cast<double>(t * 8.5f)) : 0.0f;
+        low += (noise() - low) * 0.22f;
+        const float whine = sine(static_cast<double>(t * (310.0f + 40.0f * crank))) * 0.25f + sine(static_cast<double>(t * 622.0f)) * 0.12f;
+        const float start = t < 0.75f ? (whine + low * 0.7f) * (0.35f + 0.65f * crank) * std::min(t * 20.0f, 1.0f) : 0.0f;
+        const float u = t - 0.68f;
+        const float burst = u > 0.0f ? std::exp(-u * 5.0f) * (sine(static_cast<double>(u * 62.0f)) * 1.1f + low * 1.2f) : 0.0f;
+        return start * 0.55f + burst * 0.9f;
+    });
+    low = low2 = 0.0f;
+    make(Sound::Crash, 0.9f, [&](float t) { // tole froissee et verre
+        const float n = noise();
+        low += (n - low) * 0.16f;
+        const float body = std::exp(-t * 9.0f) * (sine(static_cast<double>(t * 70.0f)) * 1.0f + low * 1.8f);
+        const float metal = std::exp(-t * 7.0f) * (sine(static_cast<double>(t * 431.0f)) + sine(static_cast<double>(t * 613.0f)) + sine(static_cast<double>(t * 977.0f))) * 0.16f;
+        const float glass = t > 0.05f ? std::exp(-(t - 0.05f) * 6.0f) * (n - low) * (0.5f + 0.5f * sine(static_cast<double>(t * 47.0f))) * 0.5f : 0.0f;
+        return body + metal + glass;
+    });
+    low = 0.0f;
+    make(Sound::Punch, 0.22f, [&](float t) {
+        low += (noise() - low) * 0.18f;
+        return std::exp(-t * 30.0f) * (sine(static_cast<double>(t * (140.0f - 180.0f * t))) + low * 1.5f);
+    });
+
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
+        log::error("Son indisponible : %s", SDL_GetError());
+        return false;
+    }
+    SDL_AudioSpec want = {};
+    want.freq = 48000;
+    want.format = AUDIO_F32SYS;
+    want.channels = 2;
+    want.samples = 1024;
+    want.callback = callback;
+    want.userdata = this;
+    SDL_AudioSpec got = {};
+    device_ = SDL_OpenAudioDevice(nullptr, 0, &want, &got, 0);
+    if (!device_) {
+        log::error("Son indisponible : %s", SDL_GetError());
+        return false;
+    }
+    SDL_PauseAudioDevice(device_, 0);
+    log::info("Son : %d Hz", got.freq);
+    return true;
+}
+
+void Audio::shutdown()
+{
+    if (device_)
+        SDL_CloseAudioDevice(device_);
+    device_ = 0;
+}
+
+void Audio::listen(const glm::vec3& ear, const glm::vec3& forward)
+{
+    const std::lock_guard<std::mutex> lock(mutex_);
+    ear_ = ear;
+    forward_ = forward;
+}
+
+void Audio::pan(const glm::vec3& place, float reach, float& left, float& right) const
+{
+    const glm::vec3 to = place - ear_;
+    const float away = glm::length(to);
+    const float gain = 1.0f / (1.0f + (away * away) / (reach * reach));
+    const float fade = std::clamp(1.0f - (away - reach * 5.0f) / (reach * 4.0f), 0.0f, 1.0f);
+    const glm::vec3 side(-forward_.z, 0.0f, forward_.x); // la droite de la camera
+    const float x = away > 0.3f ? std::clamp((to.x * side.x + to.z * side.z) / away, -1.0f, 1.0f) : 0.0f;
+    left = gain * fade * std::sqrt(0.5f * (1.0f - 0.75f * x));
+    right = gain * fade * std::sqrt(0.5f * (1.0f + 0.75f * x));
+}
+
+void Audio::engines(const std::vector<Engine>& list)
+{
+    const std::lock_guard<std::mutex> lock(mutex_);
+    for (Voice& voice : voices_) {
+        const auto found = std::find_if(list.begin(), list.end(), [&](const Engine& e) { return e.id == voice.now.id; });
+        if (voice.used && found != list.end())
+            voice.now = *found;
+        else
+            voice.used = false;
+    }
+    for (const Engine& engine : list) {
+        if (std::any_of(voices_.begin(), voices_.end(), [&](const Voice& v) { return v.used && v.now.id == engine.id; }))
+            continue;
+        const auto free = std::find_if(voices_.begin(), voices_.end(), [](const Voice& v) { return !v.used && v.gain < 0.01f; });
+        if (free == voices_.end())
+            break;
+        *free = Voice{};
+        free->used = true;
+        free->now = engine;
+        free->rpm = engine.rpm;
+    }
+}
+
+void Audio::play(Sound sound, const glm::vec3& place, float volume)
+{
+    const std::lock_guard<std::mutex> lock(mutex_);
+    for (Shot& shot : shots_) {
+        if (shot.data)
+            continue;
+        pan(place, 9.0f, shot.left, shot.right);
+        shot.left *= volume;
+        shot.right *= volume;
+        shot.at = 0;
+        shot.data = &bank_[static_cast<std::size_t>(sound)];
+        return;
+    }
+}
+
+void Audio::horn(bool on, const glm::vec3& place, bool deep)
+{
+    const std::lock_guard<std::mutex> lock(mutex_);
+    hornOn_ = on;
+    hornDeep_ = deep;
+    pan(place, 14.0f, hornLeft_, hornRight_);
+}
+
+void Audio::callback(void* self, unsigned char* stream, int bytes)
+{
+    static_cast<Audio*>(self)->mix(reinterpret_cast<float*>(stream), bytes / static_cast<int>(2 * sizeof(float)));
+}
+
+float Audio::test(int frames)
+{
+    std::vector<float> out(static_cast<std::size_t>(frames) * 2);
+    mix(out.data(), frames);
+    float most = 0.0f;
+    for (const float v : out)
+        most = std::max(most, std::isfinite(v) ? std::fabs(v) : 100.0f);
+    return most;
+}
+
+void Audio::mix(float* out, int frames)
+{
+    std::fill(out, out + frames * 2, 0.0f);
+    const std::lock_guard<std::mutex> lock(mutex_);
+    const float dt = 1.0f / rate_;
+    for (Voice& v : voices_) {
+        if (!v.used && v.gain < 0.001f)
+            continue;
+        const Engine& e = v.now;
+        float left = 0.0f;
+        float right = 0.0f;
+        pan(e.place, e.truck ? 13.0f : e.race ? 14.0f : 9.0f, left, right);
+        if (e.mine) { // au volant : partout, et pas trop fort
+            left = right = e.inside ? 0.50f : 0.62f;
+        }
+        const float wanted = v.used ? 1.0f : 0.0f;
+        // Le filtre s'ouvre quand on accelere ; l'habitacle etouffe.
+        const float firing = static_cast<float>(e.cylinders) * 0.5f;
+        for (int i = 0; i < frames; ++i) {
+            v.gain += (wanted - v.gain) * 0.0004f;
+            v.left += (left - v.left) * 0.0006f;
+            v.right += (right - v.right) * 0.0006f;
+            v.rpm += (e.rpm - v.rpm) * 0.0009f;
+            v.load += (e.load - v.load) * 0.0007f;
+            v.skid += (e.skid - v.skid) * 0.0008f;
+            v.speed += (e.speed - v.speed) * 0.0005f;
+            const float turn = std::clamp(v.rpm / std::max(e.redline, 1000.0f), 0.0f, 1.2f);
+            const double per = static_cast<double>(v.rpm / 60.0f * firing * dt);
+            v.phase += per;
+            if (v.phase >= 1.0) { // une explosion : jamais tout a fait la meme
+                v.phase -= std::floor(v.phase);
+                ++v.beat;
+                const float uneven = e.cylinders >= 8 ? 0.22f : 0.13f;
+                v.rough = 1.0f + uneven * noise() * (1.4f - turn) + (v.beat % 2 ? 0.10f : -0.10f) + (v.beat % std::max(e.cylinders, 1) == 0 ? 0.16f : 0.0f);
+            }
+            const float p = static_cast<float>(v.phase);
+            const float n = noise();
+            // Coup de piston : une bosse qui retombe, plus seche quand on accelere.
+            const float sharp = 4.0f + 9.0f * v.load + 4.0f * turn;
+            const float pulse = std::exp(-p * sharp) * std::sin(std::min(p * 9.0f, 3.1416f)) * v.rough;
+            const float order = sine(v.phase) * 0.34f + sine(v.phase * 2.0) * (0.12f + 0.16f * turn) + sine(v.phase * 0.5 + 0.5 * static_cast<double>(v.beat % 2)) * 0.22f;
+            float sample = (pulse * 1.5f - 0.22f) * (0.45f + 0.75f * v.load) + order * (0.35f + 0.35f * v.load);
+            sample += n * (0.05f + 0.13f * v.load * turn) * (0.4f + pulse);
+            sample = soft(sample * (1.3f + 1.9f * v.load)); // echappement qui sature
+            const float cut = std::clamp((e.truck ? 0.035f : 0.055f) + 0.20f * v.load * turn + 0.12f * turn * turn + (e.race ? 0.12f : 0.0f), 0.02f, 0.6f) * (e.mine && e.inside ? 0.40f : 1.0f);
+            v.low1 += (sample - v.low1) * cut;
+            v.low2 += (v.low1 - v.low2) * cut;
+            // Resonance de la ligne d'echappement.
+            const float tune = kTwoPi * (e.truck ? 62.0f : e.race ? 150.0f : 98.0f) * dt;
+            v.body1 += tune * (v.low2 - v.body2 - 0.45f * v.body1);
+            v.body2 += tune * v.body1;
+            float engine = v.low2 * 0.75f + v.body2 * (e.truck ? 0.95f : 0.60f);
+            if (e.truck || e.race) { // turbo ou sifflement de boite
+                const float pitch = e.truck ? 1900.0f + 2600.0f * turn : 600.0f + 2400.0f * turn;
+                v.hiss += pitch * dt;
+                v.hiss -= std::floor(v.hiss);
+                engine += sine(static_cast<double>(v.hiss)) * 0.035f * (e.truck ? v.load : turn * turn);
+            }
+            engine *= (0.22f + 0.40f * turn + 0.32f * v.load) * (e.race ? 1.15f : 1.0f);
+            // Pneus qui crissent : un sifflement qui tremble.
+            float tyres = 0.0f;
+            if (v.skid > 0.12f) {
+                v.squeal += (760.0f + 190.0f * n * 0.4f + 130.0f * std::sin(static_cast<float>(v.beat) * 0.7f)) * dt;
+                v.squeal -= std::floor(v.squeal);
+                v.band += ((n * 0.7f + sine(static_cast<double>(v.squeal)) * 0.8f) - v.band) * 0.35f;
+                tyres = v.band * std::clamp((v.skid - 0.12f) * 1.3f, 0.0f, 1.0f) * 0.34f;
+            }
+            v.wind += (n - v.wind) * 0.06f;
+            const float air = e.mine ? v.wind * std::clamp(v.speed / 45.0f, 0.0f, 1.0f) * (e.inside ? 0.22f : 0.36f) : 0.0f;
+            const float total = (engine + tyres + air) * v.gain;
+            out[i * 2] += total * v.left;
+            out[i * 2 + 1] += total * v.right;
+        }
+    }
+    for (Shot& shot : shots_) {
+        if (!shot.data)
+            continue;
+        for (int i = 0; i < frames && shot.at < shot.data->size(); ++i, ++shot.at) {
+            out[i * 2] += (*shot.data)[shot.at] * shot.left * 0.8f;
+            out[i * 2 + 1] += (*shot.data)[shot.at] * shot.right * 0.8f;
+        }
+        if (shot.at >= shot.data->size())
+            shot.data = nullptr;
+    }
+    if (hornOn_ || hornGain_ > 0.001f) {
+        const float f = hornDeep_ ? 175.0f : 410.0f;
+        for (int i = 0; i < frames; ++i) {
+            hornGain_ += ((hornOn_ ? 1.0f : 0.0f) - hornGain_) * 0.002f;
+            hornPhase_ += static_cast<double>(dt);
+            const float tone = soft(3.0f * (sine(hornPhase_ * static_cast<double>(f)) + sine(hornPhase_ * static_cast<double>(f * 1.26f)))) * 0.32f * hornGain_;
+            out[i * 2] += tone * hornLeft_;
+            out[i * 2 + 1] += tone * hornRight_;
+        }
+    }
+    for (int i = 0; i < frames * 2; ++i)
+        out[i] = std::tanh(out[i] * volume_ * 1.4f);
+}
+
+}

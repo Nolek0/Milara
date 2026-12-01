@@ -59,6 +59,8 @@ struct Options {
     std::string capture;      // --capture : enregistre une image puis quitte
     int captureFrame = 150;
     float benchmark = 0.0f;   // --benchmark : duree de la mesure, puis quitte
+    bool showroom = false;    // --garage [voiture] : montre toutes les voitures
+    std::string car;
     bool pilot = false;       // --pilot : joue la mission tout seul
     std::string mission;      // --mission nom : essaie une mission
     bool menu = false;        // --menu : ouvre le menu de debug
@@ -86,10 +88,14 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
     if (!sceneReady)
         log::error("Scene 3D indisponible");
 
-    if (sceneReady && (options.capture.empty() || !options.mission.empty()) && options.benchmark <= 0.0f)
+    if (sceneReady && (options.capture.empty() || !options.mission.empty()) && options.benchmark <= 0.0f && !options.showroom)
         scene->startStory(options.mission);
     if (options.pilot)
         scene->pilot();
+    if (options.showroom)
+        scene->showroom(options.car);
+    if (sceneReady && options.capture.empty() && options.benchmark <= 0.0f)
+        scene->startSound();
     std::string storyWas;
 
     FrameStats stats;
@@ -297,7 +303,11 @@ int main(int argc, char** argv)
             options.benchmark = static_cast<float>(SDL_atof(argv[++i]));
         else if (name == "--mission" && i + 1 < argc)
             options.mission = argv[++i];
-        else if (name == "--pilot")
+        else if (name == "--garage") {
+            options.showroom = true;
+            if (i + 1 < argc && argv[i + 1][0] != '-')
+                options.car = argv[++i];
+        } else if (name == "--pilot")
             options.pilot = true;
         else if (name == "--menu")
             options.menu = true;
