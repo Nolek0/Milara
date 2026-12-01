@@ -1,5 +1,6 @@
 #include "game/StreetScene.h"
 
+#include "core/Profile.h"
 #include "core/FrameStats.h"
 #include "core/Log.h"
 #include "platform/Input.h"
@@ -187,10 +188,13 @@ void StreetScene::update(const Input& input, float seconds, Control control)
     if (sprint)
         crouched_ = false;
 
+    {
+    const Profile::Scope timer(Profile::Physics);
     collisions_.update(world_, world_.characterPosition(), false);
     player_.update(world_, stick, sprint, camera_.yaw(), seconds, crouched_);
     world_.update(seconds);
     physicsMs_ += (world_.lastMs() - physicsMs_) * 0.05f;
+    }
 
     if (world_.characterPosition().y < -10.0f) {
         log::error("Luca est tombe hors du decor : retour au depart");
@@ -200,6 +204,7 @@ void StreetScene::update(const Input& input, float seconds, Control control)
     camera_.update(world_, world_.characterPosition(), seconds);
 
     if (life_.ready()) {
+        const Profile::Scope timer(Profile::Life);
         if (punchIn_ > 0.0f && (punchIn_ -= seconds) <= 0.0f)
             life_.punch();
         CityLife::Luca luca;
@@ -213,6 +218,7 @@ void StreetScene::update(const Input& input, float seconds, Control control)
             people_.front()->animator.play("hit reaction");
         renderer_.setMoving(life_.carPlaces());
     }
+    const Profile::Scope timer(Profile::People);
     for (std::size_t i = 0; i < people_.size(); ++i) {
         Person& person = *people_[i];
         glm::vec3 place = person.place;
@@ -229,10 +235,20 @@ void StreetScene::update(const Input& input, float seconds, Control control)
     }
 }
 
+void StreetScene::setQuality(const Quality& quality, int level)
+{
+    qualityLevel_ = level;
+    renderer_.setQuality(quality);
+    life_.setPeople(quality.people);
+}
+
 void StreetScene::draw(const Window& window, const Graphics& graphics, float scale)
 {
     world_.collect(boxes_);
-    renderer_.stream(world_.characterPosition(), false);
+    {
+        const Profile::Scope timer(Profile::Stream);
+        renderer_.stream(world_.characterPosition(), false);
+    }
 
     characters_.clear();
     drawn_.clear();
@@ -283,8 +299,8 @@ void StreetScene::drawOverlay(const Window& window, const FrameStats& stats, con
         static_cast<double>(p.y), static_cast<double>(p.z), static_cast<double>(player_.speed()),
         gaits[static_cast<int>(player_.gait())]);
     text(110, 17, IM_COL32_WHITE, line);
-    std::snprintf(line, sizeof(line), "Résolution %d x %d (%d %%)   IA %.2f ms : %d passants, %d voitures   police %d", renderer_.renderWidth(),
-        renderer_.renderHeight(), static_cast<int>(info.scale * 100.0f + 0.5f), static_cast<double>(life_.milliseconds()), life_.pedestrians(), life_.cars(), life_.stars());
+    std::snprintf(line, sizeof(line), "Résolution %d x %d (%d %%)   qualité -%d   IA %.2f ms : %d passants, %d voitures   police %d", renderer_.renderWidth(),
+        renderer_.renderHeight(), static_cast<int>(info.scale * 100.0f + 0.5f), qualityLevel_, static_cast<double>(life_.milliseconds()), life_.pedestrians(), life_.cars(), life_.stars());
     text(136, 17, IM_COL32_WHITE, line);
 #ifdef __SWITCH__
     const char* help = "Stick G : marche / trot   B : sprint   A : sauter   clic G : accroupi   ZR : coup   Stick D : caméra   Y : 30/60   - : menu   + et - : quitter";

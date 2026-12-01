@@ -4,6 +4,36 @@
 
 namespace milara {
 
+void AutoQuality::update(float workMs, float totalMs, int targetFps)
+{
+    const float budget = 1000.0f / static_cast<float>(targetFps);
+    workSum_ += workMs;
+    late_ += totalMs > budget * 1.2f ? 1 : 0;
+    if (++count_ < kWindow)
+        return;
+    const float work = workSum_ / kWindow;
+    const int late = late_;
+    workSum_ = 0.0f;
+    late_ = count_ = 0;
+    if (work > budget * 0.85f || late >= 5) {
+        level_ = std::min(level_ + 1, 4);
+        calm_ = 0;
+    } else if (work < budget * 0.60f && late == 0) {
+        if (++calm_ >= 6) { // 6 secondes tranquilles
+            level_ = std::max(level_ - 1, 0);
+            calm_ = 0;
+        }
+    } else {
+        calm_ = 0;
+    }
+}
+
+Quality AutoQuality::quality() const
+{
+    static const Quality levels[5] = {{1.0f, 1.0f, 1.0f}, {0.85f, 0.8f, 0.8f}, {0.72f, 0.62f, 0.6f}, {0.6f, 0.48f, 0.45f}, {0.5f, 0.38f, 0.3f}};
+    return levels[level_];
+}
+
 void DynamicResolution::update(float gpuMs, float totalMs, int targetFps, bool docked)
 {
     const float low = minimum(docked);

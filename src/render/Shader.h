@@ -4,6 +4,8 @@
 #include <glm/glm.hpp>
 
 #include <string>
+#include <vector>
+#include <utility>
 
 namespace milara {
 
@@ -21,6 +23,8 @@ public:
 
 private:
     GLuint program_ = 0;
+    int place(const char* name) const;
+    mutable std::vector<std::pair<std::string, int>> places_; // chercher un nom a chaque appel coute cher sur Switch
 };
 
 }

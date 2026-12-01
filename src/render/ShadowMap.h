@@ -19,8 +19,8 @@ public:
     void shutdown();
     void render(const glm::vec3& camera, const glm::vec3& forward, const glm::vec3& sun,
         const std::vector<BoxInstance>& boxes, const std::vector<BoxInstance>& characters,
-        InstancedMesh& cube, InstancedMesh& capsule, const std::function<void(const glm::vec3&, float)>& drawModels,
-        const std::function<void(const glm::mat4&)>& drawPeople);
+        InstancedMesh& cube, InstancedMesh& capsule, const std::function<void(const glm::vec3&, float, int)>& drawModels,
+        const std::function<void(const glm::mat4&, int)>& drawPeople);
     void bind(const Shader& shader) const; // texture et matrices pour les surfaces
 
 private:

@@ -1,5 +1,7 @@
 #include "core/Benchmark.h"
 
+#include "core/Profile.h"
+
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
@@ -23,10 +25,12 @@ bool Benchmark::add(float totalMs, float cpuMs, float gpuMs, float scale, bool d
         return false;
     if (warmUp_ < kWarmUp) {
         warmUp_ += totalMs / 1000.0f;
+        Profile::reset();
         return false;
     }
     modeChanged_ = modeChanged_ || docked != docked_;
     frames_.push_back(totalMs);
+    Profile::frame();
     cpuSum_ += cpuMs;
     gpuSum_ += gpuMs;
     waitSum_ += waitMs;
@@ -97,6 +101,8 @@ std::vector<std::string> Benchmark::lines() const
         line("Carte graphique   mesure indisponible");
     line("Résolution        %d %% en moyenne   minimum %d %%", static_cast<int>(r.averageScale * 100.0f + 0.5f),
         static_cast<int>(r.lowestScale * 100.0f + 0.5f));
+    const std::string parts = "Détail (ms)       " + Profile::text();
+    out.push_back(parts);
     if (r.modeChanged)
         line("Attention : dock branché ou débranché pendant la mesure, à refaire");
     return out;

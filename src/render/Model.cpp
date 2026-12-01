@@ -134,13 +134,34 @@ void StaticModel::shutdown()
     vertexArray_ = vertices_ = indices_ = instances_ = 0;
 }
 
+void StaticModel::share(GLuint instances) const
+{
+    glBindVertexArray(vertexArray_);
+    glBindBuffer(GL_ARRAY_BUFFER, instances);
+    for (GLuint i = 0; i < 5; ++i)
+        glVertexAttribPointer(2 + i, 4, GL_FLOAT, GL_FALSE, sizeof(BoxInstance), offset(i * sizeof(glm::vec4)));
+    glBindVertexArray(0);
+}
+
+void StaticModel::drawShared(int first, int count) const
+{
+    if (count <= 0 || !vertexArray_)
+        return;
+    glBindVertexArray(vertexArray_);
+    glDrawElementsInstancedBaseInstance(GL_TRIANGLES, count_, GL_UNSIGNED_INT, nullptr, count, static_cast<GLuint>(first));
+    glBindVertexArray(0);
+}
+
 void StaticModel::draw(const std::vector<BoxInstance>& instances) const
 {
     if (instances.empty() || !vertexArray_)
         return;
-    glBindBuffer(GL_ARRAY_BUFFER, instances_);
-    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(instances.size() * sizeof(BoxInstance)),
-        instances.data(), GL_STREAM_DRAW);
+    if (instances.size() != 1 || std::memcmp(&sent_, instances.data(), sizeof(BoxInstance)) != 0) {
+        glBindBuffer(GL_ARRAY_BUFFER, instances_);
+        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(instances.size() * sizeof(BoxInstance)),
+            instances.data(), GL_STREAM_DRAW);
+        sent_ = instances.size() == 1 ? instances.front() : BoxInstance{glm::mat4(0.0f), glm::vec4(0.0f)};
+    }
     glBindVertexArray(vertexArray_);
     glDrawElementsInstanced(GL_TRIANGLES, count_, GL_UNSIGNED_INT, nullptr, static_cast<GLsizei>(instances.size()));
     glBindVertexArray(0);

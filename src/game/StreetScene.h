@@ -39,6 +39,7 @@ public:
     void shutdown();
     void restart(); // Luca et les caisses au depart
     void update(const Input& input, float seconds, Control control);
+    void setQuality(const Quality& quality, int level);
     void draw(const Window& window, const Graphics& graphics, float scale);
     void drawOverlay(const Window& window, const FrameStats& stats, const HudInfo& info) const;
 
@@ -71,6 +72,7 @@ private:
     std::vector<std::unique_ptr<Person>> people_; // Luca en premier
     std::vector<CharacterInstance*> drawn_;
     bool crouched_ = false;
+    int qualityLevel_ = 0;
     float punchIn_ = 0.0f;
     float lastSeconds_ = 0.0f;
     std::size_t pathIndex_ = 0;

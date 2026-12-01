@@ -106,10 +106,11 @@ public:
     glm::mat4 transform{1.0f};
     std::vector<float> faces; // une valeur par forme du visage
 
-    void update(const glm::vec3& camera); // niveau de detail, matrices, visage
+    void update(const glm::vec3& camera, const glm::vec4* planes); // niveau de detail, matrices, visage
     int level() const { return level_; }
     void lowest(int level) { least_ = level; } // jamais plus detaille que ce niveau
     bool visible() const { return visible_; }
+    bool shadowed() const { return shadowed_; }
     glm::vec3 center() const;
 
     // Trois passes : opaque, cheveux decoupes, details fondus.
@@ -128,6 +129,7 @@ private:
     int least_ = 0;
     int movesLevel_ = -1;
     bool visible_ = true;
+    bool shadowed_ = true; // assez pres pour que son ombre compte
     bool moving_ = false;
 };
 

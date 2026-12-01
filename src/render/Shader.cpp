@@ -68,31 +68,42 @@ void Shader::destroy()
 {
     glDeleteProgram(program_);
     program_ = 0;
+    places_.clear();
+}
+
+int Shader::place(const char* name) const
+{
+    for (const auto& item : places_) {
+        if (item.first == name)
+            return item.second;
+    }
+    places_.emplace_back(name, glGetUniformLocation(program_, name));
+    return places_.back().second;
 }
 
 void Shader::set(const char* name, const glm::mat4& value) const
 {
-    glUniformMatrix4fv(glGetUniformLocation(program_, name), 1, GL_FALSE, glm::value_ptr(value));
+    glUniformMatrix4fv(place(name), 1, GL_FALSE, glm::value_ptr(value));
 }
 
 void Shader::set(const char* name, const glm::vec3& value) const
 {
-    glUniform3fv(glGetUniformLocation(program_, name), 1, glm::value_ptr(value));
+    glUniform3fv(place(name), 1, glm::value_ptr(value));
 }
 
 void Shader::set(const char* name, const glm::vec2& value) const
 {
-    glUniform2fv(glGetUniformLocation(program_, name), 1, glm::value_ptr(value));
+    glUniform2fv(place(name), 1, glm::value_ptr(value));
 }
 
 void Shader::set(const char* name, float value) const
 {
-    glUniform1f(glGetUniformLocation(program_, name), value);
+    glUniform1f(place(name), value);
 }
 
 void Shader::set(const char* name, int value) const
 {
-    glUniform1i(glGetUniformLocation(program_, name), value);
+    glUniform1i(place(name), value);
 }
 
 }

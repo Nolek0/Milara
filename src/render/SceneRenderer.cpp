@@ -1,6 +1,7 @@
 #include "render/SceneRenderer.h"
 
 #include "core/Log.h"
+#include "core/Profile.h"
 #include "platform/Paths.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -65,6 +66,8 @@ void SceneRenderer::shutdown()
     shadows_.shutdown();
     post_.shutdown();
     glDeleteVertexArrays(1, &emptyArray_);
+    glDeleteBuffers(1, &arenaBuffer_);
+    arenaBuffer_ = 0;
     emptyArray_ = 0;
     ready_ = false;
 }
@@ -225,7 +228,15 @@ bool SceneRenderer::loadProps(
     for (const float range : propRanges_)
         propFar_ = std::max(propFar_, range);
     propVisible_.resize(propModels_.size());
-    propCasters_.resize(propModels_.size());
+    for (auto& lists : propCasters_)
+        lists.resize(propModels_.size());
+    spans_.resize(propModels_.size());
+    glGenBuffers(1, &arenaBuffer_);
+    for (std::size_t i = 0; i < propModels_.size(); ++i) {
+        propModels_[i].share(arenaBuffer_);
+        if (propNear_[i].loaded())
+            propNear_[i].share(arenaBuffer_);
+    }
     std::ifstream stream(paths::asset("models/" + file), std::ios::binary);
     char magic[4] = {};
     std::uint32_t head[2] = {}; // version, nombre de modeles
@@ -267,12 +278,15 @@ void SceneRenderer::gatherProps(const View& view)
     constexpr float kShadeRange = 79.0f; // les tout petits objets ne font pas d'ombre
     for (std::vector<BoxInstance>& list : propVisible_)
         list.clear();
-    for (std::vector<BoxInstance>& list : propCasters_)
-        list.clear();
+    for (auto& lists : propCasters_) {
+        for (std::vector<BoxInstance>& list : lists)
+            list.clear();
+    }
     for (std::vector<BoxInstance>& list : propNearVisible_)
         list.clear();
     const glm::vec2 eye(view.position.x, view.position.z);
     const glm::vec2 forward = glm::normalize(glm::vec2(view.forward.x, view.forward.z) + glm::vec2(1e-5f));
+    const float near = kNear * quality_.detail;
     for (PropCell& propCell : propCells_) {
         const glm::vec2 to = propCell.center - eye;
         const float away = glm::length(to) - 46.0f;
@@ -294,10 +308,10 @@ void SceneRenderer::gatherProps(const View& view)
         for (const auto& item : propCell.items) {
             const glm::vec3 p(item.second.transform[3]);
             const float d = glm::length(glm::vec2(p.x, p.z) - eye);
-            const float range = propRanges_[static_cast<std::size_t>(item.first)];
+            const float range = propRanges_[static_cast<std::size_t>(item.first)] * quality_.distance;
             if (ahead && d < range && glm::dot(glm::vec2(p.x, p.z) - eye, forward) > -6.0f) {
                 const std::size_t m = static_cast<std::size_t>(item.first);
-                std::vector<BoxInstance>& list = d < kNear && propNear_[m].loaded() ? propNearVisible_[m] : propVisible_[m];
+                std::vector<BoxInstance>& list = d < near && propNear_[m].loaded() ? propNearVisible_[m] : propVisible_[m];
                 list.push_back(item.second);
                 const float grow = (range - d) / (range * 0.10f); // grandit en arrivant, au lieu d'apparaitre d'un coup
                 if (grow < 1.0f) {
@@ -306,8 +320,8 @@ void SceneRenderer::gatherProps(const View& view)
                         list.back().transform[axis] *= size;
                 }
             }
-            if (d < kShade * (range > 100.0f ? 1.0f : 0.5f) && range > kShadeRange)
-                propCasters_[static_cast<std::size_t>(item.first)].push_back(item.second);
+            if (d < kShade * quality_.distance * (range > 100.0f ? 1.0f : 0.5f) && range > kShadeRange)
+                propCasters_[d < 27.0f ? 0 : d < 80.0f ? 1 : 2][static_cast<std::size_t>(item.first)].push_back(item.second);
         }
     }
 }
@@ -323,10 +337,39 @@ void SceneRenderer::gatherMoving(const View& view)
         const BoxInstance place{item.second, {1.0f, 1.0f, 1.0f, static_cast<float>(Material::Textured)}};
         const glm::vec3 to = glm::vec3(item.second[3]) - view.position;
         if (glm::dot(to, forward) > -5.0f)
-            (glm::length(to) < kNear && propNear_[m].loaded() ? propNearVisible_ : propVisible_)[m].push_back(place);
+            (glm::length(to) < kNear * quality_.detail && propNear_[m].loaded() ? propNearVisible_ : propVisible_)[m].push_back(place);
         if (glm::length(to) < 45.0f)
-            propCasters_[m].push_back(place);
+            propCasters_[glm::length(to) < 27.0f ? 0 : 1][m].push_back(place);
     }
+}
+
+void SceneRenderer::sendProps()
+{
+    arena_.clear();
+    const auto add = [this](const std::vector<BoxInstance>& list) {
+        const int first = static_cast<int>(arena_.size());
+        arena_.insert(arena_.end(), list.begin(), list.end());
+        return first;
+    };
+    for (std::size_t i = 0; i < propModels_.size(); ++i) {
+        Span& span = spans_[i];
+        span.visible = add(propVisible_[i]);
+        span.visibleCount = static_cast<int>(propVisible_[i].size());
+        span.near = add(propNearVisible_[i]);
+        span.nearCount = static_cast<int>(propNearVisible_[i].size());
+        span.casters = static_cast<int>(arena_.size());
+        int total = 0;
+        for (int level = 0; level < 3; ++level) {
+            add(propCasters_[level][i]);
+            total += static_cast<int>(propCasters_[level][i].size());
+            span.casterCount[level] = total;
+        }
+    }
+    if (arena_.empty())
+        return;
+    glBindBuffer(GL_ARRAY_BUFFER, arenaBuffer_);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(arena_.size() * sizeof(BoxInstance)), arena_.data(), GL_STREAM_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
 void SceneRenderer::readSight(Sight& sight)
@@ -374,10 +417,10 @@ void SceneRenderer::testHidden(const View& view)
             placed.sight.hidden = false;
             continue;
         }
-        // Un morceau visible n'est retesté qu'une image sur quatre.
-        if (!placed.sight.hidden && (frame_ + static_cast<int>(&placed - models_.data())) % 4 != 0)
+        // Un morceau cache est reteste une image sur deux, un morceau visible une sur huit.
+        if ((frame_ + static_cast<int>(&placed - models_.data())) % (placed.sight.hidden ? 2 : 8) != 0)
             continue;
-        if (++tests > 90)
+        if (++tests > 60)
             break;
         testSight(placed.sight, placed.center, half);
     }
@@ -391,8 +434,10 @@ void SceneRenderer::testHidden(const View& view)
             cell.sight.hidden = false;
             continue;
         }
-        if (!cell.sight.hidden && (frame_ + static_cast<int>(&cell - propCells_.data())) % 4 != 0)
+        if ((frame_ + static_cast<int>(&cell - propCells_.data())) % (cell.sight.hidden ? 3 : 8) != 0)
             continue;
+        if (++tests > 60)
+            break;
         testSight(cell.sight, center, half);
     }
     glEnable(GL_CULL_FACE);
@@ -480,33 +525,55 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     const glm::vec4 sides[6] = {rows[3] + rows[0], rows[3] - rows[0], rows[3] + rows[1], rows[3] - rows[1], rows[3] + rows[2], rows[3] - rows[2]};
     for (int i = 0; i < 6; ++i)
         planes_[i] = sides[i] / glm::length(glm::vec3(sides[i]));
-    gatherProps(view);
-    gatherMoving(view);
-    for (CharacterInstance* who : people)
-        who->update(view.position);
+    {
+        const Profile::Scope timer(Profile::Props);
+        gatherProps(view);
+        gatherMoving(view);
+        sendProps();
+    }
+    {
+        const Profile::Scope timer(Profile::Skin);
+        for (CharacterInstance* who : people)
+            who->update(view.position, planes_);
+    }
     time_ = static_cast<float>(SDL_GetTicks() % 600000u) / 1000.0f;
-    if (shadows)
-        shadows_.render(view.position, view.forward, kSun, boxes, characters, cube_, capsule_, [this](const glm::vec3& center, float radius) {
-            for (const Placed& placed : models_) {
-                if (placed.all.empty() || !placed.model.loaded() || placed.map || placed.radius > 2500.0f)
-                    continue;
-                const glm::vec3 c(placed.all.front().transform * glm::vec4(placed.center, 1.0f));
-                if (placed.all.size() > 1 || glm::length(c - center) < placed.radius + radius)
+    if (shadows) {
+        const Profile::Scope timer(Profile::Shadows);
+        shaders_.clear();
+        for (const Placed& placed : models_) {
+            if (placed.all.empty() || !placed.model.loaded() || placed.map || placed.radius > 2500.0f)
+                continue;
+            const glm::vec3 c(placed.all.front().transform * glm::vec4(placed.center, 1.0f));
+            if (placed.all.size() > 1 || glm::length(c - view.position) < placed.radius + 300.0f)
+                shaders_.emplace_back(&placed, c);
+        }
+        shadows_.render(view.position, view.forward, kSun, boxes, characters, cube_, capsule_, [this](const glm::vec3& center, float radius, int level) {
+            for (const auto& item : shaders_) {
+                const Placed& placed = *item.first;
+                if (level == 2 && placed.range > 0.0f && placed.range < 200.0f)
+                    continue; // balcons et corniches : trop fins pour l'ombre lointaine
+                if (placed.all.size() > 1 || glm::length(item.second - center) < placed.radius + radius)
                     placed.model.draw(placed.all);
             }
+            // Chaque niveau ne dessine que ce qui peut y tomber.
             for (std::size_t i = 0; i < propModels_.size(); ++i)
-                propModels_[i].draw(propCasters_[i]);
-        }, [&](const glm::mat4& matrix) {
+                propModels_[i].drawShared(spans_[i].casters, spans_[i].casterCount[level]);
+        }, [&](const glm::mat4& matrix, int level) {
             if (!peopleReady_)
                 return;
             personShadow_.use();
             personShadow_.set("uViewProjection", matrix);
             for (const CharacterInstance* who : people) {
-                if (glm::length(who->center() - view.position) < 45.0f)
+                const float away = glm::length(who->center() - view.position);
+                if (away < (level == 0 ? 22.0f : 34.0f))
                     who->draw(personShadow_, CharacterInstance::Pass::Shadow);
             }
         });
-    cull(view, boxes);
+    }
+    {
+        const Profile::Scope timer(Profile::Cull);
+        cull(view, boxes);
+    }
 
     if (!post_.begin(outputWidth, outputHeight, scale))
         return;
@@ -529,25 +596,26 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         shadows_.bind(shader);
         materials_.bind(shader);
     };
+    const Uint64 cityStart = SDL_GetPerformanceCounter();
     prepare(surface_);
     for (const Placed* placed : ordered_) {
         if (!placed->map)
             placed->model.draw(placed->visible);
     }
     for (std::size_t i = 0; i < propModels_.size(); ++i) {
-        propModels_[i].draw(propVisible_[i]);
+        propModels_[i].drawShared(spans_[i].visible, spans_[i].visibleCount);
         triangles_ += propModels_[i].triangles() * static_cast<int>(propVisible_[i].size());
         if (!propLeafy_[i] && !propNearVisible_[i].empty()) {
-            propNear_[i].draw(propNearVisible_[i]);
-            triangles_ += propNear_[i].triangles() * static_cast<int>(propNearVisible_[i].size());
+            propNear_[i].drawShared(spans_[i].near, spans_[i].nearCount);
+            triangles_ += propNear_[i].triangles() * spans_[i].nearCount;
         }
     }
     // Les feuilles decoupees a part : elles percent leur image.
     prepare(leafShader_);
     for (std::size_t i = 0; i < propModels_.size(); ++i) {
         if (propLeafy_[i] && !propNearVisible_[i].empty()) {
-            propNear_[i].draw(propNearVisible_[i]);
-            triangles_ += propNear_[i].triangles() * static_cast<int>(propNearVisible_[i].size());
+            propNear_[i].drawShared(spans_[i].near, spans_[i].nearCount);
+            triangles_ += propNear_[i].triangles() * spans_[i].nearCount;
         }
     }
     // Le sol a part : lui seul se perce au-dessus de l'eau.
@@ -565,6 +633,7 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     surface_.use();
     cube_.draw(visible_);
     capsule_.draw(characters);
+    Profile::add(Profile::City, static_cast<float>(SDL_GetPerformanceCounter() - cityStart) * 1000.0f / static_cast<float>(SDL_GetPerformanceFrequency()));
 
     if (peopleReady_ && !people.empty()) {
         person_.use();
@@ -574,7 +643,9 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         person_.set("uEffects", glm::vec3(shadows ? 1.0f : 0.0f, graphics.fog ? 1.0f : 0.0f, 0.0f));
         person_.set("uSkin", 4);
         shadows_.bind(person_);
+        materials_.bind(person_);
         for (const auto pass : {CharacterInstance::Pass::Solid, CharacterInstance::Pass::Cut}) {
+            const Profile::Scope timer(Profile::Crowd);
             for (const CharacterInstance* who : people) {
                 who->draw(person_, pass);
                 if (pass == CharacterInstance::Pass::Solid && who->visible())
@@ -584,7 +655,10 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         glEnable(GL_CULL_FACE);
     }
 
-    testHidden(view);
+    {
+        const Profile::Scope timer(Profile::Sight);
+        testHidden(view);
+    }
 
     // Le ciel en dernier : seulement la ou rien n'est dessine.
     glDisable(GL_CULL_FACE);
@@ -614,6 +688,7 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         glDisable(GL_CULL_FACE);
     }
 
+    const Profile::Scope timer(Profile::Post);
     post_.finish(graphics);
 }
 

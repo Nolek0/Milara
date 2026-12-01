@@ -89,6 +89,7 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
     GpuTimer gpu;
     gpu.init();
     DynamicResolution automatic;
+    AutoQuality quality;
     Benchmark benchmark;
     OptionsMenu menu;
     const Calibration calibration;
@@ -192,6 +193,10 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
 
         window.updateSize();
         automatic.update(gpu.ms(), totalMs, targetFps, console.docked());
+        if (options.capture.empty()) {
+            quality.update(workMs, totalMs, targetFps);
+            scene->setQuality(quality.quality(), quality.level());
+        }
         const float scale = graphics.resolution == 0 ? automatic.scale()
             : static_cast<float>(graphics.resolution) / 100.0f;
 

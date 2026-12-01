@@ -36,7 +36,7 @@ def fill_ears():
         u, v = dice.random(2)
         q, n = surface((quad[0] * (1 - u) + quad[1] * u) * (1 - v) + (quad[3] * (1 - u) + quad[2] * u) * v)
         d_ = density(q)
-        if np.linalg.norm(ear_xyz - q, axis=1).min() < {"luca": 0.0, "don": 0.045}.get(PERSO, 0.085):
+        if np.linalg.norm(ear_xyz - q, axis=1).min() < {"luca": 0.042, "don": 0.045}.get(PERSO, 0.085):
             continue
         if dice.random() > 0.20 + d_:
             continue

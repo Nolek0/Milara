@@ -381,6 +381,92 @@ def bush(seed):
     return m
 
 
+def tram():
+    """Tram de Milara en trois caisses : rouge sombre et creme, faces arrondies."""
+    m = Mesh()
+    red, cream = (0.46, 0.07, 0.06), (0.86, 0.80, 0.66)
+    side = [(-0.90, 0.0), (-1.0, 0.05), (-1.0, 0.36), (-1.0, 0.39), (-1.0, 0.80), (-0.985, 0.90), (-0.90, 0.965), (-0.5, 1.0), (0.5, 1.0), (0.90, 0.965), (0.985, 0.90),
+            (1.0, 0.80), (1.0, 0.39), (1.0, 0.36), (1.0, 0.05), (0.90, 0.0)]
+    for c in (-6.2, 0.0, 6.2):
+        ends = (c < 0, c > 0)  # cabine arriere, cabine avant
+        xs = []
+        n = 10
+        for k in range(n + 1):
+            xs.append(c - 2.95 + 5.9 * k / n)
+        rows = []
+        for k, x in enumerate(xs):
+            pinch = 1.0
+            if ends[0] and k < 2:
+                pinch = (0.62, 0.90)[k]
+            if ends[1] and k > n - 2:
+                pinch = (0.90, 0.62)[k - n + 1]
+            rows.append([(x, u * 1.15 * pinch, 0.30 + v * 2.70 * (1 - 0.06 * (1 - pinch))) for u, v in side])
+
+        def skin(i, j):
+            if j in (3, 11):  # rang des vitres ; un montant sur deux
+                return ("carglass", (1, 1, 1)) if (i % 2 == 0 or (ends[0] and i < 2) or (ends[1] and i > n - 3)) else ("paint", cream)
+            return ("paint", red) if j in (0, 1, 13, 14) else ("paint", cream)
+
+        grid(m, rows, skin, cream, sky=lambda p: 0.5 + 0.5 * min(p[2] / 1.2, 1))
+        for row, sgn in ((rows[0], -1), (rows[-1], 1)):
+            mid = np.mean(row, 0)
+            front = (sgn < 0 and ends[0]) or (sgn > 0 and ends[1])
+            for p, q in zip(row, row[1:] + row[:1]):
+                m.face([mid, q, p] if sgn > 0 else [mid, p, q], "paint", red if front else (0.05, 0.05, 0.05))
+            if front:
+                x = row[0][0] + sgn * 0.015
+                w = abs(row[2][1]) * 0.92
+                q = [(x, -w, 1.40), (x, w, 1.40), (x, w * 0.95, 2.55), (x, -w * 0.95, 2.55)]
+                m.face(q if sgn > 0 else q[::-1], "carglass")
+                for s in (-1, 1):
+                    tube(m, (x - sgn * 0.04, s * w * 0.72, 0.85), (x + sgn * 0.03, s * w * 0.72, 0.85), 0.12, "chrome", (0.9, 0.9, 0.85), 10)
+                    m.face([(x + sgn * 0.031, s * w * 0.72 + 0.10 * math.cos(t) * sgn, 0.85 + 0.10 * math.sin(t)) for t in [2 * math.pi * k / 10 for k in range(10)]], "glow", (1.0, 0.95, 0.8))
+        m.box(F, c - 2.3, c + 2.3, -0.7, 0.7, 2.98, 3.18, "coat", (0.45, 0.45, 0.46))
+        for x in (c - 1.7, c + 1.7):
+            m.box(F, x - 0.75, x + 0.75, -0.95, 0.95, 0.12, 0.34, "coat", DARK, bottom=True)
+            for dx in (-0.48, 0.48):
+                for s in (-1, 1):
+                    wheel(m, x + dx, s * 0.80, 0.27, 0.10, s)
+        for s in (-1, 1):  # portes
+            for x in (c - 0.9, c + 0.9):
+                for dx in (-0.36, 0.0, 0.36):
+                    p = [(x + dx - 0.012, s * 1.153, 0.42), (x + dx - 0.012, s * 1.153, 2.42), (x + dx + 0.012, s * 1.153, 2.42), (x + dx + 0.012, s * 1.153, 0.42)]
+                    m.face(p if s > 0 else p[::-1], "coat", DARK)
+    for x in (-3.1, 3.1):  # soufflets
+        for k in range(4):
+            a = x - 0.18 + 0.09 * k
+            m.box(F, a, a + 0.06, -0.98, 0.98, 0.45, 2.75, "coat", (0.07, 0.07, 0.075))
+    for y in (-0.4, 0.4):
+        tube(m, (-0.5, y, 3.18), (0.5, y * 0.8, 4.1), 0.025, "coat", DARK)
+        tube(m, (0.5, y * 0.8, 4.1), (-0.1, y * 1.2, 5.4), 0.02, "coat", DARK)
+    tube(m, (-0.1, -0.7, 5.42), (-0.1, 0.7, 5.42), 0.03, "coat", DARK)
+    return m
+
+
+def boat(hull):
+    m = Mesh()
+    rows = []
+    for t in (0.0, 0.12, 0.35, 0.6, 0.8, 0.93, 1.0):
+        x = -3.3 + 6.9 * t
+        w = 0.95 * (0.86 + 0.14 * min(t * 4, 1)) * (1 - max(t - 0.45, 0) ** 2 * 3.1)
+        w = max(w, 0.04)
+        top = 0.72 + 0.30 * t * t
+        rows.append([(x, -w, top), (x, -w * 0.96, top * 0.6), (x, -w * 0.72, 0.15), (x, 0, -0.05 + 0.25 * t ** 4), (x, w * 0.72, 0.15), (x, w * 0.96, top * 0.6), (x, w, top)])
+    grid(m, rows, lambda i, j: ("paint", hull) if j in (0, 5) else ("paint", (0.80, 0.77, 0.70)), hull)
+    for a, b in zip(rows, rows[1:]):  # pont en lattes
+        z0, z1 = a[0][2] - 0.06, b[0][2] - 0.06
+        m.face([(a[0][0], a[0][1] * 0.98, z0), (b[0][0], b[0][1] * 0.98, z1), (b[-1][0], b[-1][1] * 0.98, z1), (a[-1][0], a[-1][1] * 0.98, z0)], "planks")
+        for s in (0, -1):
+            tube(m, a[s], b[s], 0.04, "planks", (0.8, 0.7, 0.6), 5)
+    m.face([rows[0][k] for k in range(7)][::-1], "paint", hull)
+    m.box(F, -2.3, -0.5, -0.58, 0.58, 0.60, 1.25, "paint", (0.86, 0.83, 0.76))
+    m.box(F, -2.25, -0.55, -0.56, 0.56, 1.25, 1.62, "carglass")
+    m.box(F, -2.45, -0.35, -0.66, 0.66, 1.62, 1.70, "planks", bottom=True)
+    for y in (-0.5, 0.5):
+        m.box(F, -0.2, 1.3, y - 0.16, y + 0.16, 0.66, 0.98, "planks")
+    return m
+
+
 def person(shirt, trousers, skin, hair, seat=0.45):
     """Quelqu'un d'assis, formes rondes."""
     m = Mesh()
@@ -422,6 +508,9 @@ def build():
              ((0.50, 0.30, 0.46), (0.12, 0.12, 0.14)), ((0.46, 0.36, 0.28), (0.24, 0.20, 0.18))]
     for k, (shirt, trousers) in enumerate(looks):
         out[f"assis_{k}"] = person(shirt, trousers, skins[(k + 1) % 3], [(0.05, 0.04, 0.03), (0.22, 0.12, 0.06), (0.45, 0.32, 0.14)][k % 3])
+    out["tram"] = tram()
+    for k, c in enumerate(((0.30, 0.10, 0.08), (0.10, 0.18, 0.28))):
+        out[f"bateau_{k}"] = boat(c)
     for k in range(4):
         out[f"arbre_{k}"] = tree(k)
     out["cypres"] = cypress()

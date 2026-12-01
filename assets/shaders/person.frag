@@ -10,6 +10,8 @@ uniform mat4 uShadowMatrix[3];
 uniform sampler2D uSkin;
 uniform int uFlags; // 1 decoupe, 2 fondu, 4 peau, 8 metal, 16 deux faces, 32 cheveux, 64 oeil
 uniform float uRough;
+uniform sampler2DArray uRelief;
+uniform float uPhotos;
 
 out vec4 oColor;
 
@@ -53,6 +55,24 @@ void main()
     if ((uFlags & 16) != 0 && !gl_FrontFacing)
         n = -n;
     vec3 albedo = texel.rgb;
+    // De pres : trame du tissu, pores de la peau.
+    float away = length(uCamera - vWorld);
+    if (uPhotos > 0.5 && away < 7.0 && (uFlags & (2 | 8 | 32 | 64)) == 0) {
+        bool skin = (uFlags & 4) != 0;
+        vec2 fine = vUv * (skin ? 9.0 : 14.0);
+        vec2 m = texture(uRelief, vec3(fine, skin ? 23.0 : 19.0)).rg * 2.0 - 1.0;
+        vec3 dp1 = dFdx(vWorld), dp2 = dFdy(vWorld);
+        vec2 d1 = dFdx(vUv), d2 = dFdy(vUv);
+        vec3 c1 = cross(dp2, n), c2 = cross(n, dp1);
+        vec3 t = c1 * d1.x + c2 * d2.x, b = c1 * d1.y + c2 * d2.y;
+        float size = max(dot(t, t), dot(b, b));
+        if (size > 1e-14) {
+            float strength = (skin ? 0.35 : 0.9) * smoothstep(7.0, 3.0, away);
+            n = normalize(n + (t * m.x + b * m.y) / sqrt(size) * strength);
+        }
+        if (!skin) // plis et creux un peu plus sombres
+            albedo *= 0.90 + 0.10 * texture(uRelief, vec3(fine, 19.0)).r * 2.0;
+    }
     float facing = dot(n, uSunDirection);
     float shade = uEffects.x > 0.5 ? sunlight(n) : 1.0;
     vec3 sun = vec3(max(facing, 0.0));

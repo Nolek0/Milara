@@ -256,8 +256,10 @@ int CharacterModel::triangles(int level) const
 void CharacterModel::skin(const Pose& pose, std::vector<glm::mat4>& globals) const
 {
     globals.resize(bones_.size());
-    std::vector<glm::quat> turns(bones_.size());
-    std::vector<glm::vec3> places(bones_.size());
+    static std::vector<glm::quat> turns; // memoire reprise d'un appel a l'autre
+    static std::vector<glm::vec3> places;
+    turns.resize(bones_.size());
+    places.resize(bones_.size());
     for (std::size_t i = 0; i < bones_.size(); ++i) {
         const Bone& bone = bones_[i];
         const glm::quat own = i < pose.turns.size() ? pose.turns[i] : glm::quat(1, 0, 0, 0);
@@ -304,13 +306,17 @@ glm::vec3 CharacterInstance::center() const
     return glm::vec3(transform[3]) + glm::vec3(0.0f, 0.95f, 0.0f);
 }
 
-void CharacterInstance::update(const glm::vec3& camera)
+void CharacterInstance::update(const glm::vec3& camera, const glm::vec4* planes)
 {
     if (!model_ || !model_->loaded())
         return;
     const float away = glm::length(center() - camera);
     visible_ = away < kFar;
-    if (!visible_)
+    const glm::vec3 middle = center();
+    for (int i = 0; visible_ && planes && i < 6; ++i)
+        visible_ = glm::dot(glm::vec3(planes[i]), middle) + planes[i].w > -1.5f;
+    shadowed_ = away < 34.0f;
+    if (!visible_ && !shadowed_)
         return;
     // Une marge autour des limites : pas d'hesitation entre deux niveaux.
     int wanted = level_;
@@ -326,7 +332,7 @@ void CharacterInstance::update(const glm::vec3& camera)
     glBindBuffer(GL_UNIFORM_BUFFER, 0);
 
     const CharacterModel::Lod& lod = model_->lods_[static_cast<std::size_t>(level_)];
-    moving_ = level_ < 2 && std::any_of(faces.begin(), faces.end(), [](float f) { return std::fabs(f) > 0.004f; });
+    moving_ = visible_ && level_ < 2 && std::any_of(faces.begin(), faces.end(), [](float f) { return std::fabs(f) > 0.004f; });
     if (!moving_)
         return;
     bool changed = movesLevel_ != level_;
@@ -350,13 +356,14 @@ void CharacterInstance::update(const glm::vec3& camera)
 
 void CharacterInstance::draw(const Shader& shader, Pass pass) const
 {
-    if (!model_ || !visible_ || !model_->loaded())
+    if (!model_ || !(pass == Pass::Shadow ? shadowed_ : visible_) || !model_->loaded())
         return;
-    const CharacterModel::Lod& lod = model_->lods_[static_cast<std::size_t>(level_)];
+    const int level = pass == Pass::Shadow ? std::min(std::max(level_, 1) + 1, static_cast<int>(model_->lods_.size()) - 1) : level_;
+    const CharacterModel::Lod& lod = model_->lods_[static_cast<std::size_t>(level)];
     glBindBufferBase(GL_UNIFORM_BUFFER, 0, bones_);
     shader.set("uWorld", transform);
     glBindVertexArray(lod.vertexArray);
-    if (moving_ && movesLevel_ == level_) {
+    if (pass != Pass::Shadow && moving_ && movesLevel_ == level_) {
         glBindBuffer(GL_ARRAY_BUFFER, moves_);
         glEnableVertexAttribArray(10);
         glVertexAttribPointer(10, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
@@ -364,16 +371,18 @@ void CharacterInstance::draw(const Shader& shader, Pass pass) const
         glDisableVertexAttribArray(10);
         glVertexAttrib3f(10, 0.0f, 0.0f, 0.0f);
     }
+    if (pass == Pass::Shadow) { // toute la silhouette d'un coup
+        glDrawElements(GL_TRIANGLES, lod.indexCount, GL_UNSIGNED_INT, nullptr);
+        glBindVertexArray(0);
+        return;
+    }
     for (const CharacterModel::Part& part : lod.parts) {
         const bool cut = (part.flags & 1u) != 0;
         const bool blend = (part.flags & 2u) != 0;
-        if (pass == Pass::Shadow) {
-            if (blend)
-                continue;
-        } else if ((pass == Pass::Blend) != blend || (!blend && (pass == Pass::Cut) != cut)) {
+        if ((pass == Pass::Blend) != blend || (!blend && (pass == Pass::Cut) != cut)) {
             continue;
         }
-        if (pass != Pass::Shadow) {
+        {
             glActiveTexture(GL_TEXTURE4);
             glBindTexture(GL_TEXTURE_2D, model_->textures_[part.texture]);
             shader.set("uFlags", static_cast<int>(part.flags));

@@ -148,8 +148,13 @@ void CityLife::show(Body& body, const mai::PedAgent& ped, float seconds, float a
     body.animator.emotion(ped.mind.emo.fear > 0.5f ? "peur" : ped.mind.emo.anger > 0.5f ? "colere" : "");
     body.waited += seconds;
     // Au loin, une image sur deux ou sur trois suffit.
-    const int every = away < 22.0f ? 1 : away < 45.0f ? 2 : 3;
-    const glm::mat4 place = glm::rotate(glm::translate(glm::mat4(1.0f), {ped.pos.x, groundHeight(ped.pos.x, ped.pos.z), ped.pos.z}), 1.5707963f - ped.heading, glm::vec3(0, 1, 0)); // l'IA mesure ses angles depuis x
+    const glm::vec3 chest(ped.pos.x, luca_.position.y + 0.9f, ped.pos.z);
+    bool seen = true;
+    for (const glm::vec4& plane : planes_)
+        seen = seen && glm::dot(glm::vec3(plane), chest) + plane.w > -1.6f;
+    const int every = !seen ? 6 : away < 18.0f ? 1 : away < 40.0f ? 2 : 4;
+    const glm::vec2 at(ped.pos.x + ped.vel.x * owed_, ped.pos.z + ped.vel.z * owed_);
+    const glm::mat4 place = glm::rotate(glm::translate(glm::mat4(1.0f), {at.x, groundHeight(at.x, at.y), at.y}), 1.5707963f - ped.heading, glm::vec3(0, 1, 0)); // l'IA mesure ses angles depuis x
     if ((frame + static_cast<int>(ped.id)) % every == 0) {
         body.animator.update(body.waited, place, body.instance, away < 12.0f);
         body.waited = 0.0f;
@@ -190,9 +195,14 @@ void CityLife::update(const Luca& luca, const View& view, float seconds)
     }
 
     const Uint64 start = SDL_GetPerformanceCounter();
-    world_.setTimeOfDay(18.0, 2); // la lumiere du jeu est celle d'une fin d'apres-midi
-    world_.update(seconds);
+    // L'IA pense une image sur deux ; entre deux, chacun continue tout droit.
+    owed_ += seconds;
     mai::GameEvent out[64];
+    if (frame_ % 2 == 0) {
+        world_.setTimeOfDay(18.0, 2); // la lumiere du jeu est celle d'une fin d'apres-midi
+        world_.update(owed_);
+        owed_ = 0.0f;
+    }
     const int count = world_.drainOutgoing(out, 64);
     for (int i = 0; i < count; ++i) {
         if (out[i].type == mai::EventType::Punch && out[i].target == mai::kPlayerId)
@@ -219,8 +229,9 @@ void CityLife::update(const Luca& luca, const View& view, float seconds)
             near.push_back({away, i});
     }
     std::sort(near.begin(), near.end(), [](const Near& a, const Near& b) { return a.away < b.away; });
-    if (near.size() > bodies_.size())
-        near.resize(bodies_.size());
+    const std::size_t most = std::max<std::size_t>(8, static_cast<std::size_t>(static_cast<float>(bodies_.size()) * share_));
+    if (near.size() > most)
+        near.resize(most);
     for (const auto& body : bodies_)
         body->used = false;
     std::vector<const Near*> homeless;
@@ -289,7 +300,9 @@ void CityLife::placeCars(float seconds)
     for (const mai::CarAgent& car : world_.cars()) {
         if (!car.active)
             continue;
-        const glm::vec3 p(car.pos.x, groundHeight(car.pos.x, car.pos.z), car.pos.z);
+        const float further = car.speed * owed_;
+        const glm::vec2 at(car.pos.x + std::cos(car.heading) * further, car.pos.z + std::sin(car.heading) * further);
+        const glm::vec3 p(at.x, groundHeight(at.x, at.y), at.y);
         const float away = glm::length(p - view_.position);
         if (away > kShownCars)
             continue;

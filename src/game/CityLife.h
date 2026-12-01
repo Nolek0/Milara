@@ -34,6 +34,7 @@ public:
     void fill(const Luca& luca, float seconds); // fait vivre la ville avant l'arrivee de Luca
     void punch();      // Luca frappe devant lui
     bool hitLuca();    // vrai une fois si un PNJ vient de frapper Luca
+    void setPeople(float share) { share_ = share; }
     int stars() const { return ready_ ? world_.wanted().level : 0; }
     int pedestrians() const { return shownPeople_; }
     int cars() const { return shownCars_; }
@@ -86,6 +87,8 @@ private:
     glm::vec4 planes_[6];
     float milliseconds_ = 0.0f;
     float bumpWait_ = 0.0f;
+    float share_ = 1.0f;  // part des passants a dessiner
+    float owed_ = 0.0f;   // temps que l'IA doit encore vivre
     int shownPeople_ = 0;
     int shownCars_ = 0;
     int frame_ = 0;

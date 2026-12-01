@@ -45,6 +45,8 @@ public:
     void init(const ModelData& data);
     void shutdown();
     void draw(const std::vector<BoxInstance>& instances) const;
+    void share(GLuint instances) const; // prend ses places dans un tampon commun
+    void drawShared(int first, int count) const;
     float height() const { return center_.y; }
 
     glm::vec3 center() const { return center_; }
@@ -58,6 +60,7 @@ private:
     GLuint indices_ = 0;
     GLuint instances_ = 0;
     GLsizei count_ = 0;
+    mutable BoxInstance sent_{glm::mat4(0.0f), glm::vec4(0.0f)}; // derniere place envoyee, si elle etait seule
     glm::vec3 center_{0.0f};
     float radius_ = 0.0f;
 };

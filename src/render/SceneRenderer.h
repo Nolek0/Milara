@@ -35,6 +35,7 @@ public:
     // Morceau de ville, limites connues d'avance. ground : carte du sol, vide sinon.
     bool addSector(const std::string& file, float range, const std::string& ground, const glm::vec3& low, const glm::vec3& high);
     // Objets repetes (arbres, lampadaires), tous en memoire, dessines pres de la camera.
+    void setQuality(const Quality& quality) { quality_ = quality; }
     bool loadProps(const std::vector<std::string>& models, const std::vector<float>& ranges, const std::vector<std::string>& near,
         const std::string& file);
     // Objets en mouvement de cette image (voitures) : numero du modele d'objet, et place.
@@ -105,6 +106,7 @@ private:
     Materials materials_;
     std::vector<Placed> models_;
     std::vector<const Placed*> ordered_;
+    std::vector<std::pair<const Placed*, glm::vec3>> shaders_; // ce qui peut faire de l'ombre cette image
     std::vector<std::pair<float, std::size_t>> wanted_;
     Shader groundShader_;
     Shader leafShader_; // feuilles decoupees
@@ -118,7 +120,17 @@ private:
     std::vector<bool> propLeafy_;
     std::vector<std::vector<BoxInstance>> propNearVisible_;
     std::vector<std::vector<BoxInstance>> propVisible_;
-    std::vector<std::vector<BoxInstance>> propCasters_;
+    std::vector<std::vector<BoxInstance>> propCasters_[3]; // par distance : pres, milieu, loin
+    struct Span {
+        int visible = 0, visibleCount = 0;
+        int near = 0, nearCount = 0;
+        int casters = 0, casterCount[3] = {}; // les ombres d'un niveau : du debut a casterCount
+    };
+    std::vector<Span> spans_;
+    std::vector<BoxInstance> arena_; // toutes les places d'objets de l'image, envoyees d'un coup
+    GLuint arenaBuffer_ = 0;
+    void sendProps();
+    Quality quality_;
     std::vector<PropCell> propCells_;
     std::vector<std::pair<int, glm::mat4>> moving_;
     float time_ = 0.0f;

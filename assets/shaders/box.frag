@@ -445,7 +445,7 @@ void main()
             vec3 down = dFdy(vWorld) * dFdx(vUv).x - dFdx(vWorld) * dFdy(vUv).x;
             float flip = dFdx(vUv).x * dFdy(vUv).y - dFdy(vUv).x * dFdx(vUv).y < 0.0 ? -1.0 : 1.0;
             float size = max(dot(side, side), dot(down, down));
-            if (size > 1e-12) {
+            if (size > 1e-12 && dot(vWorld - uCamera, vWorld - uCamera) < 4900.0) { // au-dela de 70 m le relief ne se voit plus
                 vec3 m = relief(vec3(vUv, vLayer));
                 float s = flip / sqrt(size);
                 n = normalize(side * s * m.x - down * s * m.y + n * m.z);
