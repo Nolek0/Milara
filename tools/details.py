@@ -111,7 +111,7 @@ def car(kind, paint):
     for row, back in ((rows[0], True), (rows[-1], False)):
         c = np.mean(row, 0)
         for p, q in zip(row, row[1:] + row[:1]):
-            m.face([c, p, q] if not back else [c, q, p], "paint", paint)
+            m.face([c, q, p] if not back else [c, p, q], "paint", paint)
     half = max(w for _, w, _, _ in body)
     # dessous
     m.face([(body[0][0], -half * 0.8, 0.3), (body[0][0], half * 0.8, 0.3), (body[-1][0], half * 0.7, 0.3), (body[-1][0], -half * 0.7, 0.3)], "coat", low, sky=0.2)

@@ -19,6 +19,7 @@ from mathutils.geometry import tessellate_polygon
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import details  # noqa: E402
+import lieux  # noqa: E402
 import streetprops  # noqa: E402
 from citymesh import Mesh, Solid, cathedral, circle, local, tower, write_solids  # noqa: E402
 
@@ -328,6 +329,69 @@ cluster(-600, -900, 170, [("gradins", 116, 20), ("sablier", 104, 19), ("lame", 9
 buildings = [b for b in buildings if not any(
     math.dist(q, t[0]) < t[3] + 9 for t in towers for q in b["outline"] + [middle(b["outline"])])]
 buildings = [b for b in buildings if min(water[cell(q)] for q in b["outline"]) > 0.5 or land_fill[cell(middle(b["outline"]))]]
+# --- Terrains des lieux du jeu : le long d'une rue, les immeubles genants disparaissent ---
+lots, lot_mask = {}, np.zeros((SPAN, SPAN), bool)
+early = np.zeros((SPAN, SPAN), bool)
+for b in buildings:
+    mask(b["outline"], early)
+for name, (title, wide, deep, goal, reach) in lieux.LOTS.items():
+    best = None
+    for r in roads:
+        if r["kind"] not in ("residential", "tertiary", "unclassified", "secondary", "living_street") or r["level"] != 0:
+            continue
+        for a, b in zip(r["points"], r["points"][1:]):
+            length = math.dist(a, b)
+            m = middle([a, b])
+            if length < 14 or math.dist(m, goal) > reach:
+                continue
+            dx, dy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+            for s in (-1, 1):
+                for t in np.arange(min(8, length / 2), length - min(8, length / 2) + 1, 9.0):
+                    # la rue est du cote y negatif du lieu : son axe y part de la rue
+                    vx, vy = -dy * s, dx * s
+                    ox, oy = vy, -vx
+                    gap = r["width"] / 2 + 3.4
+                    c = (a[0] + dx * t + vx * (gap + deep / 2), a[1] + dy * t + vy * (gap + deep / 2))
+                    rect = [(c[0] + ox * p_ * wide / 2 + vx * q_ * deep / 2, c[1] + oy * p_ * wide / 2 + vy * q_ * deep / 2)
+                            for p_ in np.linspace(-1, 1, 9) for q_ in np.linspace(-1, 1, 9)]
+                    cells = [cell(q) for q in rect]
+                    if any(edge[k] < 1.2 or foot[k] < 0.8 or water[k] < 2.5 or lanes[k] < 3 or lot_mask[k] for k in cells):
+                        continue
+                    if any(in_cathedral(q, 10) or on_square(q, 6) for q in rect[::10]) or any(math.dist(c, q[0]) < q[3] + max(wide, deep) * 0.75 + 4 for q in towers):
+                        continue
+                    heights = [float(altitude(*q)) for q in rect[::4]]
+                    slope = max(heights) - min(heights)
+                    if slope > (5.0 if name == "villa_colline" else 0.3) or (name == "villa_colline" and min(heights) < 14):
+                        continue
+                    score = math.dist(c, goal) + 1.2 * sum(bool(early[k]) for k in cells) + 30 * slope + (0 if edge[cell(c)] > 5 else 40)
+                    if best is None or score < best[0]:
+                        best = (score, c, (ox, oy), max(heights))
+    if best is None:
+        step(f"LIEU {name} : aucun terrain")
+        continue
+    _, c, (ox, oy), top = best
+    f_ = local(c[0], c[1], ox, oy)
+    area_ = [f_(-wide / 2 - 1, -deep / 2 - 1), f_(wide / 2 + 1, -deep / 2 - 1), f_(wide / 2 + 1, deep / 2 + 1), f_(-wide / 2 - 1, deep / 2 + 1)]
+    mask(area_, lot_mask)
+    lots[name] = (f_, top, title, wide, deep, c, (ox, oy))
+    inside_ = lambda q: abs((q[0] - c[0]) * ox + (q[1] - c[1]) * oy) < wide / 2 + 1.5 and abs((q[0] - c[0]) * -oy + (q[1] - c[1]) * ox) < deep / 2 + 1.5
+    before = len(buildings)
+    kept = []
+    for b in buildings:
+        ring_ = [(p_[0] + (q_[0] - p_[0]) * k / 6, p_[1] + (q_[1] - p_[1]) * k / 6) for p_, q_ in zip(b["outline"], b["outline"][1:] + b["outline"][:1]) for k in range(6)]
+        alone = np.zeros(1)
+        if any(inside_(q) for q in ring_):
+            continue
+        # le terrain tout entier dans un grand immeuble
+        odd = False
+        for (x0, y0), (x1, y1) in zip(b["outline"], b["outline"][1:] + b["outline"][:1]):
+            if (y0 > c[1]) != (y1 > c[1]) and c[0] < (x1 - x0) * (c[1] - y0) / (y1 - y0) + x0:
+                odd = not odd
+        if odd:
+            continue
+        kept.append(b)
+    buildings = kept
+    step(f"LIEU {name} en {c[0]:.0f} {c[1]:.0f}, altitude {top:.1f}, {before - len(buildings)} immeubles retires")
 for b in buildings:
     mask(b["outline"], built)
     for h in b["holes"]:
@@ -336,7 +400,7 @@ for t in towers:
     mask(circle(*t[0], t[3] + 1, 20), built)
 mask([frame(-93, -55), frame(83, -55), frame(83, 55), frame(-93, 55)], built)
 built &= ~yards
-keepout = spread(built, 2)
+keepout = spread(built, 2) | lot_mask
 
 
 def noise(size, seed):
@@ -360,6 +424,7 @@ mask([plain(0, -97), plain(272, -97), plain(272, 97), plain(0, 97)], square_mask
 mask([frame(-106, -68), frame(96, -68), frame(96, 68), frame(-106, 68)], square_mask)
 bare &= ~square_mask
 grass |= bare | (yards & ~spread(built, 1))
+grass &= ~lot_mask
 step(f"{len(buildings)} batiments, {len(towers)} tours")
 
 # --- Immeubles ---
@@ -464,6 +529,18 @@ for b in buildings:
         mesh.face(t, top, color)
         solid.face(t)
 step("immeubles")
+
+# --- Les lieux du jeu ---
+places = {name: lieux.build(name, lot[0], lot[1]) for name, lot in lots.items()}
+for name, place in places.items():
+    wide, deep = lots[name][3], lots[name][4]
+    for x0, y0, x1, y1 in place.gardens:
+        mask([place.f(x0, y0), place.f(x1, y0), place.f(x1, y1), place.f(x0, y1)], grass)
+    for k in range(0, len(place.solid.index), 3):
+        tri = [place.solid.p[i] for i in place.solid.index[k:k + 3]]
+        tri = [(q[0], -q[2], q[1]) for q in tri]
+        get(solids, middle(tri), Solid).face(tri)
+step("lieux " + ", ".join(places))
 
 monument, block = Mesh(), Solid()
 cathedral(monument, block, 0.0, 0.0, ux, uy)
@@ -851,7 +928,7 @@ for r in roads:
 
 # Place nette : rien sur les trottoirs d'arrivee ni sur la berne, pas de voiture garee a cote.
 landing = np.zeros((SPAN, SPAN), bool)
-no_parking = np.zeros((SPAN, SPAN), bool)
+no_parking = spread(lot_mask, 7)
 for o in crossings:
     c, u, w = o["c"], o["u"], o["width"]
     v = (-u[1], u[0])
@@ -967,6 +1044,11 @@ def put_at(name, p, yaw, z):
 
 for item in FACADE:
     put_at(*item)
+for name, place in places.items():
+    _, _, _, _, _, _, (ox, oy) = lots[name]
+    for prop, x, y, z, yaw in place.props:
+        q = place.at(x, y, z)
+        placed[prop].append((q[0], q[2], -q[1], yaw + math.atan2(oy, ox), 1.0))
 
 
 def free(p, road=0.9):
@@ -1379,6 +1461,17 @@ total = {}
 for label, store, reach in (("base", base, 900), ("detail", detail, 160)):
     for (i, j), mesh in sorted(store.items()):
         total[label] = total.get(label, 0) + record(f"{label}_{i}_{j}", mesh, reach)
+for name, place in places.items():
+    total[name] = record(f"lieu_{name}", place.shell, 480) + record(f"dedans_{name}", place.inside, 60)
+info = []
+for name, place in places.items():
+    f_, base_, title, wide, deep, c, (ox, oy) = lots[name]
+    world = lambda x, y, z: [round(float(f_(x, y)[0]), 2), round(base_ + z, 2), round(float(-f_(x, y)[1]), 2)]
+    info.append({"name": name, "title": title, "center": world(0, 0, 0), "yaw": round(math.atan2(oy, ox), 4), "half": [wide / 2, deep / 2],
+                 "points": {k: world(*q) for k, q in place.points.items()},
+                 "rooms": [{"name": r["name"], "center": world((r["rect"][0] + r["rect"][2]) / 2, (r["rect"][1] + r["rect"][3]) / 2, r["z"]),
+                            "half": [(r["rect"][2] - r["rect"][0]) / 2, (r["rect"][3] - r["rect"][1]) / 2], "height": r["h"]} for r in place.rooms]})
+(ROOT / "assets" / "levels" / "lieux.json").write_text(json.dumps({"places": info}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
 total["monuments"] = record("cathedrale", monument, 0) + sum(record(f"tour_{k}", m, 0) for k, m in enumerate(skyline))
 # Au loin : la terre en gros carres, et la mer.
 far = Mesh()
@@ -1439,6 +1532,11 @@ for t in towers:
     fill_shape(circle(*t[0], t[3] + 0.5, 20))
 fill_shape([frame(-93, -55), frame(83, -55), frame(83, 55), frame(-93, 55)])
 fill_shape(circle(fx, fy, 8.7, 16))
+for name, place in places.items():
+    f_, _, _, wide, deep, _, _ = lots[name]
+    for shape_ in place.blocks:
+        fill_shape(shape_)
+    fill_shape([f_(-wide / 2, -deep / 2 + (0 if name != "fourriere" else 1)), f_(wide / 2, -deep / 2), f_(wide / 2, deep / 2), f_(-wide / 2, deep / 2)])
 for n, items in placed.items():
     foot_ = FEET.get(n) or FEET.get(n.rsplit("_", 1)[0])
     if not foot_:
