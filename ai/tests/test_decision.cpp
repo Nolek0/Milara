@@ -9,7 +9,7 @@ struct Stage {
     SimHarness h;
     Vec2 a, b;
     Stage(uint64_t seed = 99) {
-        h.init(mai_test::repoRoot(), {-60, -40}, 380.f, seed);
+        h.init(mai_test::repoRoot(), {200, 700}, 380.f, seed);
         h.clock.setTime(0, 14.0);
         const NavGraph& g = *h.graph;
         for (uint32_t e = 0; e < g.edges.size(); ++e) {

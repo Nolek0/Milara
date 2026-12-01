@@ -138,7 +138,9 @@ struct Sector {
 
 class NavGraph {
 public:
-    static constexpr float kSectorSize = 100.f;
+    static constexpr float kSectorSize = 150.f;
+    // Les vraies rues sont plus larges que les voies de l'IA (ville agrandie) : pour les trottoirs.
+    static constexpr float kStreetScale = 1.5f;
     static constexpr uint32_t kNone = 0xffffffffu;
 
     // Données (publiques pour le constructeur hors ligne et les tests).

@@ -23,7 +23,7 @@ struct Scene {
     int ped = -1;
     bool ok = false;
     Scene() {
-        ok = h.init(mai_test::repoRoot(), {-60, -40}, 380.f, 77);
+        ok = h.init(mai_test::repoRoot(), {200, 700}, 380.f, 77);
         h.clock.setTime(0, 12.0);
     }
     void run(float seconds) {

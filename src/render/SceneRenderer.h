@@ -11,6 +11,7 @@
 #include "render/Shader.h"
 #include "render/ShadowMap.h"
 
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -145,6 +146,8 @@ private:
     void sendProps();
     Quality quality_;
     std::vector<PropCell> propCells_;
+    std::map<std::pair<int, int>, std::size_t> propIndex_;
+    std::vector<std::size_t> nearCells_;
     struct Moving {
         int model = 0;
         BoxInstance place;

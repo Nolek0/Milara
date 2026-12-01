@@ -48,7 +48,7 @@ int demoStep7(const std::string& root, const std::string& out) {
     // 1) Klaxon puis dépassement d'une voiture en double file.
     {
         SimHarness h;
-        h.init(root, {-60, -40}, 380.f, 7);
+        h.init(root, {578, -446}, 380.f, 7);
         uint32_t e = straightEdge(h, h.center, 55.f);
         int parked = h.ai.spawnCar(e, 28.f, true, 0);
         h.ai.carsMut()[size_t(parked)].parked = true;
@@ -77,7 +77,7 @@ int demoStep7(const std::string& root, const std::string& out) {
     // 2) Accrochage : le conducteur sort et vient vers Luca.
     {
         SimHarness h;
-        h.init(root, {-60, -40}, 380.f, 8);
+        h.init(root, {578, -446}, 380.f, 8);
         uint32_t e = straightEdge(h, h.center + Vec2(150, 0), 55.f);
         int c = h.ai.spawnCar(e, 6.f, true, 0);
         CarAgent& car = h.ai.carsMut()[size_t(c)];
@@ -120,7 +120,7 @@ int demoStep7(const std::string& root, const std::string& out) {
     // 3) Luca fonce en voiture : les piétons plongent sur le côté.
     {
         SimHarness h;
-        h.init(root, {-60, -40}, 380.f, 9);
+        h.init(root, {578, -446}, 380.f, 9);
         uint32_t e = straightEdge(h, h.center + Vec2(-150, 50), 50.f);
         Vec2 dir;
         Vec2 spot = h.graph->pointAt(e, h.graph->edges[e].length * 0.65f, &dir);
@@ -158,7 +158,7 @@ int demoStep7(const std::string& root, const std::string& out) {
     // 4) Coups de feu au milieu de la circulation.
     {
         SimHarness h;
-        h.init(root, {-60, -40}, 140.f, 31);
+        h.init(root, {578, -446}, 140.f, 31);
         h.populate(30, 22);
         for (int f = 0; f < 10 * 30; ++f) h.step(1.f / 30.f);
         PlayerState& pl = h.world->playerMut();

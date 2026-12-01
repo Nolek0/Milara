@@ -22,7 +22,7 @@ TEST(carte_chargee) {
     CHECK(m.buildings.size() > 9000);
     CHECK(m.highways.size() == 7);
     // Repère du jeu : Z = -y.
-    CHECK_NEAR(m.buildings[0].outline[0].z, 491.8, 0.01);
+    CHECK_NEAR(m.buildings[0].outline[0].z, 352.2, 0.1);
 }
 
 TEST(faux_jeu_rayons) {

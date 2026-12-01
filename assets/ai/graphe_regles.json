@@ -2,10 +2,10 @@
   "_info": "Réglages de construction du graphe de l'IA (outil ai_graph). Distances en mètres, vitesses en km/h.",
 
   "zones": [
-    {"nom": "centro",  "x": -150,  "z": -250, "poids": 1.15},
-    {"nom": "canali",  "x": 650,   "z": 700,  "poids": 1.0},
-    {"nom": "porto",   "x": 1950,  "z": 650,  "poids": 1.0},
-    {"nom": "colline", "x": -1900, "z": -1500, "poids": 1.1}
+    {"nom": "centro", "x": 442, "z": -760, "poids": 1.15},
+    {"nom": "canali", "x": 1642, "z": 664, "poids": 1.0},
+    {"nom": "porto", "x": 3592, "z": 590, "poids": 1.0},
+    {"nom": "colline", "x": -2182, "z": -2636, "poids": 1.1}
   ],
 
   "routes": {

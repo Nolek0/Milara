@@ -10,7 +10,7 @@ namespace mai {
 
 int demoStep10(const std::string& root, const std::string& out) {
     SimHarness h;
-    if (!h.init(root, {-60, -40}, 300.f, 99, 256, 160)) return 1;
+    if (!h.init(root, {578, -446}, 300.f, 99, 256, 160)) return 1;
     h.populate(256, 140);
     h.ai.setRelation(Faction::Varrone, Faction::Player, -1.f);
     for (int k = 0; k < 6; ++k) {

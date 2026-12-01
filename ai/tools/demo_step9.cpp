@@ -46,7 +46,7 @@ int demoStep9(const std::string& root, const std::string& out) {
     // 1) Poursuite.
     {
         SimHarness h;
-        h.init(root, {-60, -40}, 500.f, 21);
+        h.init(root, {578, -446}, 500.f, 21);
         h.world->playerMut().position = lift(h.center + Vec2(800, 800));
         uint32_t e = pickStreet(h, h.center, 40, false);
         int target = h.ai.spawnCar(e, h.graph->edges[e].length * 0.6f, true, 0);
@@ -80,7 +80,7 @@ int demoStep9(const std::string& root, const std::string& out) {
     // 2) Fuite.
     {
         SimHarness h;
-        h.init(root, {-60, -40}, 500.f, 21);
+        h.init(root, {578, -446}, 500.f, 21);
         h.world->playerMut().position = lift(h.center + Vec2(800, 800));
         uint32_t e = pickStreet(h, h.center, 40, false);
         int runner = h.ai.spawnCar(e, h.graph->edges[e].length * 0.7f, true, 0);
@@ -113,7 +113,7 @@ int demoStep9(const std::string& root, const std::string& out) {
     // 3) Dégagement.
     {
         SimHarness h;
-        h.init(root, {-60, -40}, 500.f, 21);
+        h.init(root, {578, -446}, 500.f, 21);
         h.world->playerMut().position = lift(h.center + Vec2(800, 800));
         uint32_t e = pickStreet(h, h.center, 45, true);
         float len = h.graph->edges[e].length;
@@ -135,7 +135,7 @@ int demoStep9(const std::string& root, const std::string& out) {
     // 4) Sirène.
     {
         SimHarness h;
-        h.init(root, {-60, -40}, 500.f, 21);
+        h.init(root, {578, -446}, 500.f, 21);
         h.world->playerMut().position = lift(h.center + Vec2(800, 800));
         uint32_t e = pickStreet(h, h.center, 50, false);
         int front = h.ai.spawnCar(e, 30.f, true, 0);

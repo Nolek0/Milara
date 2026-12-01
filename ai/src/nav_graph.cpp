@@ -320,8 +320,9 @@ float NavGraph::armClearance(uint32_t node, int k) const {
 
 float NavGraph::sidewalkOffset(uint32_t edge) const {
     const NavEdge& e = edges[edge];
-    if (!(e.flags & EdgeSidewalks)) return maxf(0.5f, e.width * 0.5f - 0.4f);
-    return e.width * 0.5f + 1.1f;
+    const float width = e.width * kStreetScale;
+    if (!(e.flags & EdgeSidewalks)) return maxf(0.5f, width * 0.5f - 0.4f);
+    return width * 0.5f + 1.1f;
 }
 
 size_t NavGraph::memoryBytes() const {

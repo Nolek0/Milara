@@ -143,6 +143,8 @@ void SceneRenderer::stream(const glm::vec3& position, bool wait)
                 placed.rect = {result.ground->x, result.ground->z, result.ground->span};
             }
         }
+        if (!wait && frame_ % 3 != 0)
+            return; // parcourir tous les morceaux une image sur trois suffit
         int waiting = 0;
         int missing = 0;
         loaded_ = 0;
@@ -252,7 +254,7 @@ bool SceneRenderer::loadProps(
         log::error("Objets illisibles : %s", file.c_str());
         return false;
     }
-    std::map<std::pair<int, int>, std::size_t> cells;
+    std::map<std::pair<int, int>, std::size_t>& cells = propIndex_;
     for (std::uint32_t m = 0; m < head[1]; ++m) {
         std::uint32_t count = 0;
         if (!stream.read(reinterpret_cast<char*>(&count), sizeof(count)) || count > 1000000u)
@@ -296,7 +298,16 @@ void SceneRenderer::gatherProps(const View& view)
     const glm::vec2 eye(view.position.x, view.position.z);
     const glm::vec2 forward = glm::normalize(glm::vec2(view.forward.x, view.forward.z) + glm::vec2(1e-5f));
     const float near = kNear * quality_.detail;
-    for (PropCell& propCell : propCells_) {
+    nearCells_.clear(); // seulement les carres autour, la ville est grande
+    const int reach = static_cast<int>((propFar_ + 46.0f) / 64.0f) + 1;
+    const int ex = static_cast<int>(std::floor(eye.x / 64.0f));
+    const int ez = static_cast<int>(std::floor(eye.y / 64.0f));
+    for (int x = ex - reach; x <= ex + reach; ++x) {
+        for (auto it = propIndex_.lower_bound({x, ez - reach}); it != propIndex_.end() && it->first.first == x && it->first.second <= ez + reach; ++it)
+            nearCells_.push_back(it->second);
+    }
+    for (const std::size_t cellIndex : nearCells_) {
+        PropCell& propCell = propCells_[cellIndex];
         const glm::vec2 to = propCell.center - eye;
         const float away = glm::length(to) - 46.0f;
         if (away > propFar_)
@@ -486,7 +497,8 @@ void SceneRenderer::testHidden(const View& view)
             break;
         testSight(placed.sight, placed.center, half);
     }
-    for (PropCell& cell : propCells_) {
+    for (const std::size_t cellIndex : nearCells_) {
+        PropCell& cell = propCells_[cellIndex];
         if (cell.sight.seen != frame_)
             continue;
         const glm::vec3 center(cell.center.x, 7.0f, cell.center.y);

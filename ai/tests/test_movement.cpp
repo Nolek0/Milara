@@ -98,7 +98,7 @@ TEST(feux_jamais_deux_verts) {
 // Le test demandé : 10 minutes simulées, piétons et voitures, aucune collision, aucun blocage.
 TEST(circulation_10_minutes_sans_collision) {
     SimHarness h;
-    CHECK(h.init(mai_test::repoRoot(), {-60, -40}, 380.f, 2026));
+    CHECK(h.init(mai_test::repoRoot(), {578, -446}, 380.f, 2026));
     h.populate(140, 60);
     SimMetrics m;
     const float dt = 1.f / 30.f;
@@ -155,7 +155,7 @@ TEST(personne_dans_les_murs) {
     int still = 0, count = 0;
     float total = 0;
     double worst = 0;
-    const Vec2 places[] = {{-60, -40}, {300, -300}, {640, 260}};
+    const Vec2 places[] = {{578, -446}, {400, -520}, {960, 390}};
     for (Vec2 where : places) {
         SimHarness h;
         CHECK(h.init(mai_test::repoRoot(), where, 300.f, 7, 120, 30));

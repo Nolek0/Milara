@@ -111,3 +111,13 @@ Les FPS en ville et dans la villa, la mémoire au chargement (84 Mo de matières
 - Rareté : les voitures de course apparaissent très rarement dans les rues.
 
 Pas fait : dégâts visibles, phares allumés, aiguilles qui bougent sur le compteur, passagers et conducteurs visibles dans les voitures du trafic, achat de voitures. Matières : 37, 103 Mo.
+
+## Plan agrandi (1er décembre 2026)
+
+- Demande : les rues étaient trop étroites. Tout le plan est agrandi **1,5 fois** (`tools/agrandir.py`), rues comprises : une petite rue passe de 8 à 12 m, une avenue de 14 à 21 m. Les personnages et les voitures gardent leur taille. Les immeubles montent un peu (×1,2).
+- `data/ville.json` porte maintenant son échelle et a la cathédrale pour point zéro. Si `make_city.py` le refait, relancer `agrandir.py` ensuite.
+- **Erreur corrigée** : le plan de circulation de l'IA était décalé de 445 m et 257 m par rapport aux rues. Les voitures et les passants suivaient donc des rues qui n'étaient pas là. Tout est dans le même repère.
+- `assets/ai/graphe.bin` vient de l'ancien plan, agrandi avec `ai_graph --agrandir`. Ne pas le refaire avec `ai_graph` seul sous Windows (embouteillages).
+- Un trottoir est garanti devant chaque façade, même quand la rue passe trop près. Les voitures se garent sur la chaussée dans les rues larges.
+- Essais : 4 missions jouées seules jusqu'au bout, points des lieux tous accessibles, 135 points de trajet, 0 passant dans les murs.
+- Reste : sur 10 minutes d'essai du trafic, encore des accrochages et des voitures bloquées (moins qu'avant). Pas essayé sur la Switch Lite, et la vitesse n'est pas mesurable quand l'écran de la tour dort.

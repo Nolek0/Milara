@@ -11,7 +11,7 @@ namespace {
 // Un scénario complet et scripté : population, Luca qui marche, un coup de poing, un coup de feu.
 // view : la vue à donner à l'IA (nullptr = le faux monde directement).
 uint64_t scenario(SimHarness& h, uint64_t seed, WorldView* view, RecordingView* rec, float seconds) {
-    h.init(mai_test::repoRoot(), {-60, -40}, 600.f, seed);
+    h.init(mai_test::repoRoot(), {578, -446}, 600.f, seed);
     std::string err;
     AiConfig cfg = h.ai.config();
     loadPopulationSettings(Json::loadFile(mai_test::repoRoot() + "/assets/ai/population.json", &err), cfg.population);
@@ -71,7 +71,7 @@ TEST(outil_rejeu) {
     size_t frames;
     {
         // On a besoin du faux monde avant de créer l'enregistreur : init en deux temps.
-        a.init(mai_test::repoRoot(), {-60, -40}, 600.f, 777);
+        a.init(mai_test::repoRoot(), {578, -446}, 600.f, 777);
         RecordingView rec(a.world, 777);
         hashA = scenario(a, 777, &rec, &rec, 30.f);
         rec.rec.note = "test de rejeu";
@@ -84,7 +84,7 @@ TEST(outil_rejeu) {
     CHECK(loaded.note == "test de rejeu");
     // Rejeu : nouveau monde, mêmes entrées.
     SimHarness b;
-    b.init(mai_test::repoRoot(), {-60, -40}, 600.f, loaded.seed);
+    b.init(mai_test::repoRoot(), {578, -446}, 600.f, loaded.seed);
     ReplayView rv(b.world, &loaded);
     std::string err;
     AiConfig cfg = b.ai.config();
@@ -106,7 +106,7 @@ TEST(outil_rejeu) {
 
 TEST(outil_test_de_charge) {
     SimHarness h;
-    CHECK(h.init(mai_test::repoRoot(), {-60, -40}, 300.f, 99, 256, 160));
+    CHECK(h.init(mai_test::repoRoot(), {578, -446}, 300.f, 99, 256, 160));
     h.populate(256, 140);
     // Une fusillade au milieu de la foule pour charger perception, décisions et combat.
     h.ai.setRelation(Faction::Varrone, Faction::Player, -1.f);
@@ -137,7 +137,7 @@ TEST(outil_test_de_charge) {
 
 TEST(outil_explication) {
     SimHarness h;
-    CHECK(h.init(mai_test::repoRoot(), {-60, -40}, 200.f, 3));
+    CHECK(h.init(mai_test::repoRoot(), {578, -446}, 200.f, 3));
     h.populate(10, 5);
     int g = h.ai.spawnCombatant(h.center, Faction::Police, CombatRole::Cop, WeaponClass::Pistol);
     for (int f = 0; f < 60; ++f) h.step(1.f / 30.f);

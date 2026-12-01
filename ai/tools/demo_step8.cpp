@@ -21,7 +21,7 @@ int demoStep8(const std::string& root, const std::string& out) {
     // ---- 1) Recherche : 3 étoiles, Luca a disparu ----
     {
         SimHarness h;
-        h.init(root, {-60, -40}, 380.f, 808);
+        h.init(root, {578, -446}, 380.f, 808);
         h.clock.setTime(0, 15.0);
         h.populate(40, 30);
         uint32_t e = h.graph->nearestDriveEdge(h.center, 80.f);
@@ -76,7 +76,7 @@ int demoStep8(const std::string& root, const std::string& out) {
     // ---- 2) Fusillade avec une bande ----
     {
         SimHarness h;
-        h.init(root, {-60, -40}, 380.f, 5);
+        h.init(root, {578, -446}, 380.f, 5);
         h.clock.setTime(0, 15.0);
         const NavGraph& g = *h.graph;
         int best = -1;

@@ -26,12 +26,13 @@ from citymesh import Mesh, Solid, cathedral, circle, local, tower, write_solids 
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets" / "models" / "ville"
-CX, CY = -445.0, -257.0
-X0, Y0, SPAN = -2560.0, -2816.0, 6144  # carte carree, 1 m par case
+CX, CY = -445.0, -257.0  # la cathedrale dans le plan d'origine
+X0, Y0, SPAN = -3840.0, -4224.0, 9216  # carte carree, 1 m par case
 SECTOR, TILE = 128, 512
 WATER = -2.2
 rng = np.random.default_rng(8)
 city = json.loads((ROOT / "data" / "ville.json").read_text(encoding="utf-8"))
+K = city["echelle"]  # agrandissement du plan (tools/agrandir.py)
 clock = time.time()
 
 
@@ -40,7 +41,7 @@ def step(text):
 
 
 def move(points):
-    return [(p[0] - CX, p[1] - CY) for p in points]
+    return [(p[0], p[1]) for p in points]  # deja centre et a l'echelle
 
 
 def middle(p):
@@ -61,24 +62,24 @@ SEA = math.radians(-24)
 
 
 def coast(x, y):
-    x, y = x + CX, y + CY
+    x, y = x / K + CX, y / K + CY
     along = -x * math.sin(SEA) + y * math.cos(SEA)
     out = x * math.cos(SEA) + y * math.sin(SEA)
     line = 1620 + 130 * np.sin(along / 310 + 0.4) + 70 * np.sin(along / 137 + 2.0) + 35 * np.sin(along / 61)
-    return out - (line - 330 * np.exp(-((along + 520) / 260) ** 2))
+    return (out - (line - 330 * np.exp(-((along + 520) / 260) ** 2))) * K
 
 
 def limit(x, y):
     """Distance a la limite de la ville, negative dedans."""
-    x, y = x + CX, y + CY
+    x, y = x / K + CX, y / K + CY
     t = np.arctan2(y, x)
     d = np.arctan2(np.sin(t - 2.45), np.cos(t - 2.45))
     r = 2130 + 170 * np.sin(2 * t + 1.1) + 110 * np.sin(3 * t + 0.3) + 60 * np.sin(7 * t) + 820 * np.exp(-(d / 0.55) ** 2)
-    return np.hypot(x, y) - r
+    return (np.hypot(x, y) - r) * K
 
 
 def altitude(x, y):
-    x, y = x + CX, y + CY
+    x, y = x / K + CX, y / K + CY
     h = 0.0
     for cx, cy, r, top in ((-1980, 1680, 520, 120), (-2280, 1150, 430, 85), (-1480, 2180, 420, 70), (-1650, 1250, 330, 35)):
         h = h + top * np.exp(-(((x - cx) ** 2 + (y - cy) ** 2) / (r * r)))
@@ -93,14 +94,14 @@ for b in city["buildings"]:
         buildings.append({"outline": outline if area(outline) > 0 else outline[::-1],
                           "holes": [h if area(h) < 0 else h[::-1] for h in (clean(move(q)) for q in b["holes"]) if h],
                           "height": b["height"], "landmark": b["landmark"]})
-main = max((b for b in buildings if b["landmark"] and math.hypot(*middle(b["outline"])) < 200), key=lambda b: area(b["outline"]))
+main = max((b for b in buildings if b["landmark"] and math.hypot(*middle(b["outline"])) < 300), key=lambda b: area(b["outline"]))
 buildings.remove(main)
 pts = np.array(main["outline"])
 origin = pts.mean(0)
 ux, uy = np.linalg.eigh(np.cov((pts - origin).T))[1][:, 1]
 if ux < 0:
     ux, uy = -ux, -uy
-GRAND = 1.4
+GRAND = 1.7
 plain = local(origin[0], origin[1], ux, uy)
 
 
@@ -204,7 +205,7 @@ for c in city["canals"]:
     del near
 canal = np.full((SPAN, SPAN), 8.0, np.float32)
 for c in city["canals"]:
-    stamp(move(c), 8.0, canal)
+    stamp(move(c), 8.0 * K, canal)
 water = np.minimum(water, canal)
 # L'eau qu'on voit : pas sous les rues, qui deviennent des ponts.
 shown = np.maximum(water, 0.3 - np.minimum(edge, foot))
@@ -324,9 +325,9 @@ def cluster(cx, cy, reach, kinds):
             towers.append((best[1], kind, height, radius, rng.uniform(0, 3), GLASS[len(towers) % len(GLASS)]))
 
 
-cluster(240, 300, 210, KINDS)
-cluster(1500, 420, 190, [("voile", 128, 22), ("torsade", 140, 20), ("lame", 112, 20), ("obus", 96, 17)])  # front de mer
-cluster(-600, -900, 170, [("gradins", 116, 20), ("sablier", 104, 19), ("lame", 92, 18)])
+cluster(240 * K, 300 * K, 210 * K, KINDS)
+cluster(1500 * K, 420 * K, 190 * K, [("voile", 128, 22), ("torsade", 140, 20), ("lame", 112, 20), ("obus", 96, 17)])  # front de mer
+cluster(-600 * K, -900 * K, 170 * K, [("gradins", 116, 20), ("sablier", 104, 19), ("lame", 92, 18)])
 buildings = [b for b in buildings if not any(
     math.dist(q, t[0]) < t[3] + 9 for t in towers for q in b["outline"] + [middle(b["outline"])])]
 buildings = [b for b in buildings if min(water[cell(q)] for q in b["outline"]) > 0.5 or land_fill[cell(middle(b["outline"]))]]
@@ -337,6 +338,7 @@ for b in buildings:
     mask(b["outline"], early)
 for name, (title, wide, deep, goal, reach) in lieux.LOTS.items():
     best = None
+    goal, reach = (goal[0] * K, goal[1] * K), reach * K
     for r in roads:
         if r["kind"] not in ("residential", "tertiary", "unclassified", "secondary", "living_street") or r["level"] != 0:
             continue
@@ -401,6 +403,16 @@ for t in towers:
     mask(circle(*t[0], t[3] + 1, 20), built)
 mask([frame(-93, -55), frame(83, -55), frame(83, 55), frame(-93, 55)], built)
 built &= ~yards
+# Un trottoir devant chaque facade, meme quand la rue passe trop pres d'un immeuble.
+wall = np.full((SPAN, SPAN), 8.0, np.float32)
+axis = np.full((SPAN, SPAN), 8.0, np.float32)
+for b in buildings:
+    stamp(b["outline"] + [b["outline"][0]], 0.0, wall, 4.0)
+for r in roads:
+    if r["kind"] != "pedestrian":
+        stamp(r["points"], 0.0, axis, 6.0)
+edge = np.maximum(edge, np.minimum(1.9 - wall, axis - 2.7))
+del wall, axis
 keepout = spread(built, 2) | lot_mask
 
 
@@ -1181,9 +1193,10 @@ for r in roads:
             t = pos - travelled
             pos += 5.7
             for s in (-1, 1):
-                off = (r["width"] / 2 - 0.3) * s  # deux roues sur le trottoir, a l'italienne : l'IA garde sa voie
+                roomy = r["width"] >= 11  # assez large : garee sur la chaussee
+                off = (r["width"] / 2 - (1.2 if roomy else 0.3)) * s  # sinon, deux roues sur le trottoir, a l'italienne : l'IA garde sa voie
                 p = (a[0] + dx * t - dy * off, a[1] + dy * t + dx * off)
-                if life.random() > fill or not -1.0 < edge[cell(p)] < 0.2 or no_parking[cell(p)] or lanes[cell(p)] < 1 or any(
+                if life.random() > fill or not (-1.95 < edge[cell(p)] < -0.55 if roomy else -1.0 < edge[cell(p)] < 0.2) or no_parking[cell(p)] or lanes[cell(p)] < 1 or any(
                         math.dist(p, q) < 11 for i in (-1, 0, 1) for j in (-1, 0, 1)
                         for q in buckets.get((int(p[0] // 16) + i, int(p[1] // 16) + j), ())):
                     continue
@@ -1490,8 +1503,8 @@ for x in np.arange(X0 - 1024, X0 + SPAN + 1024, D):
                      (0.16, 0.22, 0.09) if limit(x, y) > 0 else (0.42, 0.36, 0.30))
 total["loin"] = record("loin", far, 0)
 sea = Mesh()
-for x in range(-3072, 6144, 128):  # la mer seulement ; les canaux ont leur eau
-    for y in range(-5120, 5120, 128):
+for x in range(int(-3072 * K), int(6144 * K), 128):  # la mer seulement ; les canaux ont leur eau
+    for y in range(int(-5120 * K), int(5120 * K), 128):
         if max(coast(a, b) for a in (x, x + 128) for b in (y, y + 128)) > -40:
             sea.face([(x, y, WATER), (x + 128, y, WATER), (x + 128, y + 128, WATER), (x, y + 128, WATER)], "water")
 total["mer"] = record("mer", sea, 0)
@@ -1619,7 +1632,7 @@ with open(OUT / "ville.prp", "wb") as out:
 graph = {}
 for r in roads:
     for a, b in zip(r["points"], r["points"][1:]):
-        if max(map(abs, a + b)) < 900 and not in_cathedral(a, 2) and not in_cathedral(b, 2):
+        if max(map(abs, a + b)) < 900 * K and not in_cathedral(a, 2) and not in_cathedral(b, 2):
             ka, kb = (round(a[0], 1), round(a[1], 1)), (round(b[0], 1), round(b[1], 1))
             graph.setdefault(ka, {})[kb] = graph.setdefault(kb, {})[ka] = math.dist(a, b)
 seen, group = set(), []
@@ -1656,7 +1669,7 @@ def route(a, b):
 
 start = frame(150, 0)
 stops = [min(group, key=lambda k: math.dist(k, p)) for p in
-         (start, (250, 250), (600, 420), (800, -60), (640, -330), (860, -560), (300, -620), (-260, -420), (-300, 250), start)]
+         (start, *((K * a, K * b) for a, b in ((250, 250), (600, 420), (800, -60), (640, -330), (860, -560), (300, -620), (-260, -420), (-300, 250))), start)]
 trail = []
 for a, b in zip(stops, stops[1:]):
     if a != b:

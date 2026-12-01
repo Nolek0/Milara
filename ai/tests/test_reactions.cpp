@@ -9,7 +9,7 @@ struct Road {
     SimHarness h;
     uint32_t edge = NavGraph::kNone;
     Road(uint64_t seed = 7) {
-        h.init(mai_test::repoRoot(), {-60, -40}, 380.f, seed);
+        h.init(mai_test::repoRoot(), {200, 700}, 380.f, seed);
         h.clock.setTime(0, 14.0);
         const NavGraph& g = *h.graph;
         // Une longue rue droite résidentielle à double sens, une voie par sens.
@@ -122,7 +122,7 @@ TEST(reaction_vol_de_voiture) {
 
 TEST(reaction_coups_de_feu_dans_la_circulation) {
     SimHarness h;
-    CHECK(h.init(mai_test::repoRoot(), {-60, -40}, 160.f, 31));
+    CHECK(h.init(mai_test::repoRoot(), {578, -446}, 160.f, 31));
     h.populate(0, 25);
     for (int f = 0; f < 10 * 30; ++f) h.step(1.f / 30.f);
     GameEvent shot;

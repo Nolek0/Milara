@@ -42,7 +42,7 @@ struct Walker {
 
 TEST(une_journee_de_jeu_complete) {
     SimHarness h;
-    CHECK(h.init(mai_test::repoRoot(), {-60, -40}, 900.f, 2468));
+    CHECK(h.init(mai_test::repoRoot(), {578, -446}, 900.f, 2468));
     std::string err;
     std::string warn;
     Json pj = Json::loadFile(mai_test::repoRoot() + "/assets/ai/population.json", &err);

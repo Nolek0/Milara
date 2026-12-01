@@ -8,7 +8,7 @@ namespace {
 struct Drive {
     SimHarness h;
     Drive(uint64_t seed = 21) {
-        h.init(mai_test::repoRoot(), {-60, -40}, 500.f, seed);
+        h.init(mai_test::repoRoot(), {578, -446}, 500.f, seed);
         h.clock.setTime(0, 14.0);
         h.world->playerMut().position = lift(h.center + Vec2(800, 800));
     }

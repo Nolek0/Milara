@@ -8,7 +8,7 @@ namespace {
 struct Scene {
     SimHarness h;
     Scene(uint64_t seed = 5) {
-        h.init(mai_test::repoRoot(), {-60, -40}, 380.f, seed);
+        h.init(mai_test::repoRoot(), {578, -446}, 380.f, seed);
         h.clock.setTime(0, 14.0);
     }
     void run(float s) { for (int f = 0; f < int(s * 30); ++f) h.step(1.f / 30.f, false); }
