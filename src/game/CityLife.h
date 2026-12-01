@@ -60,6 +60,8 @@ public:
     int cars() const { return shownCars_; }
     float milliseconds() const { return milliseconds_; }
 
+    void block(const glm::vec3& place, float yaw, float length, float width, float speed); // voiture de Luca : le trafic s'arrete
+    void phones(std::vector<BoxInstance>& out) const;
     void collect(std::vector<CharacterInstance*>& people) const;
 
     // Ce que l'IA demande au jeu.
@@ -83,12 +85,15 @@ private:
         float waited = 0.0f;
         mai::PedAnim shown = mai::PedAnim::Count;
         bool used = false;
+        bool hidden = false; // derriere un mur
     };
 
+    bool behindWall(const glm::vec3& feet, float away) const;
     void dress(Body& body, const mai::PedAgent& ped, int model);
     void show(Body& body, const mai::PedAgent& ped, float seconds, float away, int frame);
     void placeCars(float seconds);
 
+    std::vector<mai::CarBlock> blocks_; // voitures de Luca
     const ClipSet* clips_ = nullptr;
     PhysicsWorld* physics_ = nullptr;
     mai::NavGraph graph_;

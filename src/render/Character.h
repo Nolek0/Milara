@@ -3,6 +3,8 @@
 #include "render/Shader.h"
 
 #include <glad/glad.h>
+#include "physics/PhysicsWorld.h"
+
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
@@ -112,6 +114,7 @@ public:
     bool visible() const { return visible_; }
     bool shadowed() const { return shadowed_; }
     glm::vec3 center() const;
+    void phone(std::vector<BoxInstance>& out) const; // un telephone dans la main la plus haute
 
     // Trois passes : opaque, cheveux decoupes, details fondus.
     enum class Pass { Solid, Cut, Blend, Shadow };

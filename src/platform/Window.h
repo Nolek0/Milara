@@ -16,6 +16,7 @@ public:
     void acquire();
     void present();
     void setTargetFps(int fps);
+    void steady(float totalMs, float workMs); // a 30 FPS : ne tombe pas a 20 pour une image un peu longue
     void updateSize(); // a appeler a chaque image
 
     SDL_Window* handle() const { return window_; }
@@ -28,6 +29,10 @@ public:
 private:
     SDL_Window* window_ = nullptr;
     SDL_GLContext context_ = nullptr;
+    float smooth_ = 33.0f;
+    float work_ = 0.0f;
+    int calm_ = 0;
+    bool loose_ = false;
     int width_ = 0;
     int height_ = 0;
     std::string glVersion_ = "?";

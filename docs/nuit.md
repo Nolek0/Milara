@@ -121,3 +121,15 @@ Pas fait : dégâts visibles, phares allumés, aiguilles qui bougent sur le comp
 - Un trottoir est garanti devant chaque façade, même quand la rue passe trop près. Les voitures se garent sur la chaussée dans les rues larges.
 - Essais : 4 missions jouées seules jusqu'au bout, points des lieux tous accessibles, 135 points de trajet, 0 passant dans les murs.
 - Reste : sur 10 minutes d'essai du trafic, encore des accrochages et des voitures bloquées (moins qu'avant). Pas essayé sur la Switch Lite, et la vitesse n'est pas mesurable quand l'écran de la tour dort.
+
+## Retours de Yrn sur Switch Lite (1er décembre 2026)
+
+- **Voiture en double** : la voiture prise revenait dans le décor à l'image suivante. Corrigé (essai `--garage tour`).
+- **Voitures l'une dans l'autre** : 1164 paires garées se chevauchaient, il n'y en a plus. Une voiture de mission retire les garées qui gênent. Le trafic s'arrête devant Luca et ses voitures.
+- **Taxi dans la maison** : venait du plan de l'IA décalé (corrigé plus haut). Aucune rue ne passe dans un lieu.
+- **Bruit en tournant** : le crissement des pneus grésillait. Remplacé par un frottement sourd, seulement en vraie glissade. Le son se calcule avec des tables, sur le cœur 1.
+- **Marche** : stick = marche, B = trot puis sprint. **Escalade** : A devant un muret, une voiture ou un mur jusqu'à 2,25 m. Essai `--garage grimpe`.
+- **Téléphone** en main pour qui appelle ou écrit. **Villa** : escalier du jardin devant la porte, colonne du milieu retirée.
+- **Images par seconde** : passants cachés derrière un mur non dessinés, moins de morceaux au loin, ombres lointaines moins chères, réglage graphique portable officiel à 460 MHz, Y ne change plus le nombre d'images visé, et une image en retard ne fait plus tomber à 20.
+- **Distance** : arbres 460 m, voitures 330 m (silhouettes au loin), trafic 280 m, passants 120 m. La qualité automatique ne baisse plus la distance que de 22 % au pire.
+- En haut à gauche : FPS, calcul (processeur), image (puce graphique), résolution, niveau de qualité. Une photo suffit pour savoir quoi optimiser.

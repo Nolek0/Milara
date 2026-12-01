@@ -86,6 +86,7 @@ private:
     float hornLeft_ = 0.0f, hornRight_ = 0.0f;
     double hornPhase_ = 0.0;
     unsigned seed_ = 12345;
+    bool placed_ = false;
 };
 
 }

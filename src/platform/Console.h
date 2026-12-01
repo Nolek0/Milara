@@ -32,6 +32,7 @@ private:
     Model model_ = Model::Unknown;
     bool docked_ = false;
     bool psmReady_ = false;
+    bool apmReady_ = false;
     int battery_ = -1;
     int controllerBattery_ = -1;
     int displayWidth_ = 0;

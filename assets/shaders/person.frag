@@ -26,10 +26,16 @@ float sunlight(vec3 n)
         if (border > 0.485)
             continue;
         const float o = 0.75 / 1024.0;
-        float lit = 0.25 * (texture(uShadow, vec4(c.xy + vec2(-o, -o * 0.4), i, c.z))
-                          + texture(uShadow, vec4(c.xy + vec2(o * 0.4, -o), i, c.z))
-                          + texture(uShadow, vec4(c.xy + vec2(o, o * 0.4), i, c.z))
-                          + texture(uShadow, vec4(c.xy + vec2(-o * 0.4, o), i, c.z)));
+        float lit;
+        if (i == 2)
+            lit = texture(uShadow, vec4(c.xy, i, c.z));
+        else if (i == 1)
+            lit = 0.5 * (texture(uShadow, vec4(c.xy + vec2(-o, -o * 0.6) * 0.8, i, c.z)) + texture(uShadow, vec4(c.xy + vec2(o, o * 0.6) * 0.8, i, c.z)));
+        else
+            lit = 0.25 * (texture(uShadow, vec4(c.xy + vec2(-o, -o * 0.4), i, c.z))
+                        + texture(uShadow, vec4(c.xy + vec2(o * 0.4, -o), i, c.z))
+                        + texture(uShadow, vec4(c.xy + vec2(o, o * 0.4), i, c.z))
+                        + texture(uShadow, vec4(c.xy + vec2(-o * 0.4, o), i, c.z)));
         // Chaque niveau se fond dans le suivant, le dernier s'efface au loin.
         if (i == 2)
             return mix(lit, 1.0, smoothstep(0.36, 0.485, border));

@@ -53,11 +53,19 @@ struct ActiveCrossing {
     Vec2 a, b;                 // segment de traversée
 };
 
+// Rectangle que les voitures ne traversent pas.
+struct CarBlock {
+    Vec2 pos;
+    float heading = 0, length = 4.4f, width = 1.9f, speed = 0;
+};
+
 class AiWorld {
 public:
     bool init(const NavGraph* graph, WorldView* view, const AiConfig& cfg);
     // Carte des obstacles à pied (facultative) : personne ne traverse ses cases pleines.
     void setObstacles(const ObstacleMap* map) { obstacles_ = map; }
+    // Voitures du joueur et joueur lui-même : le trafic s'arrête devant.
+    void setBlocks(const std::vector<CarBlock>& blocks) { blocks_ = blocks; }
     void update(float dt);
 
     // ---- Création ----
@@ -256,6 +264,7 @@ private:
     void updatePeds(float dt);
     Vec2 aroundObstacles(PedAgent& p, Vec2 target, float dt, int& searches);
     const ObstacleMap* obstacles_ = nullptr;
+    std::vector<CarBlock> blocks_;
     std::vector<Vec2> pedBefore_;
     void pedRouteTarget(int i, float dt, Vec2& target, float& speed, bool& hold);
     void buildJunctionWaypoints(PedAgent& p, uint32_t node, int inLink, int outLink, int8_t sideOut);

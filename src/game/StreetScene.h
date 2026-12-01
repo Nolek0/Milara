@@ -43,7 +43,7 @@ public:
     void update(const Input& input, float seconds, Control control);
     void setQuality(const Quality& quality, int level);
     void draw(const Window& window, const Graphics& graphics, float scale);
-    void drawHud(const Window& window, const FrameStats& stats) const; // objectifs, carte, dialogues
+    void drawHud(const Window& window, const FrameStats& stats, const HudInfo& info) const; // objectifs, carte, dialogues
     void showroom(const std::string& car); // essai : toutes les voitures, ou au volant de l'une
     void startSound() { soundOn_ = audio_.init(); }
     float soundLevel(int frames) { return audio_.test(frames); }
@@ -57,6 +57,8 @@ private:
     void goTo(const glm::vec3& place, float yaw);
     Story::Now storyNow(const Input& input, float seconds);
     float groundAt(glm::vec3 from) const;
+    bool startClimb();              // mur bas, voiture : Luca grimpe dessus ou passe par-dessus
+    void climb(float seconds);
     void followPath(float seconds, glm::vec2& stick, bool& sprint);
 
     Gameplay gameplay_;
@@ -81,6 +83,17 @@ private:
     std::vector<std::unique_ptr<Person>> people_; // Luca en premier
     std::vector<CharacterInstance*> drawn_;
     bool crouched_ = false;
+    struct Climb {
+        bool on = false;
+        float time = 0.0f;
+        float length = 1.0f;
+        glm::vec3 from{0.0f};
+        glm::vec3 top{0.0f};
+        glm::vec3 to{0.0f};
+    } climb_;
+    int wallTurn_ = 0;
+    float climbTest_ = 0.0f; // essai : grimpe sur une voiture garee
+    mutable std::vector<std::pair<const CharacterInstance*, bool>> walls_; // personnages caches
     int qualityLevel_ = 0;
     float punchIn_ = 0.0f;
     std::string lucaClip_ = "breathing idle";

@@ -504,6 +504,24 @@ float AiWorld::carDesiredAccel(int i, float dt) {
                     if (g < 3.f) noteWhy(i, "voiture %u sur ma trajectoire", o.id);
                 }
     }
+    // Voitures du joueur, arrêtées ou non, et le joueur à pied.
+    if (!blocks_.empty()) {
+        Vec2 track[24];
+        float look = minf(6.f + v * 1.8f, 1.2f * 24);
+        int n = -1;
+        for (const CarBlock& b : blocks_) {
+            if (distSq(b.pos, c.pos) > (look + 8.f) * (look + 8.f) || dot(b.pos - c.pos, dirOf(c.heading)) < 0.f) continue;
+            if (n < 0) n = futureTrack(c, track, 24, 1.2f, look);
+            Vec2 f = dirOf(b.heading), r = rightOf(f);
+            float half = c.width * 0.5f + 0.15f;
+            for (int q = 0; q < n; ++q) {
+                Vec2 d = track[q] - b.pos;
+                if (std::fabs(dot(d, f)) > b.length * 0.5f + half || std::fabs(dot(d, r)) > b.width * 0.5f + half) continue;
+                obstacle(float(q + 1) * 1.2f - c.length * 0.5f - 0.8f, maxf(0.f, dot(f, dirOf(c.heading)) * b.speed), CarStop::Queue);
+                break;
+            }
+        }
+    }
     // 5) Fin du chemin : on s'arrête au point d'arrivée.
     if (!c.inJunction && c.step == c.path.count - 1) {
         float goalS = st.forward ? c.path.goalAlong : e.length - c.path.goalAlong;

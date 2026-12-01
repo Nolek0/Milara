@@ -511,12 +511,17 @@ def villa_ferrante(p):
     p.stairs(-2.0, 3.0, -12.0, -6.7, 0.0, 3.08)
     p.floor_solid(-3.5, -6.7, 4.5, -4.0, 3.08)
     # jardin arriere : escalier de service
-    p.simple(-0.9, 15.2, 0, 3.4, 2.2, 3.06, "stone", (0.85, 0.8, 0.72))
-    p.stairs(-2.0, 0.2, 21.4, 16.3, 0.0, 3.08)
+    p.simple(2.0, 15.2, 0, 3.4, 2.2, 3.06, "stone", (0.85, 0.8, 0.72))
+    p.stairs(0.9, 3.1, 20.9, 16.28, 0.0, 3.08)
+    p.floor_solid(0.3, 13.9, 3.7, 16.4, 3.08)
+    for x in (0.35, 3.65):  # garde-corps
+        p.simple(x, 15.2, 3.08, 0.16, 2.2, 0.95, "stone", (0.82, 0.77, 0.70))
+    for x in (0.62, 3.38):
+        p.simple(x, 16.2, 3.08, 0.5, 0.2, 0.95, "stone", (0.82, 0.77, 0.70))
     for a, b, c, d in ((-15.2, -4.2, 15.2, -4.02), (-15.2, 14.02, 15.2, 14.2), (-15.2, -4.2, -15.02, 14.2), (15.02, -4.2, 15.2, 14.2)):
         p.simple((a + c) / 2, (b + d) / 2, 0, c - a, d - b, 0.35, "stone", (0.9, 0.86, 0.78), z0=2.82, solid=False)
     p.upper(-15.25, -4.25, 15.25, 14.25, 6.8, 10.2, (0.93, 0.80, 0.58))
-    for x in (-3.2, 0.5, 4.2):
+    for x in (-3.2, 4.2):
         m = Mesh()
         m.rounded = True
         m.prism(circle(0, 0, 0.24, 14), 0, 3.6, "marble", (0.92, 0.89, 0.83), taper=0.85)
@@ -584,7 +589,7 @@ def villa_ferrante(p):
     p.fence(-22.5, 22.5, -22.5, -22, 2.0)
     for name, q in {"portail": (0.5, -20.5, 0), "entree": (0.5, -3.2, z), "salon": (-7.2, 2.6, z), "cuisine": (8.0, 8.2, z), "plateau": (8.4, 9.5, z),
                     "salle_a_manger": (9.5, -2.4, z), "bureau": (-6.2, 9.3, z), "couloir": (2.5, 11, z), "cave": (6.0, 9.5, 0.1), "garage": (-8.2, 2.5, 0.1),
-                    "sortie_garage": (-10.5, -7.5, 0), "jardin": (-1, 22.0, 0), "coffre": (-4.6, 12.6, z)}.items():
+                    "sortie_garage": (-10.5, -7.5, 0), "jardin": (4.6, 21.0, 0), "coffre": (-4.6, 12.6, z)}.items():
         p.point(name, *q)
 
 

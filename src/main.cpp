@@ -151,8 +151,6 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
         const bool minus = input.pressed(Button::Minus);
         switch (mode) {
         case Mode::Play:
-            if (input.pressed(Button::Y))
-                targetFps = targetFps == 30 ? 60 : 30;
             if (minus)
                 mode = Mode::Menu;
             break;
@@ -209,6 +207,8 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
             storyWas = scene->storyWhere();
             log::info("Histoire : %s", storyWas.c_str());
         }
+        if (targetFps == 30)
+            window.steady(totalMs, workMs);
         window.updateSize();
         automatic.update(gpu.ms(), totalMs, targetFps, console.docked());
         if (options.capture.empty()) {
@@ -236,7 +236,7 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
                 calibration.draw(window, console, stats, input, targetFps);
             else {
                 if (mode == Mode::Play && sceneReady)
-                    scene->drawHud(window, stats);
+                    scene->drawHud(window, stats, info);
                 if (overlay)
                     scene->drawOverlay(window, stats, info);
             }

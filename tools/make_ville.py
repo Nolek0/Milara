@@ -1178,6 +1178,30 @@ PARKED_W /= PARKED_W.sum()
 CAR_SIZE = {n: ((v["tail"] + v["nose"]) / 2, v["width"] / 2) for n, v in vehicules.CARS.items()}
 CAR_SIZE.update({n: (v["box"][0] / 2 + 1.3, 1.25) for n, v in vehicules.TRUCKS.items()})
 count = 0
+CAR_BOX = {v["id"]: (v["low"], v["high"]) for v in json.load(open(ROOT / "assets" / "models" / "vehicules" / "vehicules.json", encoding="utf-8"))["vehicles"]}
+standing = {}
+
+
+def touches(name, p, turn):
+    """Vrai si la place est prise par une autre voiture garee ; sinon, la reserve."""
+    low, high = CAR_BOX[name]
+    ux, uy = math.cos(turn), math.sin(turn)
+    mid = (low[0] + high[0]) / 2
+    me = (p[0] + ux * mid, p[1] + uy * mid, ux, uy, (high[0] - low[0]) / 2 + 0.25, (high[2] - low[2]) / 2 + 0.15)
+    key = (int(me[0] // 16), int(me[1] // 16))
+    for i in (-1, 0, 1):
+        for j in (-1, 0, 1):
+            for o in standing.get((key[0] + i, key[1] + j), ()):
+                for ax, ay in ((ux, uy), (-uy, ux), (o[2], o[3]), (-o[3], o[2])):
+                    reach = sum(c[4] * abs(c[2] * ax + c[3] * ay) + c[5] * abs(-c[3] * ax + c[2] * ay) for c in (me, o))
+                    if abs((o[0] - me[0]) * ax + (o[1] - me[1]) * ay) > reach:
+                        break
+                else:
+                    return True
+    standing.setdefault(key, []).append(me)
+    return False
+
+
 for r in roads:
     if r["kind"] not in ("residential", "unclassified", "tertiary", "secondary") or r["width"] < 8 or r["level"] != 0:
         continue
@@ -1206,6 +1230,8 @@ for r in roads:
                         continue
                     pos += 5.5
                 turn = math.atan2(dy, dx) + (math.pi if s > 0 else 0)
+                if touches(name, p, turn):
+                    continue
                 put(f"v_{name}", p, turn)  # la collision est faite par le jeu : la voiture peut partir
                 count += 1
         travelled += length

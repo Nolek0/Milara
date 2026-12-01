@@ -17,8 +17,8 @@ namespace milara {
 namespace {
 
 const char* const kModels[] = {"passant_h1", "passant_h2", "passant_h3", "passant_h4", "passant_f1", "passant_f2"};
-constexpr float kShown = 85.0f;    // metres : au-dela, les passants ne sont pas dessines
-constexpr float kShownCars = 190.0f;
+constexpr float kShown = 120.0f;    // metres : au-dela, les passants ne sont pas dessines
+constexpr float kShownCars = 280.0f;
 
 mai::Json settings(const char* name)
 {
@@ -98,6 +98,7 @@ void CityLife::dress(Body& body, const mai::PedAgent& ped, int model)
     body.who = ped.id;
     body.shown = mai::PedAnim::Count;
     body.waited = 0.0f;
+    body.hidden = false;
 }
 
 void CityLife::show(Body& body, const mai::PedAgent& ped, float seconds, float away, int frame)
@@ -145,7 +146,9 @@ void CityLife::show(Body& body, const mai::PedAgent& ped, float seconds, float a
     bool seen = true;
     for (const glm::vec4& plane : planes_)
         seen = seen && glm::dot(glm::vec3(plane), chest) + plane.w > -1.6f;
-    const int every = !seen ? 6 : away < 18.0f ? 1 : away < 40.0f ? 2 : 4;
+    if ((frame + static_cast<int>(ped.id)) % 9 == 0)
+        body.hidden = seen && behindWall({ped.pos.x, groundHeight(ped.pos.x, ped.pos.z), ped.pos.z}, away);
+    const int every = !seen || body.hidden ? 6 : away < 18.0f ? 1 : away < 40.0f ? 2 : 4;
     const glm::vec2 at(ped.pos.x + ped.vel.x * owed_, ped.pos.z + ped.vel.z * owed_);
     const glm::mat4 place = glm::rotate(glm::translate(glm::mat4(1.0f), {at.x, groundHeight(at.x, at.y), at.y}), 1.5707963f - ped.heading, glm::vec3(0, 1, 0)); // l'IA mesure ses angles depuis x
     if ((frame + static_cast<int>(ped.id)) % every == 0) {
@@ -193,6 +196,7 @@ void CityLife::update(const Luca& luca, const View& view, float seconds)
     mai::GameEvent out[64];
     if (frame_ % 2 == 0) {
         world_.setTimeOfDay(18.0, 2); // la lumiere du jeu est celle d'une fin d'apres-midi
+        world_.setBlocks(blocks_);
         world_.update(owed_);
         owed_ = 0.0f;
     }
@@ -260,6 +264,8 @@ void CityLife::update(const Luca& luca, const View& view, float seconds)
             ++shownPeople_;
     }
     placeCars(seconds);
+    blocks_.clear();
+    blocks_.push_back({{luca.position.x, luca.position.z}, 1.5707963f - luca.yaw, luca.driving ? 4.4f : 0.7f, luca.driving ? 1.9f : 0.7f, glm::length(luca.velocity)});
     ++frame_;
     const float ms = static_cast<float>(SDL_GetPerformanceCounter() - start) * 1000.0f / static_cast<float>(SDL_GetPerformanceFrequency());
     milliseconds_ += (ms - milliseconds_) * 0.05f;
@@ -437,10 +443,35 @@ bool CityLife::hitLuca()
     return was;
 }
 
+// Deux rayons depuis la camera : poitrine et tete.
+bool CityLife::behindWall(const glm::vec3& feet, float away) const
+{
+    if (away < 5.0f)
+        return false;
+    for (const float up : {1.05f, 1.68f}) {
+        if (physics_->castSphere(view_.position, feet + glm::vec3(0, up, 0), 0.03f) >= 1.0f)
+            return false;
+    }
+    return true;
+}
+
+void CityLife::block(const glm::vec3& place, float yaw, float length, float width, float speed)
+{
+    blocks_.push_back({{place.x, place.z}, 1.5707963f - yaw, length, width, std::fabs(speed)});
+}
+
+void CityLife::phones(std::vector<BoxInstance>& out) const
+{
+    for (const auto& body : bodies_) {
+        if (body->used && !body->hidden && body->animator.phone() && glm::length(glm::vec3(body->instance.transform[3]) - view_.position) < 22.0f)
+            body->instance.phone(out);
+    }
+}
+
 void CityLife::collect(std::vector<CharacterInstance*>& people) const
 {
     for (const auto& body : bodies_) {
-        if (body->used)
+        if (body->used && !body->hidden)
             people.push_back(&body->instance);
     }
 }

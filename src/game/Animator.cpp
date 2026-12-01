@@ -90,6 +90,7 @@ void Animator::idle(const std::string& clip)
     const ClipSet::Clip* found = clips_->find(clip);
     if (found && found != idle_) {
         idle_ = found;
+        phone_ = clip == "talking on phone" || clip == "texting while standing";
         idleTime_ = std::fmod(clock_ * 3.1f, std::max(found->seconds(), 0.1f));
     }
 }
@@ -104,6 +105,7 @@ void Animator::playWithin(const std::string& clip, float seconds)
 void Animator::play(const std::string& clip, float from)
 {
     onceSpeed_ = 1.0f;
+    flat_ = false;
     const ClipSet::Clip* found = clips_->find(clip);
     if (!found)
         return;
@@ -237,6 +239,8 @@ void Animator::update(float seconds, const glm::mat4& transform, CharacterInstan
             onceAmount_ = std::min({onceTime_ / (0.15f * onceSpeed_), left / (0.25f * onceSpeed_), 1.0f});
             sample(*once_, onceTime_, other_);
             other_.hips.x = other_.hips.z = 0.0f; // sur place
+            if (flat_)
+                other_.hips.y = 0.0f;
             mix(work_, other_, onceAmount_);
         }
     }

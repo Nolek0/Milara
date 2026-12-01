@@ -143,11 +143,13 @@ void gaits()
         return std::sqrt(v.x * v.x + v.z * v.z);
     };
     const auto near = [](float a, float b) { return std::fabs(a - b) < 0.1f; };
-    check(near(run(0.5f, false, 1), settings.walkSpeed) && player.gait() == Gait::Walk, "stick a moitie : marche");
-    check(near(run(1, false, 1), settings.jogSpeed) && player.gait() == Gait::Jog, "stick a fond : trot");
+    check(near(run(0.8f, false, 1), settings.walkSpeed) && player.gait() == Gait::Walk, "stick : marche");
+    check(near(run(1, false, 1), settings.walkSpeed) && player.gait() == Gait::Walk, "stick a fond : marche encore");
+    check(near(run(1, true, 0.6f), settings.jogSpeed) && player.gait() == Gait::Jog, "bouton : trot");
     check(near(run(1, true, 1), settings.sprintSpeed) && player.gait() == Gait::Sprint, "bouton maintenu : sprint");
     run(1, false, 1);
-    check(player.gait() == Gait::Jog, "bouton relache : retour au trot");
+    check(player.gait() == Gait::Walk, "bouton relache : retour a la marche");
+    run(1, true, 1);
     bool always = true;
     for (int i = 0; i < 12; ++i) { // 4 appuis par seconde
         run(1, true, 0.06f);

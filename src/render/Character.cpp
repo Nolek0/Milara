@@ -306,6 +306,42 @@ glm::vec3 CharacterInstance::center() const
     return glm::vec3(transform[3]) + glm::vec3(0.0f, 0.95f, 0.0f);
 }
 
+void CharacterInstance::phone(std::vector<BoxInstance>& out) const
+{
+    if (!model_ || globals_.size() != model_->bones().size() || !visible_)
+        return;
+    const auto at = [&](const std::string& name, glm::vec3& place) {
+        const int b = model_->bone(name);
+        if (b < 0)
+            return false;
+        const std::size_t i = static_cast<std::size_t>(b);
+        place = glm::vec3(transform * globals_[i] * glm::vec4(model_->bones()[i].head, 1.0f));
+        return true;
+    };
+    glm::vec3 left, right;
+    if (!at("hand_l", left) || !at("hand_r", right))
+        return;
+    const std::string side = left.y > right.y ? "_l" : "_r";
+    const glm::vec3 hand = left.y > right.y ? left : right;
+    glm::vec3 middle, index, pinky, thumb;
+    if (!at("middle_01" + side, middle) || !at("index_01" + side, index) || !at("pinky_01" + side, pinky) || !at("thumb_03" + side, thumb))
+        return;
+    const glm::vec3 fingers = glm::normalize(middle - hand);
+    glm::vec3 across = index - pinky;
+    across = glm::normalize(across - fingers * glm::dot(across, fingers));
+    glm::vec3 palm = glm::cross(fingers, across);
+    if (glm::dot(palm, thumb - hand) < 0.0f)
+        palm = -palm;
+    glm::mat4 m(1.0f);
+    m[0] = glm::vec4(fingers, 0.0f);
+    m[1] = glm::vec4(across, 0.0f);
+    m[2] = glm::vec4(palm, 0.0f);
+    m[3] = glm::vec4(middle - fingers * 0.01f + palm * 0.028f + across * 0.012f, 1.0f);
+    out.push_back({glm::scale(m, {0.039f, 0.080f, 0.006f}), {0.10f, 0.10f, 0.11f, 0.3f}});
+    m[3] += glm::vec4(palm * 0.0045f, 0.0f);
+    out.push_back({glm::scale(m, {0.034f, 0.073f, 0.0025f}), {0.22f, 0.30f, 0.42f, 0.3f}});
+}
+
 void CharacterInstance::update(const glm::vec3& camera, const glm::vec4* planes)
 {
     if (!model_ || !model_->loaded())
@@ -379,6 +415,8 @@ void CharacterInstance::draw(const Shader& shader, Pass pass) const
     for (const CharacterModel::Part& part : lod.parts) {
         const bool cut = (part.flags & 1u) != 0;
         const bool blend = (part.flags & 2u) != 0;
+        if (level_ >= 2 && (blend || part.count < 150))
+            continue; // de loin : cils, dents et boutons ne se voient pas
         if ((pass == Pass::Blend) != blend || (!blend && (pass == Pass::Cut) != cut)) {
             continue;
         }

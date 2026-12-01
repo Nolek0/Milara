@@ -23,6 +23,8 @@ public:
     // transform : place du personnage, pour l'elan des cheveux.
     void update(float seconds, const glm::mat4& transform, CharacterInstance& out, bool detailed);
     bool busy() const { return once_ != nullptr; }
+    bool phone() const { return phone_ && shown_ < 0.3f && !once_; } // un telephone a la main
+    void playFlat(const std::string& clip, float seconds) { playWithin(clip, seconds); flat_ = true; } // sans monter ni descendre
 
 private:
     struct Cycle {
@@ -54,6 +56,8 @@ private:
     const ClipSet::Clip* crouchWalk_ = nullptr;
     const ClipSet::Clip* once_ = nullptr;
     std::string mood_;
+    bool phone_ = false;
+    bool flat_ = false;
     Pose work_;
     Pose other_;
     float speed_ = 0.0f;

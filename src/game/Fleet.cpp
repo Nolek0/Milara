@@ -20,9 +20,9 @@ constexpr int kFirstOwn = 10;    // obstacles mobiles : 0 a 9 pour le trafic
 constexpr int kOwn = 8;
 constexpr int kFirstParked = kFirstOwn + kOwn;
 constexpr int kParked = 22;
-constexpr float kHero = 12.0f;   // metres : en deca, la version complete
-constexpr int kHeroes = 3;
-constexpr float kMiddle = 32.0f;
+constexpr float kHero = 18.0f;   // metres : en deca, la version complete
+constexpr int kHeroes = 4;
+constexpr float kMiddle = 48.0f;
 // Durees, en secondes.
 constexpr float kOpen = 0.25f, kSitFrom = 0.70f, kSitTo = 1.55f, kShut = 1.45f, kGo = 2.0f;
 constexpr float kOutFrom = 0.45f, kOutTo = 1.25f, kOutShut = 1.20f, kDone = 1.55f;
@@ -96,6 +96,7 @@ void Fleet::add(const std::string& name, const glm::vec3& place, float yaw)
     Vehicle car;
     seed_ = VehicleSet::mix(seed_ + 31u);
     car.place(&set_.type(type), type, place, yaw, VehicleSet::paint(seed_, set_.type(type)));
+    clearParked(place, yaw, set_.type(type));
     store(car, place);
 }
 
@@ -208,8 +209,8 @@ void Fleet::nearParked(const glm::vec3& place)
         const Parked& p = parked_[static_cast<std::size_t>(who)];
         const VehicleType& t = set_.type(p.type);
         const glm::vec3 ahead(std::sin(p.yaw), 0, std::cos(p.yaw));
-        world_->moveMover(kFirstParked + i, p.place + ahead * t.middle().x + glm::vec3(0, 0.25f + t.half().y * 0.85f, 0), p.yaw - kPi * 0.5f,
-            {t.half().x * 0.96f, t.half().y * 0.80f, t.half().z * 0.92f}, 0.0f);
+        world_->moveMover(kFirstParked + i, p.place + ahead * t.middle().x + glm::vec3(0, 0.15f + t.high.y * 0.5f, 0), p.yaw - kPi * 0.5f,
+            {t.half().x * 0.96f, t.high.y * 0.5f - 0.17f, t.half().z * 0.92f}, 0.0f);
     }
 }
 
@@ -233,6 +234,28 @@ int Fleet::takeParked(const glm::vec3& luca, float within)
         return store(car, luca);
     }
     return -1;
+}
+
+void Fleet::clearParked(const glm::vec3& place, float yaw, const VehicleType& type)
+{
+    nearParked(place);
+    const glm::vec3 ahead(std::sin(yaw), 0, std::cos(yaw));
+    const float reach = type.half().x + 0.3f;
+    for (const std::size_t i : close_) {
+        Parked& p = parked_[i];
+        const VehicleType& t = set_.type(p.type);
+        const glm::vec3 to = p.place - place;
+        const float along = std::clamp(glm::dot(to, ahead), -reach, reach);
+        if (glm::length(glm::vec2(to.x - ahead.x * along, to.z - ahead.z * along)) > t.half().x * 0.75f + type.half().z)
+            continue;
+        p.gone = true;
+        renderer_->hideParked(p.ref, true);
+    }
+    close_.erase(std::remove_if(close_.begin(), close_.end(), [&](std::size_t i) { return parked_[i].gone; }), close_.end());
+    for (int& slot : solid_) {
+        if (slot >= 0 && parked_[static_cast<std::size_t>(slot)].gone)
+            slot = -1;
+    }
 }
 
 int Fleet::takeTraffic(const glm::vec3& luca)
@@ -271,6 +294,21 @@ bool Fleet::besideParked(const glm::vec3& luca, glm::vec3& place)
     return true;
 }
 
+float Fleet::towardParked(const glm::vec3& from, float& away) const
+{
+    if (close_.empty())
+        return 0.0f;
+    const Parked& p = parked_[close_.front()];
+    const glm::vec3 to = p.place + glm::vec3(std::sin(p.yaw), 0, std::cos(p.yaw)) * set_.type(p.type).seat.x - from;
+    away = glm::length(to);
+    return std::atan2(to.x, to.z);
+}
+
+bool Fleet::parkedBack() const
+{
+    return std::any_of(parked_.begin(), parked_.end(), [this](const Parked& p) { return p.gone && !renderer_->parkedHidden(p.ref); });
+}
+
 void Fleet::leaveNow()
 {
     if (mine_ >= 0) {
@@ -301,6 +339,8 @@ void Fleet::update(const Input& input, const glm::vec3& luca, float lucaYaw, boo
         tour_ += seconds;
         if (now != told_) {
             told_ = now;
+            if (parkedBack())
+                log::error("Essai voiture : une voiture prise est revenue dans le decor");
             log::info("Essai voiture : etat %d a %.1f s, Luca %.1f %.1f %.1f, garees %d", static_cast<int>(now), static_cast<double>(tour_), static_cast<double>(luca.x), static_cast<double>(luca.y), static_cast<double>(luca.z), static_cast<int>(close_.size()));
         }
     }
@@ -546,8 +586,10 @@ void Fleet::place(const View& view)
 {
     if (!ready_)
         return;
-    for (const std::size_t ref : hidden_)
-        renderer_->hideParked(ref, false);
+    for (const std::size_t i : hidden_) {
+        if (!parked_[i].gone) // celle que Luca vient de prendre ne revient pas
+            renderer_->hideParked(parked_[i].ref, false);
+    }
     hidden_.clear();
     shapes_.clear();
     for (std::size_t i = 0; i < cars_.size(); ++i) {
@@ -564,11 +606,13 @@ void Fleet::place(const View& view)
         s.away = glm::length(c.position - view.position) - c.type->half().x;
         shapes_.push_back(s);
         const bool parked = static_cast<int>(i) != mine_ || state_ != State::Drive;
+        if (life_)
+            life_->block(c.position + c.forward() * c.type->middle().x, c.yaw, c.type->half().x * 2.0f, c.type->half().z * 2.0f, c.speed);
         if (i < static_cast<std::size_t>(kOwn)) {
             const VehicleType& t = *c.type;
             world_->moveMover(kFirstOwn + static_cast<int>(i),
-                parked && state_ != State::Enter && state_ != State::Leave ? c.position + c.forward() * t.middle().x + glm::vec3(0, 0.25f + t.half().y * 0.85f, 0) : glm::vec3(0, -600.0f - 5.0f * static_cast<float>(i), 0),
-                parked ? c.yaw - kPi * 0.5f : 0.0f, {t.half().x * 0.96f, t.half().y * 0.80f, t.half().z * 0.92f}, 0.0f);
+                parked && state_ != State::Enter && state_ != State::Leave ? c.position + c.forward() * t.middle().x + glm::vec3(0, 0.15f + t.high.y * 0.5f, 0) : glm::vec3(0, -600.0f - 5.0f * static_cast<float>(i), 0),
+                parked ? c.yaw - kPi * 0.5f : 0.0f, {t.half().x * 0.96f, t.high.y * 0.5f - 0.17f, t.half().z * 0.92f}, 0.0f);
         }
     }
     if (life_) {
@@ -594,19 +638,21 @@ void Fleet::place(const View& view)
         }
     }
     // Les garees toutes proches passent en version complete.
-    for (std::size_t k = 0; k < std::min<std::size_t>(close_.size(), 8); ++k) {
+    for (std::size_t k = 0; k < std::min<std::size_t>(close_.size(), 30); ++k) {
         const Parked& p = parked_[close_[k]];
+        if (p.gone)
+            continue;
         const VehicleType& t = set_.type(p.type);
         Shape s;
         s.away = glm::length(p.place - view.position) - t.half().x;
-        if (s.away > kHero)
+        if (s.away > kMiddle * 0.7f)
             continue;
         s.type = &t;
         s.base = glm::rotate(glm::translate(glm::mat4(1.0f), p.place), p.yaw - kPi * 0.5f, glm::vec3(0, 1, 0));
         s.body = s.base;
         s.color = p.color;
         s.parked = true;
-        s.ref = p.ref;
+        s.who = close_[k];
         shapes_.push_back(s);
     }
     std::sort(shapes_.begin(), shapes_.end(), [](const Shape& a, const Shape& b) { return a.away < b.away; });
@@ -616,10 +662,10 @@ void Fleet::place(const View& view)
         const bool seen = renderer_->sees(middle, glm::length(s.type->half()) + 1.0f);
         const bool hero = s.away < kHero && (heroes < kHeroes || (s.own && s.away < 6.0f));
         if (s.parked) {
-            if (!hero || !seen)
+            if (!seen)
                 continue; // le decor s'en charge
-            renderer_->hideParked(s.ref, true);
-            hidden_.push_back(s.ref);
+            renderer_->hideParked(parked_[s.who].ref, true);
+            hidden_.push_back(s.who);
         }
         if (hero && seen) {
             ++heroes;

@@ -182,6 +182,7 @@ void StreetScene::startStory(const std::string& mission)
 void StreetScene::goTo(const glm::vec3& place, float yaw)
 {
     collisions_.update(world_, place, true);
+    climb_.on = false;
     world_.placeCharacter(place + glm::vec3(0, 0.15f, 0));
     player_.init(gameplay_.player, yaw);
     camera_.init(gameplay_.camera, yaw);
@@ -210,6 +211,93 @@ Story::Now StreetScene::storyNow(const Input& input, float seconds)
     return now;
 }
 
+bool StreetScene::startClimb()
+{
+    if (people_.empty() || !world_.characterOnGround())
+        return false;
+    const glm::vec3 feet = world_.characterPosition();
+    const glm::vec3 ahead(std::sin(player_.yaw()), 0.0f, std::cos(player_.yaw()));
+    // Un obstacle devant, a hauteur de genou ou de taille.
+    float reach = 1.0f;
+    bool found = false;
+    for (const float up : {0.45f, 0.85f, 1.25f}) {
+        const glm::vec3 from = feet + glm::vec3(0, up, 0);
+        const float free = world_.castAll(from, from + ahead * 1.05f, 0.14f);
+        if (free < 1.0f) {
+            found = true;
+            reach = std::min(reach, free * 1.05f);
+        }
+    }
+    if (!found)
+        return false;
+    // Le dessus, un peu plus loin que le bord.
+    const auto topAt = [&](float far, float& height) {
+        const glm::vec3 high = feet + ahead * far + glm::vec3(0, 2.75f, 0);
+        const glm::vec3 low = feet + ahead * far + glm::vec3(0, -1.2f, 0);
+        if (world_.castAll(high, high + glm::vec3(0, 0.02f, 0), 0.16f) < 1.0f)
+            return false; // trop haut
+        const float free = world_.castAll(high, low, 0.16f);
+        height = glm::mix(high.y, low.y, free) - 0.16f - feet.y;
+        return free < 1.0f;
+    };
+    const auto roomFor = [&](const glm::vec3& place, float tall) {
+        return world_.castAll(place + glm::vec3(0, 0.42f, 0), place + glm::vec3(0, tall, 0), 0.24f) >= 1.0f;
+    };
+    float height = 0.0f;
+    const float edge = reach + 0.36f;
+    if (!topAt(edge, height) || height < 0.38f || height > 2.25f)
+        return false;
+    const glm::vec3 top = feet + ahead * edge + glm::vec3(0, height, 0);
+    if (!roomFor(top, 1.0f))
+        return false;
+    climb_ = Climb{};
+    climb_.from = feet;
+    climb_.top = top;
+    climb_.to = top;
+    // Mur mince : on passe de l'autre cote si le sol y est plus bas.
+    float beyond = 0.0f;
+    bool over = false;
+    if (height < 1.5f && topAt(edge + 0.85f, beyond) && beyond < height - 0.3f && beyond > -1.1f) {
+        const glm::vec3 landing = feet + ahead * (edge + 0.85f) + glm::vec3(0, beyond, 0);
+        if (roomFor(landing, 1.3f)) {
+            climb_.to = landing;
+            over = true;
+        }
+    }
+    if (!over && !roomFor(top, 1.45f))
+        return false;
+    climb_.on = true;
+    climb_.length = height > 1.3f ? 1.25f : over ? 0.85f : 0.8f;
+    people_.front()->animator.playFlat(height > 1.3f ? "freehang climb" : over ? "running jump" : "standing jump", climb_.length + 0.1f);
+    return true;
+}
+
+void StreetScene::climb(float seconds)
+{
+    climb_.time += seconds;
+    const float t = std::min(climb_.time / climb_.length, 1.0f);
+    const auto soft = [](float x) {
+        x = std::clamp(x, 0.0f, 1.0f);
+        return x * x * (3.0f - 2.0f * x);
+    };
+    glm::vec3 place;
+    const bool over = glm::length(climb_.to - climb_.top) > 0.1f;
+    const float split = over ? 0.6f : 1.0f;
+    if (!over || t < split) { // monte le long, puis avance sur le bord
+        const float k = t / split;
+        const float up = soft(k / 0.7f);
+        const float forward = soft((k - 0.35f) / 0.65f);
+        place = glm::vec3(glm::mix(climb_.from.x, climb_.top.x, forward), glm::mix(climb_.from.y, climb_.top.y, up), glm::mix(climb_.from.z, climb_.top.z, forward));
+    } else {
+        const float k = (t - split) / (1.0f - split);
+        place = glm::vec3(glm::mix(climb_.top.x, climb_.to.x, k), glm::mix(climb_.top.y, climb_.to.y, k * k), glm::mix(climb_.top.z, climb_.to.z, k));
+    }
+    world_.placeCharacter(place + glm::vec3(0, 0.02f, 0));
+    world_.setCharacterVelocity({0, 0, 0});
+    if (t >= 1.0f)
+        climb_.on = false;
+}
+
 void StreetScene::showroom(const std::string& car)
 {
     const glm::vec3 place = world_.characterPosition();
@@ -218,6 +306,16 @@ void StreetScene::showroom(const std::string& car)
         if (fleet_.besideParked(place, beside))
             goTo(beside + glm::vec3(0, 0.2f, 0), 0.0f);
         fleet_.tour();
+        return;
+    }
+    if (car == "grimpe") {
+        glm::vec3 beside;
+        if (fleet_.besideParked(place, beside)) {
+            goTo(beside + glm::vec3(0, 0.2f, 0), 0.0f);
+            float away = 0.0f;
+            player_.face(fleet_.towardParked(beside, away));
+            climbTest_ = 0.001f;
+        }
         return;
     }
     fleet_.showroom(place, player_.yaw());
@@ -270,7 +368,7 @@ void StreetScene::update(const Input& input, float seconds, Control control)
     if (control == Control::Player && !wishes_.lock && !fleet_.busy()) {
         stick = {input.left().x, input.left().y};
         sprint = input.held(Button::B);
-        if (input.pressed(Button::A) && !wishes_.keepA && world_.jumpCharacter(4.6f))
+        if (input.pressed(Button::A) && !wishes_.keepA && !climb_.on && (startClimb() || world_.jumpCharacter(4.6f)))
             crouched_ = false;
         if (input.pressed(Button::LeftStick))
             crouched_ = !crouched_;
@@ -278,6 +376,15 @@ void StreetScene::update(const Input& input, float seconds, Control control)
             people_.front()->animator.play("punching");
             punchIn_ = 0.35f;
         }
+    }
+    if (climbTest_ > 0.0f) {
+        const float was = climbTest_;
+        climbTest_ += seconds;
+        const glm::vec3 p = world_.characterPosition();
+        if (was < 1.0f && climbTest_ >= 1.0f)
+            log::info("Essai escalade : part de %.2f, grimpe %d", static_cast<double>(p.y), startClimb() ? 1 : 0);
+        if (was < 3.2f && climbTest_ >= 3.2f)
+            log::info("Essai escalade : arrive a %.2f", static_cast<double>(p.y));
     }
     if (sprint)
         crouched_ = false;
@@ -299,6 +406,9 @@ void StreetScene::update(const Input& input, float seconds, Control control)
         const float speed = fleet_.car()->speed;
         if (fleet_.driving() && lookAway_ <= 0.0f && (std::fabs(speed) > 2.0f || fleet_.cockpit()))
             camera_.lookToward(speed > -0.5f ? fleet_.car()->yaw : fleet_.car()->yaw + 3.14159265f, seconds);
+    } else if (climb_.on) {
+        camera_.drive(false);
+        climb(seconds);
     } else {
         camera_.drive(false);
         player_.update(world_, stick, sprint, camera_.yaw(), seconds, crouched_);
@@ -360,7 +470,7 @@ void StreetScene::update(const Input& input, float seconds, Control control)
             const std::string once = fleet_.takeOnce();
             if (!once.empty())
                 person.animator.playWithin(once, once == "entering car" ? 1.25f : 1.05f);
-            person.animator.move(fleet_.busy() ? 0.0f : std::min(std::hypot(v.x, v.z), player_.speed() + 0.3f), fleet_.busy() || world_.characterOnGround(), crouched_);
+            person.animator.move(fleet_.busy() ? 0.0f : std::min(std::hypot(v.x, v.z), player_.speed() + 0.3f), fleet_.busy() || climb_.on || world_.characterOnGround(), crouched_);
         }
         const glm::mat4 body = glm::rotate(glm::translate(glm::mat4(1.0f), place), yaw, glm::vec3(0, 1, 0));
         const bool close = glm::length(place - camera_.view(1.0f).position) < 18.0f;
@@ -389,9 +499,27 @@ void StreetScene::draw(const Window& window, const Graphics& graphics, float sca
     characters_.clear();
     drawn_.clear();
     for (const auto& person : people_) {
-        if (person->shown)
-            drawn_.push_back(&person->body);
+        if (!person->shown)
+            continue;
+        // Les autres, derriere un mur : inutile de les dessiner.
+        if (person != people_.front() && !wishes_.shot) {
+            const glm::vec3 eye = camera_.view(1.0f).position;
+            const glm::vec3 to = person->body.center();
+            if (glm::length(to - eye) > 6.0f) {
+                auto known = std::find_if(walls_.begin(), walls_.end(), [&](const auto& w) { return w.first == &person->body; });
+                if (known == walls_.end())
+                    known = walls_.insert(walls_.end(), {&person->body, false});
+                if ((++wallTurn_ + static_cast<int>(known - walls_.begin())) % 5 == 0)
+                    known->second = world_.castSphere(eye, to, 0.03f) < 1.0f && world_.castSphere(eye, to + glm::vec3(0, 0.75f, 0), 0.03f) < 1.0f;
+                if (known->second)
+                    continue;
+            }
+        }
+        drawn_.push_back(&person->body);
+        if (person->animator.phone())
+            person->body.phone(boxes_);
     }
+    life_.phones(boxes_);
     if (storyOn_) {
         story_.collect(drawn_);
         story_.boxes(boxes_);
@@ -435,12 +563,13 @@ void StreetScene::draw(const Window& window, const Graphics& graphics, float sca
     renderer_.draw(view, boxes_, characters_, drawn_, graphics, window.width(), window.height(), scale);
 }
 
-void StreetScene::drawHud(const Window& window, const FrameStats& stats) const
+void StreetScene::drawHud(const Window& window, const FrameStats& stats, const HudInfo& info) const
 {
     const float scale = static_cast<float>(window.height()) / 720.0f;
     ImDrawList* list = ImGui::GetForegroundDrawList();
-    char line[32];
-    std::snprintf(line, sizeof(line), "%.0f FPS", static_cast<double>(stats.fps()));
+    char line[96]; // pendant le developpement : de quoi lire une photo de l'ecran
+    std::snprintf(line, sizeof(line), "%.0f FPS  calcul %.0f  image %.0f  %dp  q%d", static_cast<double>(stats.fps()), static_cast<double>(stats.averageWorkMs()), static_cast<double>(info.gpuMs),
+        renderer_.renderHeight(), qualityLevel_);
     list->AddText(ImGui::GetFont(), 15 * scale, {10 * scale, 6 * scale}, IM_COL32(200, 230, 200, 170), line);
     if (!storyOn_)
         return;
@@ -483,7 +612,7 @@ void StreetScene::drawOverlay(const Window& window, const FrameStats& stats, con
         renderer_.renderHeight(), static_cast<int>(info.scale * 100.0f + 0.5f), qualityLevel_, static_cast<double>(life_.milliseconds()), life_.pedestrians(), life_.cars(), life_.stars());
     text(136, 17, IM_COL32_WHITE, line);
 #ifdef __SWITCH__
-    const char* help = "Stick G : marche / trot   B : sprint   A : sauter   clic G : accroupi   ZR : coup   Stick D : caméra   Y : 30/60   - : menu   + et - : quitter";
+    const char* help = "Stick G : marche   B : courir   A : sauter, grimper   clic G : accroupi   ZR : coup   Stick D : caméra   - : menu   + et - : quitter";
 #else
     const char* help = "ZQSD : trot   Ctrl : marche   Maj : sprint   Flèches : caméra   C : recentrer   F3 : caisses   F2 : 30/60   F1 : menu   Échap : quitter";
 #endif

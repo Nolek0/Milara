@@ -65,6 +65,12 @@ void Console::init()
         setsysExit();
     }
     psmReady_ = R_SUCCEEDED(psmInitialize());
+    // Reglage officiel de Nintendo pour le mode portable : puce graphique a 460 MHz.
+    if (R_SUCCEEDED(apmInitialize())) {
+        apmReady_ = true;
+        if (R_FAILED(apmSetPerformanceConfiguration(ApmPerformanceMode_Normal, 0x92220007)))
+            log::error("Reglage graphique portable refuse");
+    }
     update();
     log::info("Console : %s, firmware %s", modelName(), firmware_.c_str());
 }
@@ -79,6 +85,9 @@ void Console::shutdown()
     if (psmReady_)
         psmExit();
     psmReady_ = false;
+    if (apmReady_)
+        apmExit();
+    apmReady_ = false;
 }
 
 void Console::update()

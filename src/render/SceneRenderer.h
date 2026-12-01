@@ -44,6 +44,7 @@ public:
     const glm::mat4& parkedPlace(std::size_t i) const;
     void colorParked(std::size_t i, const glm::vec3& color);
     void hideParked(std::size_t i, bool hidden);
+    bool parkedHidden(std::size_t i) const;
     // Morceaux de vehicules de l'image, et version de loin.
     void hero(const StaticModel& model, const glm::mat4& place, const glm::vec3& color, bool glass);
     void far(int model, const glm::mat4& place, const glm::vec3& color, bool drawn, bool shadow);
@@ -130,6 +131,8 @@ private:
     std::vector<float> propRanges_;
     float propFar_ = 0.0f;
     std::vector<StaticModel> propNear_; // versions detaillees, pour les objets proches
+    std::vector<StaticModel> propFarModels_; // silhouettes, pour les voitures et les arbres au loin
+    std::vector<std::vector<BoxInstance>> propFarVisible_;
     std::vector<bool> propLeafy_;
     std::vector<bool> propCar_;
     std::vector<std::vector<BoxInstance>> propNearVisible_;
@@ -138,6 +141,7 @@ private:
     struct Span {
         int visible = 0, visibleCount = 0;
         int near = 0, nearCount = 0;
+        int far = 0, farCount = 0;
         int casters = 0, casterCount[3] = {}; // les ombres d'un niveau : du debut a casterCount
     };
     std::vector<Span> spans_;

@@ -16,7 +16,7 @@ public:
     void init(const Gameplay::Player& settings, float yaw);
 
     // stick : x a droite, y vers l'avant, par rapport a la camera.
-    // Peu incline : marche. A fond : trot. Bouton maintenu ou martele : sprint.
+    // Stick : marche. Bouton : trot, puis sprint s'il reste tenu.
     void update(PhysicsWorld& world, glm::vec2 stick, bool sprintHeld, float cameraYaw, float seconds, bool crouched = false);
 
     void face(float yaw) { yaw_ = yaw; }
@@ -29,6 +29,7 @@ private:
     glm::vec3 velocity_{0.0f};
     Gait gait_ = Gait::Idle;
     float sprintLeft_ = 0.0f;
+    float running_ = 0.0f; // temps passe a courir
     float yaw_ = 0.0f; // 0 = vers z positif
 };
 

@@ -9,6 +9,8 @@
 #include <switch.h>
 #endif
 
+#include <algorithm>
+
 namespace milara {
 
 namespace {
@@ -73,9 +75,27 @@ bool Window::init(const Settings& settings)
 
 void Window::setTargetFps(int fps)
 {
+    loose_ = false;
+    smooth_ = 33.0f;
     // Ecran a 60 Hz : 2 = une image sur deux, soit 30 FPS.
     if (SDL_GL_SetSwapInterval(fps >= 60 ? 1 : 2) != 0)
         log::error("Synchronisation ecran refusee : %s", SDL_GetError());
+}
+
+void Window::steady(float totalMs, float workMs)
+{
+    smooth_ += (std::min(totalMs, 100.0f) - smooth_) * 0.06f;
+    work_ += (std::min(workMs, 100.0f) - work_) * 0.06f;
+    if (!loose_ && smooth_ > 36.5f) { // trop lent pour une image sur deux : on attend un seul balayage
+        loose_ = SDL_GL_SetSwapInterval(1) == 0;
+        calm_ = 0;
+    } else if (loose_) {
+        calm_ = smooth_ < 34.5f && work_ < 24.0f ? calm_ + 1 : 0;
+        if (calm_ > 240) { // 8 secondes tranquilles
+            SDL_GL_SetSwapInterval(2);
+            loose_ = false;
+        }
+    }
 }
 
 void Window::updateSize()

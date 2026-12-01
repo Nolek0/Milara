@@ -24,14 +24,13 @@ void Player::update(PhysicsWorld& world, glm::vec2 stick, bool sprintHeld, float
 
     sprintLeft_ = sprintHeld ? settings_.sprintTapTime : std::max(sprintLeft_ - seconds, 0.0f);
 
-    // Marge autour du seuil pour ne pas hesiter entre marche et trot.
-    const float threshold = settings_.jogThreshold - (gait_ >= Gait::Jog ? 0.08f : 0.0f);
+    running_ = sprintLeft_ > 0.0f && strength > 0.0f ? running_ + seconds : 0.0f;
     if (strength <= 0.0f)
         gait_ = Gait::Idle;
-    else if (sprintHeld || sprintLeft_ > 0.0f)
-        gait_ = Gait::Sprint;
+    else if (running_ > 0.0f)
+        gait_ = running_ > 0.7f ? Gait::Sprint : Gait::Jog;
     else
-        gait_ = strength >= threshold ? Gait::Jog : Gait::Walk;
+        gait_ = Gait::Walk;
 
     float speed = 0.0f;
     if (gait_ == Gait::Sprint)
@@ -39,7 +38,7 @@ void Player::update(PhysicsWorld& world, glm::vec2 stick, bool sprintHeld, float
     else if (gait_ == Gait::Jog)
         speed = settings_.jogSpeed;
     else if (gait_ == Gait::Walk)
-        speed = settings_.walkSpeed * std::min(strength / 0.35f, 1.0f);
+        speed = settings_.walkSpeed * std::clamp(strength / 0.75f, 0.3f, 1.0f);
 
     if (crouched)
         speed = std::min(speed, 1.5f);

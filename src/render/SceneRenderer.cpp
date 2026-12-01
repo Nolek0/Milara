@@ -18,7 +18,83 @@
 namespace milara {
 
 namespace {
-constexpr float kNear = 42.0f; // metres : en deca, les objets ont leur version detaillee
+// Une voiture ou un arbre au loin : quelques facettes, de la meme taille et de la meme couleur.
+ModelData silhouette(const ModelData& full, bool car)
+{
+    ModelData out;
+    out.low = full.low;
+    out.high = full.high;
+    const auto add = [&out](const std::vector<glm::vec3>& ring, unsigned char r, unsigned char g, unsigned char b, unsigned char layer) {
+        glm::vec3 n = glm::normalize(glm::cross(ring[1] - ring[0], ring[2] - ring[0]));
+        const unsigned first = static_cast<unsigned>(out.vertices.size());
+        for (const glm::vec3& p : ring) {
+            ModelData::Vertex v = {};
+            for (int k = 0; k < 3; ++k) {
+                v.position[k] = p[k];
+                v.normal[k] = static_cast<signed char>(n[k] * 127.0f);
+            }
+            v.normal[3] = 115;
+            v.color[0] = r;
+            v.color[1] = g;
+            v.color[2] = b;
+            v.color[3] = layer;
+            out.vertices.push_back(v);
+        }
+        for (unsigned k = 2; k < ring.size(); ++k)
+            out.indices.insert(out.indices.end(), {first, first + k - 1, first + k});
+    };
+    // Tronc de pyramide : quatre cotes et un dessus.
+    const auto frustum = [&](const glm::vec3& a, const glm::vec3& b, float inX0, float inX1, float inZ, unsigned char r, unsigned char g, unsigned char bl, unsigned char side, unsigned char top) {
+        const glm::vec3 l0(a.x, a.y, a.z), l1(b.x, a.y, a.z), l2(b.x, a.y, b.z), l3(a.x, a.y, b.z);
+        const glm::vec3 h0(a.x + inX0, b.y, a.z + inZ), h1(b.x - inX1, b.y, a.z + inZ), h2(b.x - inX1, b.y, b.z - inZ), h3(a.x + inX0, b.y, b.z - inZ);
+        add({l0, h0, h1, l1}, r, g, bl, side);
+        add({l1, h1, h2, l2}, r, g, bl, side);
+        add({l2, h2, h3, l3}, r, g, bl, side);
+        add({l3, h3, h0, l0}, r, g, bl, side);
+        add({h0, h3, h2, h1}, car ? 255 : r, car ? 255 : g, car ? 255 : bl, top);
+    };
+    const glm::vec3 size = full.high - full.low;
+    if (car) {
+        const bool tall = size.y > 2.0f;
+        const float belt = full.low.y + size.y * (tall ? 0.72f : 0.60f);
+        frustum({full.low.x, full.low.y + size.y * 0.16f, full.low.z}, {full.high.x, belt, full.high.z}, 0.06f, 0.10f, 0.05f, 255, 255, 255, 72, 72);
+        frustum({full.low.x + size.x * (tall ? 0.03f : 0.14f), belt, full.low.z + 0.10f}, {full.high.x - size.x * (tall ? 0.16f : 0.26f), full.high.y, full.high.z - 0.10f}, size.x * 0.08f, size.x * 0.12f, 0.12f, 30, 33, 38, 73, 72);
+        return out;
+    }
+    // Couleur moyenne du feuillage et forme en boule allongee.
+    glm::vec3 color(0.0f);
+    float count = 0.0f;
+    float bottom = full.high.y;
+    for (const ModelData::Vertex& v : full.vertices) {
+        if (v.color[1] <= v.color[0])
+            continue; // le tronc
+        color += glm::vec3(v.color[0], v.color[1], v.color[2]);
+        count += 1.0f;
+        bottom = std::min(bottom, v.position[1]);
+    }
+    color = count > 0.0f ? color / count : glm::vec3(70, 110, 45);
+    const unsigned char r = static_cast<unsigned char>(color.x), g = static_cast<unsigned char>(color.y), b = static_cast<unsigned char>(color.z);
+    if (count <= 0.0f || bottom > full.high.y - 0.3f)
+        bottom = full.low.y + size.y * 0.3f;
+    const glm::vec3 c((full.low.x + full.high.x) * 0.5f, 0.0f, (full.low.z + full.high.z) * 0.5f);
+    const float wide = std::max(size.x, size.z) * 0.46f;
+    const float heights[4] = {bottom, bottom + (full.high.y - bottom) * 0.28f, bottom + (full.high.y - bottom) * 0.68f, full.high.y};
+    const float radii[4] = {wide * 0.45f, wide, wide * 0.85f, wide * 0.15f};
+    constexpr int kSides = 6;
+    for (int level = 0; level < 3; ++level) {
+        for (int k = 0; k < kSides; ++k) {
+            const float a0 = 6.2831853f * (static_cast<float>(k) + 0.5f * static_cast<float>(level)) / kSides;
+            const float a1 = a0 + 6.2831853f / kSides;
+            const auto at = [&](float angle, int l) { return c + glm::vec3(std::cos(angle) * radii[l], heights[l], std::sin(angle) * radii[l]); };
+            add({at(a0, level), at(a0, level + 1), at(a1, level + 1), at(a1, level)}, r, g, b, 69);
+        }
+    }
+    const float thin = std::max(size.y * 0.018f, 0.10f);
+    frustum({c.x - thin, full.low.y, c.z - thin}, {c.x + thin, bottom + 0.2f, c.z + thin}, 0.02f, 0.02f, 0.02f, 92, 70, 50, 71, 71);
+    return out;
+}
+
+constexpr float kNear = 52.0f; // metres : en deca, les objets ont leur version detaillee
 const glm::vec3 kSun = glm::normalize(glm::vec3(0.50f, 0.56f, 0.16f)); // fin d'apres-midi
 }
 
@@ -66,6 +142,9 @@ void SceneRenderer::shutdown()
     propModels_.clear();
     for (StaticModel& model : propNear_)
         model.shutdown();
+    for (StaticModel& model : propFarModels_)
+        model.shutdown();
+    propFarModels_.clear();
     propNear_.clear();
     propCells_.clear();
     materials_.shutdown();
@@ -220,7 +299,13 @@ bool SceneRenderer::loadProps(
         StaticModel model;
         model.init(data);
         propModels_.push_back(model);
+        StaticModel far;
+        const bool car = name.find("objet_v_") != std::string::npos;
+        if (car || name.find("objet_arbre") != std::string::npos || name.find("objet_cypres") != std::string::npos)
+            far.init(silhouette(data, car));
+        propFarModels_.push_back(far);
     }
+    propFarVisible_.resize(propModels_.size());
     propNear_.resize(propModels_.size());
     propLeafy_.resize(propModels_.size(), false);
     for (const std::string& name : models)
@@ -235,8 +320,11 @@ bool SceneRenderer::loadProps(
     }
     propRanges_ = ranges;
     propRanges_.resize(propModels_.size(), 150.0f);
-    for (const float range : propRanges_)
-        propFar_ = std::max(propFar_, range);
+    for (std::size_t i = 0; i < propRanges_.size(); ++i) {
+        // Grace aux silhouettes, voitures et arbres se voient de bien plus loin.
+        propRanges_[i] = propFarModels_[i].loaded() ? (propCar_[i] ? 330.0f : 460.0f) : std::min(propRanges_[i] * 1.5f, std::max(propRanges_[i], 260.0f));
+        propFar_ = std::max(propFar_, propRanges_[i]);
+    }
     propVisible_.resize(propModels_.size());
     for (auto& lists : propCasters_)
         lists.resize(propModels_.size());
@@ -245,6 +333,8 @@ bool SceneRenderer::loadProps(
         propModels_[i].share(arenaBuffer_);
         if (propNear_[i].loaded())
             propNear_[i].share(arenaBuffer_);
+        if (propFarModels_[i].loaded())
+            propFarModels_[i].share(arenaBuffer_);
     }
     std::ifstream stream(paths::asset("models/" + file), std::ios::binary);
     char magic[4] = {};
@@ -295,6 +385,8 @@ void SceneRenderer::gatherProps(const View& view)
     }
     for (std::vector<BoxInstance>& list : propNearVisible_)
         list.clear();
+    for (std::vector<BoxInstance>& list : propFarVisible_)
+        list.clear();
     const glm::vec2 eye(view.position.x, view.position.z);
     const glm::vec2 forward = glm::normalize(glm::vec2(view.forward.x, view.forward.z) + glm::vec2(1e-5f));
     const float near = kNear * quality_.detail;
@@ -333,7 +425,7 @@ void SceneRenderer::gatherProps(const View& view)
             const float range = propRanges_[static_cast<std::size_t>(item.first)] * quality_.distance;
             if (ahead && d < range && glm::dot(glm::vec2(p.x, p.z) - eye, forward) > -6.0f) {
                 const std::size_t m = static_cast<std::size_t>(item.first);
-                std::vector<BoxInstance>& list = d < (propCar_[m] ? near * 0.72f : near) && propNear_[m].loaded() ? propNearVisible_[m] : propVisible_[m];
+                std::vector<BoxInstance>& list = d < (propCar_[m] ? near * 0.80f : near) && propNear_[m].loaded() ? propNearVisible_[m] : d > (propCar_[m] ? 88.0f : 120.0f) && propFarModels_[m].loaded() ? propFarVisible_[m] : propVisible_[m];
                 list.push_back(item.second);
                 const float grow = (range - d) / (range * 0.10f); // grandit en arrivant, au lieu d'apparaitre d'un coup
                 if (grow < 1.0f) {
@@ -386,6 +478,11 @@ void SceneRenderer::hideParked(std::size_t i, bool hidden)
     c.a = hidden ? -1.0f : static_cast<float>(Material::Textured);
 }
 
+bool SceneRenderer::parkedHidden(std::size_t i) const
+{
+    return propCells_[parked_[i].first].items[parked_[i].second].second.color.a < 0.0f;
+}
+
 void SceneRenderer::hero(const StaticModel& model, const glm::mat4& place, const glm::vec3& color, bool glass)
 {
     if (model.loaded())
@@ -420,6 +517,8 @@ void SceneRenderer::sendProps()
         span.visibleCount = static_cast<int>(propVisible_[i].size());
         span.near = add(propNearVisible_[i]);
         span.nearCount = static_cast<int>(propNearVisible_[i].size());
+        span.far = add(propFarVisible_[i]);
+        span.farCount = static_cast<int>(propFarVisible_[i].size());
         span.casters = static_cast<int>(arena_.size());
         int total = 0;
         for (int level = 0; level < 3; ++level) {
@@ -639,7 +738,7 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
             personShadow_.set("uViewProjection", matrix);
             for (const CharacterInstance* who : people) {
                 const float away = glm::length(who->center() - view.position);
-                if (away < (level == 0 ? 22.0f : 34.0f))
+                if (away < (level == 0 ? 15.0f : 26.0f))
                     who->draw(personShadow_, CharacterInstance::Pass::Shadow);
             }
         });
@@ -678,6 +777,7 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     }
     for (std::size_t i = 0; i < propModels_.size(); ++i) {
         propModels_[i].drawShared(spans_[i].visible, spans_[i].visibleCount);
+        propFarModels_[i].drawShared(spans_[i].far, spans_[i].farCount);
         triangles_ += propModels_[i].triangles() * static_cast<int>(propVisible_[i].size());
         if (!propLeafy_[i] && !propNearVisible_[i].empty()) {
             propNear_[i].drawShared(spans_[i].near, spans_[i].nearCount);

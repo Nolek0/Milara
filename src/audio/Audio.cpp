@@ -4,6 +4,10 @@
 
 #include <SDL.h>
 
+#ifdef __SWITCH__
+#include <switch.h>
+#endif
+
 #include <algorithm>
 #include <cmath>
 
@@ -12,9 +16,32 @@ namespace milara {
 namespace {
 constexpr float kTwoPi = 6.2831853f;
 
+constexpr int kTable = 2048;
+
+// Sinus et exponentielle tout prets : le calcul exact couterait trop cher a la console.
+struct Tables {
+    float sine[kTable + 1];
+    float fall[kTable + 1]; // exp(-x) de 0 a 20
+    Tables()
+    {
+        for (int i = 0; i <= kTable; ++i) {
+            sine[i] = std::sin(kTwoPi * static_cast<float>(i) / kTable);
+            fall[i] = std::exp(-20.0f * static_cast<float>(i) / kTable);
+        }
+    }
+};
+const Tables kTables;
+
 float sine(double turns)
 {
-    return static_cast<float>(std::sin((turns - std::floor(turns)) * static_cast<double>(kTwoPi)));
+    const float at = static_cast<float>(turns - std::floor(turns)) * kTable;
+    const int i = std::min(static_cast<int>(at), kTable - 1);
+    return kTables.sine[i] + (kTables.sine[i + 1] - kTables.sine[i]) * (at - static_cast<float>(i));
+}
+
+float fall(float x)
+{
+    return kTables.fall[std::clamp(static_cast<int>(x * (kTable / 20.0f)), 0, kTable)];
 }
 
 float soft(float x) // ecrete en douceur
@@ -87,7 +114,7 @@ bool Audio::init()
     want.freq = 48000;
     want.format = AUDIO_F32SYS;
     want.channels = 2;
-    want.samples = 1024;
+    want.samples = 2048;
     want.callback = callback;
     want.userdata = this;
     SDL_AudioSpec got = {};
@@ -191,6 +218,12 @@ float Audio::test(int frames)
 void Audio::mix(float* out, int frames)
 {
     std::fill(out, out + frames * 2, 0.0f);
+#ifdef __SWITCH__
+    if (!placed_) { // sur le coeur 1 : le jeu garde le coeur 0
+        placed_ = true;
+        svcSetThreadCoreMask(CUR_THREAD_HANDLE, 1, 1u << 1);
+    }
+#endif
     const std::lock_guard<std::mutex> lock(mutex_);
     const float dt = 1.0f / rate_;
     for (Voice& v : voices_) {
@@ -227,7 +260,7 @@ void Audio::mix(float* out, int frames)
             const float n = noise();
             // Coup de piston : une bosse qui retombe, plus seche quand on accelere.
             const float sharp = 4.0f + 9.0f * v.load + 4.0f * turn;
-            const float pulse = std::exp(-p * sharp) * std::sin(std::min(p * 9.0f, 3.1416f)) * v.rough;
+            const float pulse = fall(p * sharp) * sine(static_cast<double>(std::min(p * 9.0f, 3.1416f) / kTwoPi)) * v.rough;
             const float order = sine(v.phase) * 0.34f + sine(v.phase * 2.0) * (0.12f + 0.16f * turn) + sine(v.phase * 0.5 + 0.5 * static_cast<double>(v.beat % 2)) * 0.22f;
             float sample = (pulse * 1.5f - 0.22f) * (0.45f + 0.75f * v.load) + order * (0.35f + 0.35f * v.load);
             sample += n * (0.05f + 0.13f * v.load * turn) * (0.4f + pulse);
@@ -247,14 +280,11 @@ void Audio::mix(float* out, int frames)
                 engine += sine(static_cast<double>(v.hiss)) * 0.035f * (e.truck ? v.load : turn * turn);
             }
             engine *= (0.22f + 0.40f * turn + 0.32f * v.load) * (e.race ? 1.15f : 1.0f);
-            // Pneus qui crissent : un sifflement qui tremble.
-            float tyres = 0.0f;
-            if (v.skid > 0.12f) {
-                v.squeal += (760.0f + 190.0f * n * 0.4f + 130.0f * std::sin(static_cast<float>(v.beat) * 0.7f)) * dt;
-                v.squeal -= std::floor(v.squeal);
-                v.band += ((n * 0.7f + sine(static_cast<double>(v.squeal)) * 0.8f) - v.band) * 0.35f;
-                tyres = v.band * std::clamp((v.skid - 0.12f) * 1.3f, 0.0f, 1.0f) * 0.34f;
-            }
+            // Pneus : un frottement sourd, filtre, qui monte en douceur. Seulement quand ils glissent vraiment.
+            const float slide = std::clamp((v.skid - 0.35f) * 1.6f, 0.0f, 1.0f);
+            v.band += kTwoPi * 430.0f * dt * (n - v.squeal - 0.55f * v.band);
+            v.squeal += kTwoPi * 430.0f * dt * v.band;
+            const float tyres = v.band * slide * slide * 0.20f;
             v.wind += (n - v.wind) * 0.06f;
             const float air = e.mine ? v.wind * std::clamp(v.speed / 45.0f, 0.0f, 1.0f) * (e.inside ? 0.22f : 0.36f) : 0.0f;
             const float total = (engine + tyres + air) * v.gain;

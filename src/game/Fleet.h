@@ -35,6 +35,8 @@ public:
     void leaveNow(); // l'histoire deplace Luca
     void showroom(const glm::vec3& place, float yaw); // essai : toutes les voitures alignees
     bool besideParked(const glm::vec3& luca, glm::vec3& place); // pres d'une voiture garee (essai)
+    float towardParked(const glm::vec3& from, float& away) const; // cap vers la garee la plus proche (essai)
+    bool parkedBack() const; // une voiture prise est revenue dans le decor (essai)
     void tour() { tour_ = 0.001f; } // essai : monte, roule, descend tout seul
     void sit(const std::string& name); // essai : au volant tout de suite
 
@@ -75,7 +77,7 @@ private:
         float driveSpin = 0.0f;
         float steer = 0.0f;
         const Vehicle* own = nullptr;
-        std::size_t ref = 0;
+        std::size_t who = 0; // numero dans parked_
         bool parked = false;
         float away = 0.0f;
     };
@@ -84,6 +86,7 @@ private:
     int nearest(const glm::vec3& luca, float& away) const; // voiture de Luca la plus proche
     int takeParked(const glm::vec3& luca, float within);   // la sort du decor, renvoie son numero dans cars_
     int takeTraffic(const glm::vec3& luca);
+    void clearParked(const glm::vec3& place, float yaw, const VehicleType& type); // retire les garees qui genent
     int store(const Vehicle& car, const glm::vec3& luca);
     glm::vec3 doorPlace(const Vehicle& car, const std::string& door) const;
     void nearParked(const glm::vec3& place);
@@ -97,7 +100,7 @@ private:
     std::map<std::pair<int, int>, std::vector<std::size_t>> cells_; // garees, par carre de 64 m
     std::vector<std::size_t> close_; // garees a moins de 60 m
     std::vector<int> solid_;         // voiture garee de chaque obstacle, -1 si libre
-    std::vector<std::size_t> hidden_;
+    std::vector<std::size_t> hidden_; // numeros dans parked_
     std::vector<Shape> shapes_;
     struct Roll {
         float spin = 0.0f;
