@@ -1,5 +1,7 @@
 #pragma once
 
+struct ImFont;
+
 namespace milara {
 
 class Window;
@@ -11,9 +13,12 @@ public:
     void shutdown();
     bool beginFrame(); // false si indisponible
     void endFrame();
+    static ImFont* title(); // police grasse des titres
+
 
 private:
     bool ready_ = false;
+    static ImFont* titleFont_;
 };
 
 }

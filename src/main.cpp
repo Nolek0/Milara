@@ -67,9 +67,10 @@ struct Options {
     int weather = -1;         // --meteo pluie : temps impose
     float hour = -1.0f;       // --heure 22 : heure de depart
     bool menu = false;        // --menu : ouvre le menu de debug
+    bool map = false;         // --carte : ouvre la carte
 };
 
-enum class Mode { Play, Menu, Calibration, Benchmark, Report };
+enum class Mode { Play, Menu, Map, Calibration, Benchmark, Report };
 
 void saveReport(const Benchmark& benchmark)
 {
@@ -122,6 +123,7 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
     if (options.hour >= 0.0f)
         scene->weather().setHour(options.hour);
     Mode mode = options.menu ? Mode::Menu : Mode::Play;
+    bool mapAsked = options.map;
 
     const auto startBenchmark = [&](float seconds) {
         scene->restart();
@@ -166,10 +168,24 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
 
         const int previousFps = targetFps;
         const bool minus = input.pressed(Button::Minus);
+        const bool plus = input.pressed(Button::Plus);
+        if (mapAsked && sceneReady) { // --carte : pour les photos d'essai
+            mapAsked = false;
+            scene->openMap();
+            mode = Mode::Map;
+        }
         switch (mode) {
         case Mode::Play:
-            if (minus)
+            if (minus && sceneReady) { // - : la carte, comme dans les grands jeux de ville
+                scene->openMap();
+                mode = Mode::Map;
+            } else if (plus)
                 mode = Mode::Menu;
+            break;
+        case Mode::Map:
+            scene->updateMap(input, seconds);
+            if (minus || input.pressed(Button::B))
+                mode = Mode::Play;
             break;
         case Mode::Menu: {
             float hour = scene->weather().hour();
@@ -177,7 +193,7 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
             scene->weather().force(sky);
             if (static_cast<int>(hour) != static_cast<int>(scene->weather().hour()))
                 scene->weather().setHour(hour);
-            if (minus || action == MenuAction::Close)
+            if (minus || plus || action == MenuAction::Close)
                 mode = Mode::Play;
             else if (action == MenuAction::Calibration)
                 mode = Mode::Calibration;
@@ -220,7 +236,7 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
             stats = FrameStats{};
         }
 
-        if (mode != Mode::Calibration)
+        if (mode != Mode::Calibration && mode != Mode::Map) // carte ouverte : le jeu attend
             scene->update(input, seconds, mode == Mode::Play ? Control::Player
                 : mode == Mode::Benchmark ? Control::Automatic : Control::Camera);
 
@@ -265,6 +281,8 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
             if (!sceneReady)
                 drawPanel(window, "Données du jeu absentes ou abîmées", {"Le dossier switch/Milara/data manque sur la carte SD.",
                     "Relance l'installation depuis le PC (tools/installer.py)."}, "+ et - ensemble : quitter", false);
+            if (mode == Mode::Map)
+                scene->drawMap(window);
             if (mode == Mode::Menu)
                 menu.draw(window, graphics, targetFps, overlay, Weather::name(sky), scene->weather().hour());
             if (mode == Mode::Benchmark) {
@@ -360,6 +378,8 @@ int main(int argc, char** argv)
             options.hour = static_cast<float>(SDL_atof(argv[++i]));
         else if (name == "--menu")
             options.menu = true;
+        else if (name == "--carte")
+            options.map = true;
         else if (name == "--no-effects")
             off = true;
     }

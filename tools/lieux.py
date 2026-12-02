@@ -79,7 +79,20 @@ class Place:
         for lx, ly, lz, power in room["lamps"]:
             d2 = (p[0] - lx) ** 2 + (p[1] - ly) ** 2 + (p[2] - lz) ** 2
             total += power / (1.0 + d2 * 0.16)
-        return min(total, 1.0)
+        return min(total, 1.0) * self.corner(p, room)
+
+    @staticmethod
+    def corner(p, room):
+        """Ombre douce dans les angles (mur-sol, mur-plafond, coins) : la piece prend du volume."""
+        x0, y0, x1, y1 = room["rect"]
+        d = sorted((max(min(p[0] - x0, x1 - p[0]), 0.0), max(min(p[1] - y0, y1 - p[1]), 0.0),
+                    max(min(p[2] - room["z"], room["z"] + room["h"] - p[2]), 0.0)))
+
+        def near(v):
+            t = min(v / 0.75, 1.0)
+            return 1.0 - t * t * (3 - 2 * t)
+
+        return (1.0 - 0.42 * near(d[1])) * (1.0 - 0.22 * near(d[2]))
 
     def room_at(self, x, y, z):
         for r in self.rooms:
@@ -91,19 +104,22 @@ class Place:
     def quad(self, mesh, pts, layer, tint, room=None, step=1.3):
         """Rectangle (4 points) coupe en petits carres pour porter la lumiere."""
         p = [np.array(q, float) for q in pts]
-        nu = nv = 1
-        if room is not None:
-            nu = max(1, int(math.ceil(np.linalg.norm(p[1] - p[0]) / step)))
-            nv = max(1, int(math.ceil(np.linalg.norm(p[3] - p[0]) / step)))
+        us = vs = [0.0, 1.0]
+        if room is not None:  # carres reguliers, plus une bande fine le long des bords pour l'ombre des angles
+            def steps(length):
+                n = max(1, int(math.ceil(length / step)))
+                e = min(0.32 / max(length, 1e-6), 0.3)
+                return sorted({0.0, 1.0, e, 1.0 - e, *[i / n for i in range(1, n)]})
+            us, vs = steps(np.linalg.norm(p[1] - p[0])), steps(np.linalg.norm(p[3] - p[0]))
         tone = room["tone"] if room else (1, 1, 1)
         color = tuple(a * b for a, b in zip(tint, tone))
 
         def lerp(u, v):
             return (p[0] * (1 - u) + p[1] * u) * (1 - v) + (p[3] * (1 - u) + p[2] * u) * v
 
-        for i in range(nu):
-            for j in range(nv):
-                c = [lerp(i / nu, j / nv), lerp((i + 1) / nu, j / nv), lerp((i + 1) / nu, (j + 1) / nv), lerp(i / nu, (j + 1) / nv)]
+        for u0, u1 in zip(us, us[1:]):
+            for v0, v1 in zip(vs, vs[1:]):
+                c = [lerp(u0, v0), lerp(u1, v0), lerp(u1, v1), lerp(u0, v1)]
                 mesh.face([self.at(*q) for q in c], layer, color, sky=[self.light(q, room) for q in c])
 
     def block(self, x0, y0, x1, y1, z0, z1, feet=True):
@@ -118,7 +134,7 @@ class Place:
     # --- pieces ---
     def room(self, name, x0, y0, x1, y1, z=0.1, h=3.2, floor=("wood", (1, 1, 1)), wall=("plaster", CREAM), ceil=("plaster", WHITE),
              lamps=None, amb=0.22, tone=WARM, hole=None, hole_up=None, solid_floor=True):
-        r = dict(name=name, rect=(x0, y0, x1, y1), z=z, h=h, floor=floor, wall=wall, lamps=[], amb=amb, tone=tone)
+        r = dict(name=name, rect=(x0, y0, x1, y1), z=z, h=h, floor=floor, wall=wall, ceil=ceil, lamps=[], amb=amb, tone=tone)
         if lamps is None:
             nx, ny = max(1, round((x1 - x0) / 5)), max(1, round((y1 - y0) / 5))
             lamps = [(x0 + (x1 - x0) * (i + 0.5) / nx, y0 + (y1 - y0) * (j + 0.5) / ny) for i in range(nx) for j in range(ny)]
@@ -171,18 +187,38 @@ class Place:
                     layer, tint = room["wall"] if room else ext
                     pts = [q(s0, side, k0), q(s1, side, k0), q(s1, side, k1), q(s0, side, k1)]
                     self.quad(self.inside if room else self.shell, pts[::-1] if side > 0 else pts, layer, tint, room)
-                    if room and k0 < 0.01:  # plinthe
-                        e = [(a[0] + nx * side * 0.012, a[1] + ny * side * 0.012, b) for a, b in ((pts[0], z), (pts[1], z), (pts[1], z + 0.12), (pts[0], z + 0.12))]
+                    if room and k0 < 0.01:  # plinthe : 15 cm, avec son epaisseur
+                        o = 0.022
+                        e = [(a[0] + nx * side * o, a[1] + ny * side * o, b) for a, b in ((pts[0], z), (pts[1], z), (pts[1], z + 0.15), (pts[0], z + 0.15))]
                         self.quad(self.inside, e[::-1] if side > 0 else e, "wood", (0.5, 0.42, 0.36), room)
+                        top = [(a[0], a[1], z + 0.15) for a in (pts[0], pts[1])]
+                        top = [top[0], top[1], (top[1][0] + nx * side * o, top[1][1] + ny * side * o, z + 0.15), (top[0][0] + nx * side * o, top[0][1] + ny * side * o, z + 0.15)]
+                        self.quad(self.inside, top, "wood", (0.58, 0.49, 0.42), room)
+                        self.quad(self.inside, top[::-1], "wood", (0.58, 0.49, 0.42), room)
+                    roof = room["z"] + room["h"] if room else None
+                    if room and abs(k1 - h) < 0.01 and abs(z + h - roof) < 0.35:  # corniche sous le plafond
+                        self.cornice(q, s0, s1, side, nx, ny, roof, room)
         for s0, s1, k0, k1, kind in openings:
             m = self.shell
             trim = ("wood", (0.75, 0.62, 0.52)) if kind == "porte" else ("trim", (0.80, 0.76, 0.68))
-            for s, sg in ((s0, 1), (s1, -1)):  # tableaux
+            # Tableaux : l'epaisseur du mur, dans l'enduit de la piece (on voit que le mur est plein).
+            mid = (s0 + s1) / 2
+            rooms = [self.room_at(*(lambda c: (c[0] + nx * sd * 0.25, c[1] + ny * sd * 0.25, c[2]))(q(mid, sd, (k0 + k1) / 2))) for sd in (1, -1)]
+            reveal = next((r["wall"] for r in rooms if r), ext)
+            reveal = (reveal[0], tuple(c * 0.92 for c in reveal[1]))
+            for s in (s0, s1):  # poses des deux cotes : visibles d'ou qu'on regarde
                 pts = [q(s, 1.15, k0), q(s, -1.15, k0), q(s, -1.15, k1), q(s, 1.15, k1)]
-                self.quad(m, pts[::-1] if sg < 0 else pts, *trim)
-            self.quad(m, [q(s0, 1.15, k1), q(s0, -1.15, k1), q(s1, -1.15, k1), q(s1, 1.15, k1)], *trim)
+                self.quad(m, pts, *reveal)
+                self.quad(m, pts[::-1], *reveal)
+            lintel = [q(s0, 1.15, k1), q(s0, -1.15, k1), q(s1, -1.15, k1), q(s1, 1.15, k1)]
+            self.quad(m, lintel, *reveal)
+            self.quad(m, lintel[::-1], *reveal)
             if k0 > 0.05:
                 self.quad(m, [q(s0, -1.15, k0), q(s0, 1.15, k0), q(s1, 1.15, k0), q(s1, -1.15, k0)], *trim)
+            if kind == "porte" and k0 < 0.05:  # seuil en pierre
+                sill = [q(s0, -1.15, 0.012), q(s1, -1.15, 0.012), q(s1, 1.15, 0.012), q(s0, 1.15, 0.012)]
+                self.quad(m, sill, "marble", (0.80, 0.78, 0.74))
+                self.quad(m, sill[::-1], "marble", (0.80, 0.78, 0.74))
             for side in (1, -1):  # encadrement
                 for a, b, c, d in ((s0 - 0.09, s0, k0, k1 + 0.09), (s1, s1 + 0.09, k0, k1 + 0.09), (s0, s1, k1, k1 + 0.09)):
                     pts = [q(a, side * 1.15, c), q(b, side * 1.15, c), q(b, side * 1.15, d), q(a, side * 1.15, d)]
@@ -206,6 +242,20 @@ class Place:
                     self.solid.ring(ring, self.base + z + top, self.base + z + h, True)
                     self.solid.face([(*v, self.base + z + top) for v in ring[::-1]])
                 pos = b
+
+    def cornice(self, q, s0, s1, side, nx, ny, roof, room):
+        """Moulure en gorge, du mur au plafond (deux pans, pose des deux cotes)."""
+        def at(s, out, zz):
+            c = q(s, side, 0.0)
+            return (c[0] + nx * side * out, c[1] + ny * side * out, zz)
+        tint = tuple(min(1.0, c * 1.06) for c in room["ceil"][1]) if "ceil" in room else WHITE
+        for (o0, z0), (o1, z1) in (((-0.01, roof - 0.19), (0.07, roof - 0.07)), ((0.07, roof - 0.07), (0.20, roof - 0.005))):
+            pts = [at(s0, o0, z0), at(s1, o0, z0), at(s1, o1, z1), at(s0, o1, z1)]
+            self.quad(self.inside, pts, "trim", tint, room)
+            self.quad(self.inside, pts[::-1], "trim", tint, room)
+        e = [at(s0, -0.01, roof - 0.205), at(s1, -0.01, roof - 0.205), at(s1, 0.012, roof - 0.205), at(s0, 0.012, roof - 0.205)]
+        self.quad(self.inside, e, "trim", tint, room)
+        self.quad(self.inside, e[::-1], "trim", tint, room)
 
     def bar(self, a, b):
         a, b = self.at(*a), self.at(*b)

@@ -47,3 +47,7 @@
 - **Voix** : générées avec ElevenLabs (https://elevenlabs.io), modèle Eleven v4, offre gratuite, usage non commercial. Voix de la bibliothèque : Adrien (Luca), Marie (Sofia), Eliott (Marco), Steeve (Don), Ilan (Enzo), Hugo (Dante), Emilie (télé), Aurore (téléphone). Découpage : `tools/decouper.py`.
 - **Musiques et bruitages** : originaux, calculés par `tools/musique.py` et `src/audio/Audio.cpp`.
 - **Villa Ferrante** : d'après le dossier de niveau fourni par Yrn.
+
+## Polices
+
+- **Inter** (Rasmus Andersson et The Inter Project Authors), licence SIL Open Font License 1.1 : https://rsms.me/inter/ — tirée du dossier de polices de Blender 4.5, graisses SemiBold et Black extraites avec fontTools (`assets/fonts/`).

@@ -75,8 +75,9 @@ public:
     void stream(const glm::vec3& position, bool wait);
     // Interieurs : quand Luca est dans une maison, seul le lieu autour est charge et dessine,
     // le reste de la ville est libere (comme les interieurs des grands mondes ouverts).
-    bool indoorAt(const glm::vec3& position, glm::vec3& low, glm::vec3& high) const; // boite du lieu
-    void focus(const glm::vec3& low, const glm::vec3& high);
+    // Interieur (dedans_<lieu>) sous ce point ; margin agrandit ou retrecit la boite sur les cotes.
+    bool indoorAt(const glm::vec3& position, float margin, std::string& name) const;
+    void focus(const std::string& inside); // ne garde que cette maison et son jardin
     void unfocus();
     bool focused() const { return focus_; }
     bool inFocus(const glm::vec3& position, float radius = 0.0f) const;
@@ -134,6 +135,8 @@ private:
     bool focus_ = false;
     glm::vec3 focusLow_{0.0f};
     glm::vec3 focusHigh_{0.0f};
+    std::string focusInside_; // dedans_<lieu>
+    std::string focusPlace_;  // lieu_<lieu>
     void readSight(Sight& sight);
     void testSight(Sight& sight, const glm::vec3& center, const glm::vec3& half);
     void findNear(const glm::vec3& eye);

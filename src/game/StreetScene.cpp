@@ -51,6 +51,8 @@ bool StreetScene::init(const Gameplay& gameplay)
     if (!level_.propFile().empty() && !renderer_.loadProps(level_.propModels(), level_.propRanges(), level_.propNear(), level_.propFile()))
         log::error("Objets de la ville absents");
     renderer_.stream(level_.spawn(), true);
+    if (!level_.mapFile().empty())
+        map_.load(paths::asset("models/" + level_.mapFile()), level_.places());
     loadPeople();
     if (hasCity && !people_.empty()) {
         CityLife::Luca luca;
@@ -123,6 +125,7 @@ void StreetScene::loadPeople()
 
 void StreetScene::shutdown()
 {
+    map_.shutdown();
     for (const auto& person : people_) {
         person->body.shutdown();
         person->model->shutdown();
@@ -388,7 +391,7 @@ void StreetScene::update(const Input& input, float seconds, Control control)
     }
     if (control == Control::Player && fleet_.driving() && input.pressed(Button::Right))
         ++radio_; // change de station
-    if (control == Control::Player && !wishes_.lock && !fleet_.busy()) {
+    if (control == Control::Player && !wishes_.lock && !fleet_.busy() && !doorBusy()) {
         stick = {input.left().x, input.left().y};
         sprint = input.held(Button::B);
         if (input.pressed(Button::A) && !wishes_.keepA && !climb_.on && (startClimb() || world_.jumpCharacter(4.6f)))
@@ -517,25 +520,53 @@ void StreetScene::setQuality(const Quality& quality, int level)
 void StreetScene::indoors()
 {
     const glm::vec3 me = fleet_.driving() ? fleet_.car()->position : world_.characterPosition();
-    glm::vec3 low, high;
-    if (renderer_.indoorAt(me, low, high)) {
-        outdoorTime_ = 0.0f;
+    const float step = std::min(lastSeconds_, 0.1f);
+    switch (door_) {
+    case Door::None: {
+        std::string inside;
         if (!renderer_.focused()) {
-            renderer_.focus(low, high);
-            log::info("Interieur : seul le lieu est charge");
+            // Il faut avoir passe le seuil d'un bon demi-metre : pas d'aller-retour sur le paillasson.
+            if (renderer_.indoorAt(me, -0.45f, inside)) {
+                doorInside_ = inside;
+                door_ = Door::Darken;
+            }
+        } else if (!renderer_.indoorAt(me, 0.35f, inside)) {
+            doorInside_.clear();
+            door_ = Door::Darken;
         }
-    } else if (renderer_.focused() && (outdoorTime_ += lastSeconds_) > 0.3f) {
-        renderer_.unfocus(); // dehors : ecran de chargement, le temps de recharger la ville
-        loading_ = 0.8f;
-        loadStep_ = 0;
+        break;
     }
-    if (loading_ > 0.0f) {
-        if (++loadStep_ == 2) { // l'ecran de chargement est deja affiche
-            const Uint32 start = SDL_GetTicks();
-            renderer_.stream(me, true);
-            log::info("Ville rechargee en %u ms", static_cast<unsigned>(SDL_GetTicks() - start));
+    case Door::Darken:
+        doorFade_ += step / 0.30f;
+        if (doorFade_ >= 1.0f) {
+            doorFade_ = 1.0f;
+            door_ = Door::Swap;
+            doorFrames_ = 0;
         }
-        loading_ -= std::min(lastSeconds_, 0.1f);
+        break;
+    case Door::Swap: // l'ecran est noir : on change de monde
+        if (++doorFrames_ == 2) {
+            const Uint32 start = SDL_GetTicks();
+            if (!doorInside_.empty()) {
+                renderer_.focus(doorInside_);
+                renderer_.stream(me, true);
+                log::info("Maison chargee en %u ms", static_cast<unsigned>(SDL_GetTicks() - start));
+            } else {
+                renderer_.unfocus();
+                renderer_.stream(me, true);
+                log::info("Ville rechargee en %u ms", static_cast<unsigned>(SDL_GetTicks() - start));
+            }
+        } else if (doorFrames_ >= 4) { // un temps de noir, comme une porte qu'on referme
+            door_ = Door::Lighten;
+        }
+        break;
+    case Door::Lighten:
+        doorFade_ -= step / 0.40f;
+        if (doorFade_ <= 0.0f) {
+            doorFade_ = 0.0f;
+            door_ = Door::None;
+        }
+        break;
     }
 }
 
@@ -763,16 +794,12 @@ void StreetScene::drawHud(const Window& window, const FrameStats& stats, const H
     std::snprintf(line, sizeof(line), "%.0f FPS  calcul %.0f  image %.0f  %dp  q%d", static_cast<double>(stats.fps()), static_cast<double>(stats.averageWorkMs()), static_cast<double>(info.gpuMs),
         renderer_.renderHeight(), qualityLevel_);
     list->AddText(ImGui::GetFont(), 15 * scale, {10 * scale, 6 * scale}, IM_COL32(200, 230, 200, 170), line);
-    if (loading_ > 0.0f) { // en sortant d'une maison
+    if (doorFade_ > 0.0f) { // porte d'une maison : fondu au noir
         const float w = static_cast<float>(window.width()), h = static_cast<float>(window.height());
-        list->AddRectFilled({0, 0}, {w, h}, IM_COL32(6, 7, 10, 255));
-        const char* text = "Chargement...";
-        const float size = 26 * scale;
-        list->AddText(ImGui::GetFont(), size, {w - 230 * scale, h - 70 * scale}, IM_COL32(235, 235, 240, 255), text);
-        const float turn = static_cast<float>(SDL_GetTicks() % 1000u) / 1000.0f * 6.2832f;
-        list->PathArcTo({w - 262 * scale, h - 57 * scale}, 12 * scale, turn, turn + 4.4f, 20);
-        list->PathStroke(IM_COL32(235, 235, 240, 255), 0, 3 * scale);
-        return;
+        const int alpha = static_cast<int>(255.0f * std::min(doorFade_, 1.0f));
+        list->AddRectFilled({0, 0}, {w, h}, IM_COL32(0, 0, 0, alpha));
+        if (doorFade_ >= 1.0f)
+            return;
     }
     if (!storyOn_)
         return;
@@ -782,6 +809,24 @@ void StreetScene::drawHud(const Window& window, const FrameStats& stats, const H
         const float wide = ImGui::GetFont()->CalcTextSizeA(size, 10000.0f, 0.0f, fleet_.hint().c_str()).x;
         list->AddText(ImGui::GetFont(), size, {(static_cast<float>(window.width()) - wide) * 0.5f, 470 * scale}, IM_COL32(255, 240, 205, 255), fleet_.hint().c_str());
     }
+}
+
+void StreetScene::openMap()
+{
+    map_.open(fleet_.driving() ? fleet_.car()->position : world_.characterPosition());
+}
+
+void StreetScene::updateMap(const Input& input, float seconds)
+{
+    map_.update(input, seconds, fleet_.driving() ? fleet_.car()->position : world_.characterPosition());
+}
+
+void StreetScene::drawMap(const Window& window) const
+{
+    if (fleet_.driving())
+        map_.draw(window, fleet_.car()->position, fleet_.car()->yaw);
+    else
+        map_.draw(window, world_.characterPosition(), player_.yaw());
 }
 
 void StreetScene::drawOverlay(const Window& window, const FrameStats& stats, const HudInfo& info) const
@@ -815,9 +860,9 @@ void StreetScene::drawOverlay(const Window& window, const FrameStats& stats, con
         renderer_.renderHeight(), static_cast<int>(info.scale * 100.0f + 0.5f), qualityLevel_, static_cast<double>(life_.milliseconds()), life_.pedestrians(), life_.cars(), life_.stars());
     text(136, 17, IM_COL32_WHITE, line);
 #ifdef __SWITCH__
-    const char* help = "Stick G : marche   B : courir   A : sauter, grimper   clic G : accroupi   ZR : coup   Stick D : caméra   - : menu   + et - : quitter";
+    const char* help = "Stick G : marche   B : courir   A : sauter, grimper   clic G : accroupi   ZR : coup   Stick D : caméra   - : carte   + : menu   + et - : quitter";
 #else
-    const char* help = "ZQSD : trot   Ctrl : marche   Maj : sprint   Flèches : caméra   C : recentrer   F3 : caisses   F2 : 30/60   F1 : menu   Échap : quitter";
+    const char* help = "ZQSD : trot   Ctrl : marche   Maj : sprint   Flèches : caméra   C : recentrer   F3 : caisses   F2 : 30/60   M : carte   F1 : menu   Échap : quitter";
 #endif
     list->AddRectFilled({0, 686 * scale}, {static_cast<float>(window.width()), static_cast<float>(window.height())}, IM_COL32(12, 18, 32, 170));
     list->AddText(ImGui::GetFont(), 15.5f * scale, {26 * scale, 694 * scale}, IM_COL32(210, 218, 235, 255), help);

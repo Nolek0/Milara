@@ -1740,12 +1740,17 @@ path = [trail[0]]
 for p in trail[1:]:
     if math.dist(p, path[-1]) > 6:
         path.append(p)
+import carte  # noqa: E402
+
+side, levels_ = carte.write(OUT / "carte.bc1", water, built, grass, edge, foot, lanes, square_mask, X0, Y0, SPAN)
+step(f"carte {side} x {side} pixels, {levels_} niveaux")
+places_ = [{"name": n, "title": lot[2], "x": round(float(lot[5][0]), 1), "z": round(float(-lot[5][1]), 1)} for n, lot in lots.items()]
 spawn = frame(150, 6)
 level = {"spawn": [round(float(spawn[0]), 2), 0.2, round(float(-spawn[1]), 2)], "spawn_yaw": round(float(math.atan2(-ux, uy)), 3),
          "path": [[round(p[0], 1), 0, round(-p[1], 1)] for p in path], "boxes": [], "crates": [], "models": models,
          "collisions": collisions, "prop_models": [f"ville/objet_{n}.mdl" for n in names], "prop_ranges": [RANGES[n] for n in names],
          "prop_near": [f"ville/pres_{n}.mdl" if n in NEAR else "" for n in names],
-         "props": "ville/ville.prp"}
+         "props": "ville/ville.prp", "map": "ville/carte.bc1", "places": places_}
 (ROOT / "assets" / "levels" / "ville.json").write_text(json.dumps(level, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
 size = sum(f.stat().st_size for f in OUT.iterdir())
 step(f"VILLE {len(buildings)} batiments {len(towers)} tours {total} triangles, {len(models)} modeles, {len(collisions)} collisions, "

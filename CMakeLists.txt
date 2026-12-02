@@ -114,6 +114,7 @@ add_executable(milara
     src/audio/Audio.cpp
     src/render/Particles.cpp
     src/game/StreetScene.cpp
+    src/game/CityMap.cpp
     src/game/Vehicle.cpp
     src/physics/PhysicsWorld.cpp
     src/physics/WorkerPool.cpp

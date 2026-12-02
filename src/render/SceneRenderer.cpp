@@ -354,8 +354,10 @@ bool SceneRenderer::outside(const Placed& placed) const
 {
     if (!focus_)
         return false;
-    if (placed.high != placed.low) // morceau de ville : boite connue
-        return glm::any(glm::lessThan(placed.high, focusLow_)) || glm::any(glm::greaterThan(placed.low, focusHigh_));
+    if (placed.file == focusInside_ || placed.file == focusPlace_)
+        return false; // la maison et son jardin
+    if (placed.high != placed.low) // morceau de ville, sol, lointain, mer : tout est libere
+        return true;
     for (const BoxInstance& item : placed.all) {
         if (inFocus(glm::vec3(item.transform * glm::vec4(placed.center, 1.0f)), placed.radius))
             return false;
@@ -363,39 +365,51 @@ bool SceneRenderer::outside(const Placed& placed) const
     return true;
 }
 
-bool SceneRenderer::indoorAt(const glm::vec3& position, glm::vec3& low, glm::vec3& high) const
+bool SceneRenderer::indoorAt(const glm::vec3& position, float margin, std::string& name) const
 {
     for (const Placed& placed : models_) {
-        // un peu de marge : les pieds de Luca touchent le sol de la cave, en bas de la boite
-        if (!placed.indoor || glm::any(glm::lessThan(position, placed.low - glm::vec3(0.3f, 1.5f, 0.3f))) || glm::any(glm::greaterThan(position, placed.high + glm::vec3(0.3f, 0.5f, 0.3f))))
+        // en hauteur, un peu de marge : les pieds de Luca touchent le sol de la cave, en bas de la boite
+        const glm::vec3 below(margin, 1.5f, margin), above(margin, 0.5f, margin);
+        if (!placed.indoor || glm::any(glm::lessThan(position, placed.low - below)) || glm::any(glm::greaterThan(position, placed.high + above)))
             continue;
-        // Le lieu qui va avec (le jardin, la facade) : lieu_<nom> pour dedans_<nom>.
-        std::string name = placed.file;
-        name.replace(name.find("dedans_"), 7, "lieu_");
-        low = placed.low - glm::vec3(12.0f, 1.0f, 12.0f);
-        high = placed.high + glm::vec3(12.0f, 6.0f, 12.0f);
-        for (const Placed& other : models_) {
-            if (other.file == name) {
-                low = glm::min(low, other.low);
-                high = glm::max(high, other.high);
-            }
-        }
+        name = placed.file;
         return true;
     }
     return false;
 }
 
-void SceneRenderer::focus(const glm::vec3& low, const glm::vec3& high)
+void SceneRenderer::focus(const std::string& inside)
 {
+    // Comme les interieurs des anciens jeux en ville ouverte : seule la maison
+    // (et son jardin, lieu_<nom> pour dedans_<nom>) reste en memoire.
     focus_ = true;
-    focusLow_ = low;
-    focusHigh_ = high;
+    focusInside_ = inside;
+    focusPlace_ = inside;
+    focusPlace_.replace(focusPlace_.find("dedans_"), 7, "lieu_");
+    focusLow_ = glm::vec3(1.0e9f);
+    focusHigh_ = glm::vec3(-1.0e9f);
+    for (Placed& placed : models_) {
+        if (placed.file == focusInside_ || placed.file == focusPlace_) {
+            focusLow_ = glm::min(focusLow_, placed.low - glm::vec3(1.0f, 1.5f, 1.0f));
+            focusHigh_ = glm::max(focusHigh_, placed.high + glm::vec3(1.0f, 1.0f, 1.0f));
+        }
+    }
+    int freed = 0;
+    for (Placed& placed : models_) { // libere tout de suite, l'ecran est noir
+        if (placed.model.loaded() && outside(placed)) {
+            unload(placed);
+            ++freed;
+        }
+    }
     nearAt_ = glm::vec3(1.0e9f);
+    log::info("Interieur %s : %d morceaux de ville liberes", inside.c_str(), freed);
 }
 
 void SceneRenderer::unfocus()
 {
     focus_ = false;
+    focusInside_.clear();
+    focusPlace_.clear();
     nearAt_ = glm::vec3(1.0e9f);
 }
 

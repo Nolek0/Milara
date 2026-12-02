@@ -3,6 +3,7 @@
 #include "game/Animator.h"
 #include "game/CityCollisions.h"
 #include "game/CityLife.h"
+#include "game/CityMap.h"
 #include "game/FollowCamera.h"
 #include "game/Gameplay.h"
 #include "game/Level.h"
@@ -45,6 +46,10 @@ public:
     void setQuality(const Quality& quality, int level);
     void draw(const Window& window, const Graphics& graphics, float scale);
     void drawHud(const Window& window, const FrameStats& stats, const HudInfo& info) const; // objectifs, carte, dialogues
+    // Carte plein ecran (bouton -) : le jeu est en pause pendant ce temps.
+    void openMap();
+    void updateMap(const Input& input, float seconds);
+    void drawMap(const Window& window) const;
     void showroom(const std::string& car); // essai : toutes les voitures, ou au volant de l'une
     void startSound() { soundOn_ = audio_.init(); }
     float soundLevel(int frames) { return audio_.test(frames); }
@@ -87,6 +92,7 @@ private:
     std::vector<std::unique_ptr<Person>> people_; // Luca en premier
     std::vector<CharacterInstance*> drawn_;
     Weather weather_;
+    CityMap map_;
     struct ThingModel {
         StaticModel solid;
         StaticModel glass;
@@ -99,10 +105,14 @@ private:
     float musicWait_ = 20.0f;
     std::string track_;
     bool sheltered_ = false;
-    float outdoorTime_ = 0.0f; // depuis la sortie d'une maison
-    float loading_ = 0.0f;     // ecran de chargement en sortant d'une maison
-    int loadStep_ = 0;
+    // Portes des maisons : fondu au noir, on charge la maison seule (ou la ville), puis retour.
+    enum class Door { None, Darken, Swap, Lighten };
+    Door door_ = Door::None;
+    float doorFade_ = 0.0f;      // 0 : image normale, 1 : noir
+    std::string doorInside_;     // dedans_<lieu> vise, vide pour la ville
+    int doorFrames_ = 0;
     void indoors(); // charge la maison seule, ou la ville en sortant
+    bool doorBusy() const { return door_ == Door::Darken || door_ == Door::Swap; }
     float shelterWait_ = 0.0f;
     float shake_ = 0.0f;
     bool voiced_ = false;

@@ -33,6 +33,12 @@ public:
     const std::vector<float>& propRanges() const { return propRanges_; }
     const std::vector<std::string>& propNear() const { return propNear_; } // versions de pres, vides si aucune
     const std::string& propFile() const { return propFile_; }
+    struct Place { // lieu a montrer sur la carte
+        std::string name, title;
+        float x = 0.0f, z = 0.0f;
+    };
+    const std::string& mapFile() const { return mapFile_; }
+    const std::vector<Place>& places() const { return places_; }
     int boxCount() const { return boxCount_; }
     int crateCount() const { return static_cast<int>(crates_.size()); }
 
@@ -49,6 +55,8 @@ private:
     std::vector<float> propRanges_;
     std::vector<std::string> propNear_;
     std::string propFile_;
+    std::string mapFile_;
+    std::vector<Place> places_;
     std::vector<glm::vec3> path_;
     glm::vec3 spawn_{0.0f};
     float spawnYaw_ = 0.0f;

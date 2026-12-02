@@ -497,6 +497,12 @@ void main()
         }
         else if (photos) {
             vec4 texel = texture(uAlbedo, vec3(vUv, vLayer));
+            bool paint = uOutdoor < 0.5 && vLayer < 0.5; // murs peints des maisons : lisses, pas de papier froisse
+            if (paint) {
+                vec3 broad = texture(uAlbedo, vec3(vUv * 0.37, vLayer), 5.0).rgb;
+                texel.rgb = broad * (0.96 + 0.08 * (texel.rgb - broad) / max(broad, vec3(0.05)));
+                texel.a = 0.32; // peinture satinee : un leger reflet des lampes
+            }
             albedo = texel.rgb * vShade;
             polish = texel.a;
             gloss = smoothstep(0.9, 0.98, texel.a);
@@ -518,7 +524,7 @@ void main()
             vec3 down = dFdy(vWorld) * dFdx(vUv).x - dFdx(vWorld) * dFdy(vUv).x;
             float flip = dFdx(vUv).x * dFdy(vUv).y - dFdy(vUv).x * dFdx(vUv).y < 0.0 ? -1.0 : 1.0;
             float size = max(dot(side, side), dot(down, down));
-            if (size > 1e-12 && gNear > 0.0) {
+            if (size > 1e-12 && gNear > 0.0 && !paint) {
                 vec3 m = relief(vec3(vUv, vLayer));
                 float s = flip / sqrt(size);
                 n = normalize(side * s * m.x - down * s * m.y + n * m.z);

@@ -179,7 +179,11 @@ void Input::update()
     key(SDL_SCANCODE_DOWN, Button::Down);
     key(SDL_SCANCODE_LEFT, Button::Left);
     key(SDL_SCANCODE_RIGHT, Button::Right);
-    key(SDL_SCANCODE_F1, Button::Minus);
+    key(SDL_SCANCODE_F1, Button::Plus);  // menu
+    key(SDL_SCANCODE_M, Button::Minus);  // carte
+    key(SDL_SCANCODE_TAB, Button::Minus);
+    key(SDL_SCANCODE_PAGEUP, Button::ZR);   // zoom de la carte
+    key(SDL_SCANCODE_PAGEDOWN, Button::ZL);
     key(SDL_SCANCODE_F2, Button::Y);
     key(SDL_SCANCODE_F3, Button::X);
     key(SDL_SCANCODE_E, Button::X);
