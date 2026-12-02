@@ -1,8 +1,9 @@
 {
  "missions": [
   {
-   "id": "prologue", "title": "La dernière course", "kind": "histoire", "meteo": "orage", "musique": "famille", "auto": true, "reward": 0, "next": "planque",
+   "id": "prologue", "title": "La dernière course", "kind": "histoire", "meteo": "orage", "heure": 21.5, "musique": "famille", "auto": true, "reward": 0, "next": "planque",
    "start": {"place": "villa_ferrante", "point": "portail"},
+   "objects": [{"name": "plateau", "place": "villa_ferrante", "point": "plateau_ilot", "yaw": 90}],
    "cast": ["seul",
     {"who": "sofia", "place": "villa_ferrante", "point": "cuisine", "offset": [0, 3.4], "yaw": 180, "idle": "breathing idle"},
     {"who": "don", "place": "villa_ferrante", "point": "salle_a_manger", "offset": [-2.4, 1.2], "yaw": 90, "idle": "talking"},
@@ -19,8 +20,8 @@
      ["sofia", "Ce soir, tout le monde doit plaire. Dante Varrone est assis à notre table, tu te rends compte ?"],
      ["luca", "Quinze ans de guerre, et ça finit devant un plat de risotto."],
      ["sofia", "Si ça finit. Tiens, aide-moi : le plateau, sur l'îlot."]]},
-    {"type": "use", "place": "villa_ferrante", "point": "plateau", "radius": 1.7, "text": "Prends le *plateau* dans la cuisine", "action": "prendre le plateau", "hint": "Stick gauche : marcher. Stick droit : regarder. A : agir."},
-    {"type": "go", "place": "villa_ferrante", "point": "salle_a_manger", "radius": 1.9, "text": "Apporte le plateau à la *salle à manger*"},
+    {"type": "use", "place": "villa_ferrante", "point": "plateau", "radius": 1.7, "text": "Prends le *plateau* dans la cuisine", "action": "prendre le plateau", "pick": "plateau", "hint": "Stick gauche : marcher. Stick droit : regarder. A : agir."},
+    {"type": "go", "place": "villa_ferrante", "point": "salle_a_manger", "radius": 1.9, "text": "Apporte le plateau à la *salle à manger*", "drop": {"name": "plateau", "place": "villa_ferrante", "point": "table", "yaw": 90}},
     {"type": "scene", "say": [
      ["don", "Ah, Luca. Le meilleur chauffeur de Milara. Dante, tu savais que son père conduisait déjà pour moi ?"],
      ["dante", "On m'a raconté. On m'a aussi raconté comment ça s'est terminé."],

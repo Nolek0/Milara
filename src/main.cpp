@@ -65,6 +65,7 @@ struct Options {
     bool pilot = false;       // --pilot : joue la mission tout seul
     std::string mission;      // --mission nom : essaie une mission
     int weather = -1;         // --meteo pluie : temps impose
+    float hour = -1.0f;       // --heure 22 : heure de depart
     bool menu = false;        // --menu : ouvre le menu de debug
 };
 
@@ -118,6 +119,8 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
         scene->weather().update(0.01f, "");
         scene->weather().now();
     }
+    if (options.hour >= 0.0f)
+        scene->weather().setHour(options.hour);
     Mode mode = options.menu ? Mode::Menu : Mode::Play;
 
     const auto startBenchmark = [&](float seconds) {
@@ -169,8 +172,11 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
                 mode = Mode::Menu;
             break;
         case Mode::Menu: {
-            const MenuAction action = menu.update(input, graphics, targetFps, overlay, sky);
+            float hour = scene->weather().hour();
+            const MenuAction action = menu.update(input, graphics, targetFps, overlay, sky, hour);
             scene->weather().force(sky);
+            if (static_cast<int>(hour) != static_cast<int>(scene->weather().hour()))
+                scene->weather().setHour(hour);
             if (minus || action == MenuAction::Close)
                 mode = Mode::Play;
             else if (action == MenuAction::Calibration)
@@ -260,7 +266,7 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
                 drawPanel(window, "Données du jeu absentes ou abîmées", {"Le dossier switch/Milara/data manque sur la carte SD.",
                     "Relance l'installation depuis le PC (tools/installer.py)."}, "+ et - ensemble : quitter", false);
             if (mode == Mode::Menu)
-                menu.draw(window, graphics, targetFps, overlay, Weather::name(sky));
+                menu.draw(window, graphics, targetFps, overlay, Weather::name(sky), scene->weather().hour());
             if (mode == Mode::Benchmark) {
                 char line[96];
                 const int left = static_cast<int>(std::ceil(benchmark.remaining()));
@@ -350,7 +356,9 @@ int main(int argc, char** argv)
                 if (wanted == Weather::name(k))
                     options.weather = k;
             }
-        } else if (name == "--menu")
+        } else if (name == "--heure" && i + 1 < argc)
+            options.hour = static_cast<float>(SDL_atof(argv[++i]));
+        else if (name == "--menu")
             options.menu = true;
         else if (name == "--no-effects")
             off = true;

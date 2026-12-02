@@ -21,6 +21,9 @@ struct Look {
     float wind = 0.1f;
     float flash = 0.0f; // eclair
     bool sheltered = false; // camera sous un toit
+    glm::vec3 sunDir{0.50f, 0.56f, 0.16f}; // vers le soleil (la lune la nuit), normalise par la meteo
+    float night = 0.0f; // 0 le jour, 1 en pleine nuit
+    float cover = 0.12f; // epaisseur des nuages
 };
 
 }

@@ -136,7 +136,6 @@ ModelData silhouette(const ModelData& full, bool car)
 }
 
 constexpr float kNear = 52.0f; // metres : en deca, les objets ont leur version detaillee
-const glm::vec3 kSun = glm::normalize(glm::vec3(0.50f, 0.56f, 0.16f)); // fin d'apres-midi
 }
 
 bool SceneRenderer::init(float characterRadius, float characterHeight)
@@ -283,7 +282,16 @@ void SceneRenderer::stream(const glm::vec3& position, bool wait)
         wanted.clear();
         for (std::size_t i = 0; i < models_.size(); ++i) {
             Placed& placed = models_[i];
-            if (placed.range > 0.0f) {
+            if (focus_ && outside(placed)) { // dans une maison : le reste de la ville est libere
+                if (placed.model.loaded())
+                    unload(placed);
+            } else if (placed.range <= 0.0f) { // toujours la, sauf dans une maison : on le recharge en sortant
+                if (!placed.model.loaded() && !placed.broken) {
+                    ++missing;
+                    if (!placed.asked)
+                        wanted.emplace_back(0.0f, i);
+                }
+            } else {
                 const float away = distance(placed);
                 if (placed.model.loaded() && away > placed.range + kKeep)
                     unload(placed);
@@ -334,6 +342,63 @@ bool SceneRenderer::addSector(
     return true;
 }
 
+bool SceneRenderer::inFocus(const glm::vec3& position, float radius) const
+{
+    if (!focus_)
+        return true;
+    const glm::vec3 nearest = glm::clamp(position, focusLow_, focusHigh_);
+    return glm::length(nearest - position) <= radius;
+}
+
+bool SceneRenderer::outside(const Placed& placed) const
+{
+    if (!focus_)
+        return false;
+    if (placed.high != placed.low) // morceau de ville : boite connue
+        return glm::any(glm::lessThan(placed.high, focusLow_)) || glm::any(glm::greaterThan(placed.low, focusHigh_));
+    for (const BoxInstance& item : placed.all) {
+        if (inFocus(glm::vec3(item.transform * glm::vec4(placed.center, 1.0f)), placed.radius))
+            return false;
+    }
+    return true;
+}
+
+bool SceneRenderer::indoorAt(const glm::vec3& position, glm::vec3& low, glm::vec3& high) const
+{
+    for (const Placed& placed : models_) {
+        // un peu de marge : les pieds de Luca touchent le sol de la cave, en bas de la boite
+        if (!placed.indoor || glm::any(glm::lessThan(position, placed.low - glm::vec3(0.3f, 1.5f, 0.3f))) || glm::any(glm::greaterThan(position, placed.high + glm::vec3(0.3f, 0.5f, 0.3f))))
+            continue;
+        // Le lieu qui va avec (le jardin, la facade) : lieu_<nom> pour dedans_<nom>.
+        std::string name = placed.file;
+        name.replace(name.find("dedans_"), 7, "lieu_");
+        low = placed.low - glm::vec3(12.0f, 1.0f, 12.0f);
+        high = placed.high + glm::vec3(12.0f, 6.0f, 12.0f);
+        for (const Placed& other : models_) {
+            if (other.file == name) {
+                low = glm::min(low, other.low);
+                high = glm::max(high, other.high);
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+void SceneRenderer::focus(const glm::vec3& low, const glm::vec3& high)
+{
+    focus_ = true;
+    focusLow_ = low;
+    focusHigh_ = high;
+    nearAt_ = glm::vec3(1.0e9f);
+}
+
+void SceneRenderer::unfocus()
+{
+    focus_ = false;
+    nearAt_ = glm::vec3(1.0e9f);
+}
+
 void SceneRenderer::unload(Placed& placed)
 {
     placed.model.shutdown();
@@ -379,6 +444,10 @@ bool SceneRenderer::loadProps(
         propLeafy_[i] = std::any_of(data.vertices.begin(), data.vertices.end(), [](const ModelData::Vertex& v) { return v.color[3] == 26; });
     }
     propRanges_ = ranges;
+    for (std::size_t i = 0; i < models.size(); ++i) {
+        if (models[i].find("objet_lampe") != std::string::npos)
+            lampModel_ = static_cast<int>(i);
+    }
     propRanges_.resize(propModels_.size(), 150.0f);
     for (std::size_t i = 0; i < propRanges_.size(); ++i) {
         // Grace aux silhouettes, voitures et arbres se voient de bien plus loin.
@@ -458,9 +527,23 @@ void SceneRenderer::gatherProps(const View& view)
         for (auto it = propIndex_.lower_bound({x, ez - reach}); it != propIndex_.end() && it->first.first == x && it->first.second <= ez + reach; ++it)
             nearCells_.push_back(it->second);
     }
+    lampsNear_.clear();
+    const bool night = look_.night > 0.01f;
     for (const std::size_t cellIndex : nearCells_) {
         PropCell& propCell = propCells_[cellIndex];
         const glm::vec2 to = propCell.center - eye;
+        if (night && glm::length(to) < 110.0f) {
+            for (const auto& item : propCell.items) {
+                if (item.first != lampModel_)
+                    continue;
+                const glm::vec3 head(item.second.transform * glm::vec4(1.3f, 5.8f, 0.0f, 1.0f));
+                const glm::vec2 at = glm::vec2(head.x, head.z) - eye;
+                const float d = glm::length(at);
+                // devant la camera d'abord : une lampe derriere n'eclaire que ce qu'on ne voit pas
+                if (d < 75.0f && (focus_ ? inFocus(head, 3.0f) : true))
+                    lampsNear_.emplace_back(d - 0.6f * glm::dot(at, forward) * (d < 18.0f ? 0.0f : 1.0f), head);
+            }
+        }
         const float away = glm::length(to) - 46.0f;
         if (away > propFar_)
             continue;
@@ -481,6 +564,8 @@ void SceneRenderer::gatherProps(const View& view)
             if (item.second.color.a < 0.0f)
                 continue; // remplace par un vehicule du jeu
             const glm::vec3 p(item.second.transform[3]);
+            if (focus_ && !inFocus(p, 3.0f))
+                continue;
             const float d = glm::length(glm::vec2(p.x, p.z) - eye);
             const float range = propRanges_[static_cast<std::size_t>(item.first)] * quality_.distance;
             if (ahead && d < range && glm::dot(glm::vec2(p.x, p.z) - eye, forward) > -6.0f) {
@@ -498,14 +583,26 @@ void SceneRenderer::gatherProps(const View& view)
                 propCasters_[d < 27.0f ? 0 : d < 80.0f ? 1 : 2][static_cast<std::size_t>(item.first)].push_back(item.second);
         }
     }
+    const std::size_t count = std::min<std::size_t>(lampsNear_.size(), static_cast<std::size_t>(quality_.detail < 0.7f ? kLamps / 2 : kLamps));
+    std::partial_sort(lampsNear_.begin(), lampsNear_.begin() + static_cast<std::ptrdiff_t>(count), lampsNear_.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    lampCount_ = static_cast<int>(count);
+    for (std::size_t i = 0; i < count; ++i)
+        lamps_[i] = glm::vec4(lampsNear_[i].second, 1.0f);
 }
 
 // Les voitures qui roulent rejoignent les objets de la ville.
+void SceneRenderer::sendLamps(Shader& shader) const
+{
+    shader.set("uLampCount", lampCount_);
+    if (lampCount_ > 0)
+        shader.set("uLamps", lamps_, lampCount_);
+}
+
 void SceneRenderer::gatherMoving(const View& view)
 {
     for (const Moving& item : moving_) {
         const std::size_t m = static_cast<std::size_t>(item.model);
-        if (item.model < 0 || m >= propModels_.size())
+        if (item.model < 0 || m >= propModels_.size() || !inFocus(glm::vec3(item.place.transform[3]), 3.0f))
             continue;
         const float away = glm::length(glm::vec3(item.place.transform[3]) - view.position);
         if (item.drawn)
@@ -726,6 +823,10 @@ void SceneRenderer::findNear(const glm::vec3& eye)
     near_.clear();
     for (std::size_t i = 0; i < models_.size(); ++i) {
         Placed& placed = models_[i];
+        if (focus_ && outside(placed)) {
+            placed.visible.clear();
+            continue;
+        }
         bool close = placed.range <= 0.0f || placed.all.size() > 1;
         close = close || (placed.model.loaded() && glm::length(placed.center - eye) < placed.radius + std::min(placed.range, 1000.0f) + 30.0f);
         if (close)
@@ -808,8 +909,9 @@ void SceneRenderer::light(Shader& shader, bool sheltered) const
 {
     const Look day;
     shader.set("uSunLight", look_.sun);
-    shader.set("uSkyLight", sheltered ? day.sky : look_.sky + look_.flash * glm::vec3(1.2f));
-    shader.set("uBounce", sheltered ? day.bounce : look_.bounce);
+    const float dim = 1.0f - 0.45f * look_.night; // a l'abri la nuit : lampes, plus sombre que le jour
+    shader.set("uSkyLight", sheltered ? day.sky * dim : look_.sky + look_.flash * glm::vec3(1.2f));
+    shader.set("uBounce", sheltered ? day.bounce * dim : look_.bounce);
     shader.set("uFog", glm::vec4(look_.fog, look_.haze));
 }
 
@@ -884,7 +986,7 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
             if (placed.all.size() > 1 || glm::length(c - view.position) < placed.radius + 300.0f)
                 shaders_.emplace_back(&placed, c);
         }
-        shadows_.render(view.position, view.forward, kSun, boxes, characters, cube_, capsule_, [this](const glm::vec3& center, float radius, int level) {
+        shadows_.render(view.position, view.forward, look_.sunDir, boxes, characters, cube_, capsule_, [this](const glm::vec3& center, float radius, int level) {
             for (const auto& item : shaders_) {
                 const Placed& placed = *item.first;
                 if (level == 2 && placed.range > 0.0f && placed.range < 250.0f)
@@ -926,7 +1028,9 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     const auto prepare = [&](Shader& shader) {
         shader.use();
         shader.set("uViewProjection", view.projection * view.view);
-        shader.set("uSunDirection", kSun);
+        shader.set("uSunDirection", look_.sunDir);
+        shader.set("uNight", look_.night);
+        sendLamps(shader);
         shader.set("uCamera", view.position);
         shader.set("uTime", time_);
         shader.set("uEffects", glm::vec3(shadows ? 1.0f : 0.0f, graphics.fog ? 1.0f : 0.0f,
@@ -973,12 +1077,17 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
             triangles_ += propNear_[i].triangles() * spans_[i].nearCount;
         }
     }
+    if (focus_) // dans une maison : objets tenus et voitures du garage eclaires comme la piece
+        surface_.set("uOutdoor", 0.0f);
+    surface_.set("uCarLights", 1.0f);
     for (const Bunch& bunch : bunches_) {
         if (!bunch.glass) {
             bunch.model->drawShared(bunch.first, bunch.count);
             triangles_ += bunch.model->triangles() * bunch.count;
         }
     }
+    surface_.set("uOutdoor", 1.0f);
+    surface_.set("uCarLights", 0.0f);
     // Les feuilles decoupees a part : elles percent leur image.
     prepare(leafShader_);
     for (std::size_t i = 0; i < propModels_.size(); ++i) {
@@ -1011,10 +1120,12 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     if (peopleReady_ && !people.empty()) {
         person_.use();
         person_.set("uViewProjection", view.projection * view.view);
-        person_.set("uSunDirection", kSun);
+        person_.set("uSunDirection", look_.sunDir);
         person_.set("uCamera", view.position);
         person_.set("uEffects", glm::vec3(shadows ? 1.0f : 0.0f, graphics.fog ? 1.0f : 0.0f, 0.0f));
         person_.set("uSkin", 4);
+        person_.set("uNight", look_.night);
+        sendLamps(person_);
         light(person_, look_.sheltered);
         shadows_.bind(person_);
         materials_.bind(person_);
@@ -1042,12 +1153,12 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     rotation[3] = glm::vec4(0, 0, 0, 1);
     sky_.use();
     sky_.set("uInverse", glm::inverse(view.projection * rotation));
-    sky_.set("uSunDirection", kSun);
+    sky_.set("uSunDirection", look_.sunDir);
     sky_.set("uSunLight", look_.sun);
     sky_.set("uHeavenLow", look_.low);
     sky_.set("uHeavenMid", look_.middle);
     sky_.set("uHeavenHigh", look_.high);
-    sky_.set("uClouds", glm::vec4(time_ * (0.004f + 0.02f * look_.wind), glm::clamp(1.25f - look_.sun.x / 2.4f, 0.12f, 1.0f), look_.flash, 0.0f));
+    sky_.set("uClouds", glm::vec4(time_ * (0.004f + 0.02f * look_.wind), look_.cover, look_.flash, look_.night));
     glBindVertexArray(emptyArray_);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
@@ -1059,6 +1170,7 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         glDepthMask(GL_FALSE);
         glEnable(GL_CULL_FACE);
         prepare(glassShader_);
+        glassShader_.set("uOutdoor", focus_ ? 0.0f : 1.0f);
         for (const Bunch& bunch : bunches_) {
             if (bunch.glass)
                 bunch.model->drawShared(bunch.first, bunch.count);

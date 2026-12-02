@@ -409,9 +409,11 @@ def tree(mesh, x, y, size, rng):
 def lamp(mesh, x, y, dx, dy):
     """Lampadaire double, bras tourne vers (dx, dy)."""
     f = local(x, y, dx, dy)
-    mesh.prism(circle(x, y, 0.16, 6), 0, 0.9, "metal", taper=0.6, cap=False)
-    mesh.prism(circle(x, y, 0.08, 6), 0.9, 6.2, "metal", taper=0.7, cap=False)
-    mesh.box(f, -0.1, 1.5, -0.05, 0.05, 6.1, 6.2, "metal", bottom=True)
+    iron = (0.16, 0.19, 0.17)  # fonte vert sombre, texture de bronze
+    mesh.prism(circle(x, y, 0.16, 8), 0, 0.9, "bronze", iron, taper=0.6, cap=False)
+    mesh.prism(circle(x, y, 0.08, 8), 0.9, 6.2, "bronze", iron, taper=0.7, cap=False)
+    mesh.box(f, -0.1, 1.5, -0.05, 0.05, 6.1, 6.2, "bronze", iron, bottom=True)
+    mesh.box(f, 0.95, 1.65, -0.17, 0.17, 6.1, 6.24, "bronze", iron, bottom=True)  # chapeau de la lanterne
     mesh.box(f, 1.0, 1.6, -0.14, 0.14, 5.98, 6.1, "glow", (1.0, 0.85, 0.60), bottom=True)
 
 

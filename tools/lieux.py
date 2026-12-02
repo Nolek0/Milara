@@ -33,6 +33,32 @@ LOTS = {
 }
 
 
+def soft(m, u0, u1, v0, v1, h0, h1, layer, tint, r=0.04, bevel=None):
+    """Bloc aux aretes arrondies : coins ronds et dessus chanfreine, normales lisses."""
+    r = max(min(r, (u1 - u0) / 2 - 1e-3, (v1 - v0) / 2 - 1e-3), 0.002)
+    ring = []
+    for cu, cv, start in ((u1 - r, v0 + r, -90), (u1 - r, v1 - r, 0), (u0 + r, v1 - r, 90), (u0 + r, v0 + r, 180)):
+        for k in range(4):
+            t = math.radians(start + 90 * k / 3)
+            ring.append((cu + r * math.cos(t), cv + r * math.sin(t)))
+    b = min(r if bevel is None else bevel, (h1 - h0) * 0.45)
+    old = m.rounded
+    m.rounded = True
+    m.prism(ring, h0, h1 - b, layer, tint, cap=False)
+    s = min(u1 - u0, v1 - v0)
+    m.prism(ring, h1 - b, h1, layer, tint, taper=max((s - 2 * b) / s, 0.3))
+    m.rounded = old
+
+
+def leg(m, a, b, h0, h1, r, layer, tint):
+    """Pied tourne : fuseau, bague et petit sabot."""
+    hh = h1 - h0
+    details.tube(m, (a, b, h0), (a, b, h0 + hh * 0.08), r * 0.8, layer, tint, 8, r * 0.7)
+    details.tube(m, (a, b, h0 + hh * 0.08), (a, b, h0 + hh * 0.70), r * 0.7, layer, tint, 8, r)
+    details.tube(m, (a, b, h0 + hh * 0.70), (a, b, h0 + hh * 0.76), r * 1.25, layer, tint, 8, r * 1.25)
+    details.tube(m, (a, b, h0 + hh * 0.76), (a, b, h1), r, layer, tint, 8, r * 1.1)
+
+
 class Place:
     def __init__(self, name, f, base):
         self.name, self.f, self.base = name, f, base
@@ -236,51 +262,83 @@ class Place:
 
     def table(self, x, y, z, w=1.6, d=0.9, yaw=0.0, h=0.75, layer="wood", tint=WOOD):
         m = Mesh()
-        m.box(F0, -w / 2, w / 2, -d / 2, d / 2, h - 0.05, h, layer, tint, bottom=True)
+        soft(m, -w / 2, w / 2, -d / 2, d / 2, h - 0.045, h, layer, tint, 0.03, 0.015)
+        dark = tuple(c * 0.85 for c in tint)
+        for a, b, c, e in ((-w / 2 + 0.06, w / 2 - 0.06, -d / 2 + 0.06, -d / 2 + 0.085), (-w / 2 + 0.06, w / 2 - 0.06, d / 2 - 0.085, d / 2 - 0.06),
+                           (-w / 2 + 0.06, -w / 2 + 0.085, -d / 2 + 0.06, d / 2 - 0.06), (w / 2 - 0.085, w / 2 - 0.06, -d / 2 + 0.06, d / 2 - 0.06)):
+            m.box(F0, a, b, c, e, h - 0.15, h - 0.045, layer, dark, bottom=True)  # ceinture
         for a in (-w / 2 + 0.08, w / 2 - 0.08):
             for b in (-d / 2 + 0.08, d / 2 - 0.08):
-                details.tube(m, (a, b, 0), (a, b, h - 0.05), 0.035, layer, tint, 6)
+                leg(m, a, b, 0, h - 0.045, 0.034, layer, dark)
         self.put(m, x, y, z, yaw, (w / 2, d / 2, h))
 
     def chair(self, x, y, z, yaw=0.0, tint=WOOD):
         m = Mesh()
-        m.box(F0, -0.22, 0.22, -0.22, 0.22, 0.43, 0.48, "wood", tint, bottom=True)
-        m.box(F0, -0.22, -0.18, -0.22, 0.22, 0.55, 0.98, "wood", tint, bottom=True)
-        for a in (-0.2, 0.2):
-            for b in (-0.2, 0.2):
-                details.tube(m, (a, b, 0), (a, b, 0.43 if a > 0 else 0.98), 0.02, "wood", tint, 5)
+        wood = (0.55, 0.36, 0.24)
+        soft(m, -0.22, 0.22, -0.22, 0.22, 0.40, 0.44, "wood", wood, 0.03, 0.01)
+        soft(m, -0.20, 0.21, -0.20, 0.20, 0.44, 0.50, "fabric", tint, 0.05, 0.03)  # coussin
+        for a in (-0.19, 0.19):
+            for b in (-0.19, 0.19):
+                leg(m, a, b, 0, 0.40, 0.020, "wood", wood)
+        for b in (-0.19, 0.19):  # montants du dossier
+            details.tube(m, (-0.19, b, 0.44), (-0.23, b, 1.0), 0.019, "wood", wood, 6)
+        details.tube(m, (-0.23, -0.21, 0.97), (-0.23, 0.21, 0.97), 0.025, "wood", wood, 6)
+        soft(m, -0.235, -0.205, -0.15, 0.15, 0.60, 0.92, "fabric", tint, 0.04, 0.02)
         self.put(m, x, y, z, yaw, (0.2, 0.2, 0.5))
 
     def sofa(self, x, y, z, yaw=0.0, w=2.1, tint=(0.35, 0.10, 0.09)):
         m = Mesh()
-        m.box(F0, -0.42, 0.45, -w / 2, w / 2, 0.08, 0.36, "fabric", tint)
-        m.box(F0, -0.50, -0.28, -w / 2, w / 2, 0.08, 0.86, "fabric", tint)
-        for s in (-1, 1):
-            a, b = sorted((s * w / 2, s * (w / 2 - 0.2)))
-            m.box(F0, -0.45, 0.45, a, b, 0.08, 0.60, "fabric", tint)
-        n = 2 if w < 2.4 else 3
-        for k in range(n):
-            a = -w / 2 + 0.22 + (w - 0.44) * k / n
-            m.box(F0, -0.28, 0.47, a + 0.01, a + (w - 0.44) / n - 0.01, 0.36, 0.50, "fabric", tuple(min(c * 1.18, 1) for c in tint))
+        light = tuple(min(c * 1.15, 1) for c in tint)
+        soft(m, -0.44, 0.44, -w / 2 + 0.02, w / 2 - 0.02, 0.10, 0.30, "fabric", tint, 0.05, 0.03)  # socle
+        soft(m, -0.50, -0.24, -w / 2 + 0.05, w / 2 - 0.05, 0.10, 0.88, "fabric", tint, 0.10, 0.09)  # dossier
+        for s in (-1, 1):  # accoudoirs roules
+            a, b = sorted((s * w / 2, s * (w / 2 - 0.22)))
+            soft(m, -0.47, 0.46, a, b, 0.10, 0.64, "fabric", tint, 0.10, 0.10)
+        n = 1 if w < 1.3 else 2 if w < 2.4 else 3
+        span = (w - 0.44) / n
+        for k in range(n):  # coussins d'assise et de dos
+            a = -w / 2 + 0.22 + span * k
+            soft(m, -0.26, 0.45, a + 0.01, a + span - 0.01, 0.30, 0.47, "fabric", light, 0.07, 0.06)
+            soft(m, -0.30, -0.12, a + 0.02, a + span - 0.02, 0.47, 0.82, "fabric", light, 0.08, 0.07)
+        for a in (-0.38, 0.38):  # pieds tournes
+            for b in (-w / 2 + 0.08, w / 2 - 0.08):
+                leg(m, a, b, 0, 0.10, 0.03, "wood", (0.30, 0.19, 0.12))
         self.put(m, x, y, z, yaw, (0.48, w / 2, 0.6))
 
     def bed(self, x, y, z, yaw=0.0, w=1.6, tint=(0.20, 0.25, 0.35)):
         m = Mesh()
-        m.box(F0, -1.02, 1.0, -w / 2, w / 2, 0.10, 0.34, "wood", WOOD)
-        m.box(F0, -1.08, -1.0, -w / 2 - 0.05, w / 2 + 0.05, 0, 1.05, "wood", WOOD)
-        m.box(F0, -0.98, 0.98, -w / 2 + 0.03, w / 2 - 0.03, 0.34, 0.54, "fabric", (0.85, 0.83, 0.80))
-        m.box(F0, -0.35, 1.0, -w / 2 - 0.01, w / 2 + 0.01, 0.36, 0.585, "fabric", tint)
+        dark = (0.40, 0.26, 0.18)
+        soft(m, -1.0, 1.02, -w / 2, w / 2, 0.12, 0.34, "wood", WOOD, 0.03, 0.02)  # cadre
+        soft(m, -1.10, -1.0, -w / 2 - 0.07, w / 2 + 0.07, 0.0, 1.15, "wood", WOOD, 0.03, 0.03)  # tete de lit
+        for k in range(3):  # panneaux moulures
+            a = -w / 2 + 0.06 + (w - 0.12) * k / 3
+            m.box(F0, -1.0, -0.985, a + 0.03, a + (w - 0.12) / 3 - 0.03, 0.50, 1.02, "wood", dark)
+        for s in (-1, 1):  # colonnes et pommeaux
+            details.tube(m, (-1.05, s * (w / 2 + 0.04), 0), (-1.05, s * (w / 2 + 0.04), 1.20), 0.05, "wood", dark, 8)
+            details.tube(m, (-1.05, s * (w / 2 + 0.04), 1.20), (-1.05, s * (w / 2 + 0.04), 1.27), 0.06, "wood", dark, 8, 0.02)
+            details.tube(m, (1.0, s * (w / 2 - 0.02), 0), (1.0, s * (w / 2 - 0.02), 0.45), 0.04, "wood", dark, 8)
+        soft(m, -0.98, 0.98, -w / 2 + 0.03, w / 2 - 0.03, 0.34, 0.54, "fabric", (0.88, 0.86, 0.83), 0.06, 0.05)  # matelas
+        soft(m, -0.40, 1.03, -w / 2 - 0.02, w / 2 + 0.02, 0.30, 0.60, "fabric", tint, 0.06, 0.06)  # couette
+        soft(m, -0.52, -0.38, -w / 2 - 0.02, w / 2 + 0.02, 0.50, 0.62, "fabric", tuple(min(c * 1.2, 1) for c in tint), 0.05, 0.05)  # repli
         for s in (-1, 1):
-            m.box(F0, -0.92, -0.52, s * w / 4 - 0.30, s * w / 4 + 0.30, 0.54, 0.66, "fabric", (0.92, 0.90, 0.88))
+            soft(m, -0.95, -0.55, s * w / 4 - 0.31, s * w / 4 + 0.31, 0.54, 0.69, "fabric", (0.94, 0.92, 0.89), 0.07, 0.07)
         self.put(m, x, y, z, yaw, (1.05, w / 2, 0.55))
 
     def cabinet(self, x, y, z, w=1.2, d=0.5, h=2.0, yaw=0.0, layer="wood", tint=WOOD, doors=2):
         m = Mesh()
-        m.box(F0, -d / 2, d / 2, -w / 2, w / 2, 0, h, layer, tint)
+        dark = tuple(c * 0.80 for c in tint)
+        soft(m, -d / 2 + 0.03, d / 2 - 0.03, -w / 2 + 0.03, w / 2 - 0.03, 0.0, 0.09, layer, dark, 0.01, 0.005)  # plinthe
+        m.box(F0, -d / 2, d / 2, -w / 2, w / 2, 0.09, h - 0.07, layer, tint)
+        soft(m, -d / 2 - 0.025, d / 2 + 0.035, -w / 2 - 0.035, w / 2 + 0.035, h - 0.07, h - 0.03, layer, dark, 0.015, 0.01)  # corniche
+        soft(m, -d / 2 - 0.005, d / 2 + 0.015, -w / 2 - 0.015, w / 2 + 0.015, h - 0.03, h, layer, tint, 0.01, 0.01)
         for k in range(doors):
             a = -w / 2 + w * k / doors
-            m.box(F0, d / 2, d / 2 + 0.02, a + 0.02, a + w / doors - 0.02, 0.06, h - 0.05, layer, tuple(c * 0.92 for c in tint))
-            m.box(F0, d / 2 + 0.02, d / 2 + 0.04, a + w / doors - 0.10, a + w / doors - 0.07, h * 0.45, h * 0.55, "chrome", (0.6, 0.6, 0.6))
+            b = a + w / doors
+            m.box(F0, d / 2, d / 2 + 0.018, a + 0.015, b - 0.015, 0.12, h - 0.10, layer, tuple(c * 0.94 for c in tint))  # porte
+            m.box(F0, d / 2 + 0.018, d / 2 + 0.030, a + 0.07, b - 0.07, 0.22, h - 0.20, layer, dark)  # panneau en relief
+            m.box(F0, d / 2 + 0.030, d / 2 + 0.036, a + 0.10, b - 0.10, 0.26, h - 0.24, layer, tuple(c * 1.06 for c in tint))
+            k_side = b - 0.06 if k % 2 == 0 else a + 0.06
+            m.prism(circle(d / 2 + 0.05, k_side, 0.016, 8), h * 0.48, h * 0.48 + 0.03, "bronze", (0.80, 0.58, 0.22))
         self.put(m, x, y, z, yaw, (d / 2, w / 2, h))
 
     def shelf(self, x, y, z, w=1.8, d=0.35, h=2.1, yaw=0.0, what="livres", seed=1):

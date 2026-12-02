@@ -8,6 +8,7 @@ import random
 import numpy as np
 
 import details
+import villa_vie
 from citymesh import Mesh, circle
 
 E = 0.12  # le sol de la maison, un rien au-dessus de la cour
@@ -66,8 +67,8 @@ def villa(p):
         if blind:
             slab(a - w / 2, a + w / 2, y - h / 2, y + h / 2, 0.15, 0.18, "carglass", (0.8, 0.8, 0.8))
             for k in (-w / 6, w / 6):
-                slab(a + k - 0.025, a + k + 0.025, y - h / 2, y + h / 2, 0.18, 0.20, "coat", (0.82, 0.78, 0.70))
-            slab(a - w / 2, a + w / 2, y - 0.03, y + 0.03, 0.18, 0.20, "coat", (0.82, 0.78, 0.70))
+                slab(a + k - 0.025, a + k + 0.025, y - h / 2, y + h / 2, 0.18, 0.20, "leather", (0.82, 0.78, 0.70))
+            slab(a - w / 2, a + w / 2, y - 0.03, y + 0.03, 0.18, 0.20, "leather", (0.82, 0.78, 0.70))
         for s in (-1, 1):
             c = a + s * (w / 2 + w / 4 + 0.06)
             slab(c - w / 4, c + w / 4, y - h / 2, y + h / 2, 0.16, 0.22, "shutter", SHUTTER)
@@ -105,6 +106,11 @@ def villa(p):
     p.room("garage", X(16), Y(6), X(25), Y(-8), E, 4.1, ("concrete", (0.42, 0.41, 0.40)), ("concrete", (0.55, 0.53, 0.50)), ("concrete", (0.60, 0.58, 0.56)), tone=(0.95, 0.97, 1.0),
            hole=stair_g, amb=0.26)
     p.room("palier", X(-5), Y(-4), X(5), Y(-6), 4.4 + E, 3.35, oak, ("plaster", (0.90, 0.84, 0.70)), cream, lamps=[(X(-2.5), Y(-5)), (X(2.5), Y(-5))], amb=0.3)
+    # etage : deux chambres, la salle de bains, le billard
+    p.room("chambre_sofia", X(-16), Y(6), X(-5), Y(-2), 4.4 + E, 3.35, oak, ("plaster", (0.93, 0.86, 0.84)), cream, lamps=[(X(-12), Y(2)), (X(-8), Y(2))], amb=0.3)
+    p.room("salle_de_bains", X(-16), Y(-2), X(-5), Y(-10), 4.4 + E, 3.35, ("marble", (0.94, 0.93, 0.91)), ("plaster", (0.82, 0.90, 0.92)), cream, lamps=[(X(-12), Y(-6)), (X(-8), Y(-6))], tone=(0.97, 0.98, 1.0), amb=0.32)
+    p.room("chambre_don", X(5), Y(6), X(16), Y(-2), 4.4 + E, 3.35, oak, ("plaster", (0.62, 0.52, 0.40)), cream, lamps=[(X(8.5), Y(2)), (X(12.5), Y(2))], amb=0.28)
+    p.room("billard", X(5), Y(-2), X(16), Y(-10), 4.4 + E, 3.35, ("wood", (0.72, 0.62, 0.54)), ("plaster", (0.30, 0.38, 0.32)), cream, lamps=[(X(7), Y(-4)), (X(14), Y(-8))], amb=0.26)
     # murs exterieurs
     south = [window(x) for x in (-13, -8, 8, 13)]
     north = [window(x, 1.2) for x in (-14, -7, 7.5, 10)]
@@ -129,10 +135,18 @@ def villa(p):
     for a in ((16, 25.3, 5.85, 6.15), (25, 25.3, -8.15, 6.15), (16, 25.3, -8.15, -7.85)):
         box(a[0], a[1], 4.6, 5.3, a[2], a[3], *STONE)
     # ------------------------------------------------------------ etage : facade, galerie
-    for way, f, a1, a2, holes in (("x", 6, -16.15, 16.15, (window(0, 1.8, 0.6, 3.4),)), ("x", -10, -16.15, 16.15, ()), ("z", -16, -10, 6, ()), ("z", 16, -10, 6, ())):
+    up_s = (window(0, 1.8, 0.6, 3.4),) + tuple(window(x, 1.3, 1.0, 3.4) for x in (-13, -8, 8, 13))
+    up_n = tuple(window(x, 1.2, 1.0, 3.4) for x in (-14, -7, 7.5, 10))
+    up_w = tuple(window(z, 1.3, 1.0, 3.4) for z in (4.6, -0.4, -4, -8))
+    up_e = tuple(window(z, 1.3, 1.0, 3.4) for z in (-6, 2))
+    for way, f, a1, a2, holes in (("x", 6, -16.15, 16.15, up_s), ("x", -10, -16.15, 16.15, up_n), ("z", -16, -10, 6, up_w), ("z", 16, -10, 6, up_e)):
         wall(way, f, a1, a2, 4.0, 4.0, holes)
-    wall("z", -5, -6, 6, 4.0, 3.95, (), inner)
-    wall("z", 5, -6, 6, 4.0, 3.95, (), inner)
+    wall("z", -5, -6, 6, 4.0, 3.95, (door(2, 1.4, 2.9), door(-5, 1.4, 2.9)), inner)
+    wall("z", 5, -6, 6, 4.0, 3.95, (door(2, 1.4, 2.9), door(-5, 1.4, 2.9)), inner)
+    wall("z", -5, -10, -6, 4.0, 3.95, (), inner)
+    wall("z", 5, -10, -6, 4.0, 3.95, (), inner)
+    wall("x", -2, -16, -5, 4.0, 3.95, (), inner)
+    wall("x", -2, 5, 16, 4.0, 3.95, (), inner)
     wall("x", -6, -5, 5, 4.4, 3.5, (), inner)
     for x1, x2, z1, z2 in ((-5, -3, -3.5, 5.85), (3, 5, -3.5, 5.85), (-5, 5, -4.0, -3.5)):  # galerie autour du vide
         box(x1, x2, 4.0, 4.4, z1, z2, "wood", (0.85, 0.80, 0.74))
@@ -146,22 +160,22 @@ def villa(p):
             cz = (z1 + z2) / 2 if long_x else z1 + (z2 - z1) * u
             box(cx - 0.04, cx + 0.04, 4.4, 5.3, cz - 0.04, cz + 0.04, "wood", WOOD, False)
         p.block(X(x1), min(Y(z1), Y(z2)), X(x2), max(Y(z1), Y(z2)), 4.4 + E, 5.4 + E)
-    for x, z, s in ((-4.82, -5.0, 1), (-4.82, 2, 1), (4.82, -5.0, -1), (4.82, 2, -1)):  # portes fermees
-        box(x - 0.04, x + 0.04, 4.4, 6.9, z - 0.5, z + 0.5, "wood", (0.60, 0.42, 0.32))
-        box(x + s * 0.06 - 0.02, x + s * 0.06 + 0.02, 5.4, 5.5, z + 0.32, z + 0.42, "bronze", BRASS, False)
     # habillage des facades
     for x in (-13, -8, 8, 13):
         dress("s", x, 6, 2.0)
-        dress("s", x, 6, 6.2, blind=True)
+        dress("s", x, 6, 6.2)
     for x in (-14, -7, 7.5, 10):
         dress("n", x, -10, 2.0, 1.2)
-    for x in (-14, -7, 0, 7.5, 10, 14.2):
+    for x in (-14, -7, 7.5, 10):
+        dress("n", x, -10, 6.2, 1.2)
+    for x in (0, 14.2):
         dress("n", x, -10, 6.2, 1.2, blind=True)
     for z in (4.6, -0.4, -4, -8):
         dress("w", z, -16, 2.0)
-        dress("w", z, -16, 6.2, blind=True)
-    for z in (-6, -2, 2):
-        dress("e", z, 16, 6.4, blind=True)
+        dress("w", z, -16, 6.2)
+    for z in (-6, 2):
+        dress("e", z, 16, 6.2)
+    dress("e", -2, 16, 6.4, blind=True)
     for z in (-4, 2):
         dress("e", z, 25, 2.6, 1.2, 1.4)
     for x, z in ((-16, 6), (16, 6), (-16, -10), (16, -10)):  # chaines d'angle
@@ -179,7 +193,7 @@ def villa(p):
             box(x1, x2, y1, y2, z1, z2, layer, tint, False)
     # toit d'ardoise et cheminees
     p.upper(X(-16.6), Y(6.6), X(16.6), Y(-10.6), 8.72 + E, 8.72 + E, (0.8, 0.8, 0.8), roof="slates", shade=(0.36, 0.37, 0.39), eave=0.15)
-    box(-6.6, 6.6, 11.9, 12.1, -2.1, -1.9, "metal", (0.35, 0.35, 0.36), False)
+    box(-6.6, 6.6, 11.9, 12.1, -2.1, -1.9, "bronze", (0.35, 0.35, 0.36), False)
     for x, z in ((-9, -6), (9, 2)):
         box(x - 0.5, x + 0.5, 8.7, 12.8, z - 0.5, z + 0.5, *STONE_D, False)
         box(x - 0.62, x + 0.62, 12.8, 13.0, z - 0.62, z + 0.62, *STONE, False)
@@ -189,11 +203,11 @@ def villa(p):
         box(s * 1.75, s * 1.28, 0, 3.4, 6.1, 6.5, *STONE_D)
         box(s * 1.85, s * 1.18, 3.4, 3.65, 6.1, 6.6, *STONE, False)
     box(-2.2, 2.2, 4.1, 4.4, 6.1, 7.3, *STONE_D)
-    box(-2.3, 2.3, 3.45, 3.6, 6.1, 7.9, "metal", IRON, False)
+    box(-2.3, 2.3, 3.45, 3.6, 6.1, 7.9, "bronze", IRON, False)
     for x1, x2, z1, z2 in ((-2.2, 2.2, 7.2, 7.28), (-2.2, -2.12, 6.1, 7.28), (2.12, 2.2, 6.1, 7.28)):
-        box(x1, x2, 5.3, 5.4, z1, z2, "metal", IRON, False)
+        box(x1, x2, 5.3, 5.4, z1, z2, "bronze", IRON, False)
     for k in range(16):
-        box(-2.2 + k * 0.29, -2.14 + k * 0.29, 4.4, 5.3, 7.22, 7.28, "metal", IRON, False)
+        box(-2.2 + k * 0.29, -2.14 + k * 0.29, 4.4, 5.3, 7.22, 7.28, "bronze", IRON, False)
     # ------------------------------------------------------------ escaliers
     p.stairs(X(-1.5), X(1.5), Y(2.5), Y(-3.5), E, 4.4 + E, "marble", MARBLE, inside=True)
     for s in (-1, 1):  # rampes
@@ -206,19 +220,23 @@ def villa(p):
     p.stairs(X(12.4), X(14.0), Y(-8.5), Y(-3.0), low, E, "stone", (0.72, 0.68, 0.62), inside=True)
     p.stairs(X(23.2), X(24.7), Y(-7.5), Y(-2.0), low, E, "concrete", (0.75, 0.74, 0.72), inside=True)
     for x1, x2, z1, z2 in ((14.0, 14.1, -8.6, -3.0), (12.3, 14.1, -8.6, -8.5), (23.1, 23.2, -7.6, -2.0), (23.1, 24.8, -7.6, -7.5)):
-        box(x1, x2, 0.95, 1.02, z1, z2, "metal", IRON, False)
+        box(x1, x2, 0.95, 1.02, z1, z2, "bronze", IRON, False)
         long_x = x2 - x1 > z2 - z1
         n = int((x2 - x1 if long_x else z2 - z1) / 0.22)
         for k in range(n + 1):
             u = k / max(n, 1)
             cx, cz = (x1 + (x2 - x1) * u, (z1 + z2) / 2) if long_x else ((x1 + x2) / 2, z1 + (z2 - z1) * u)
-            box(cx - 0.04, cx + 0.04, 0, 0.95, cz - 0.04, cz + 0.04, "metal", IRON, False)
+            box(cx - 0.04, cx + 0.04, 0, 0.95, cz - 0.04, cz + 0.04, "bronze", IRON, False)
         p.block(X(x1), min(Y(z1), Y(z2)), X(x2), max(Y(z1), Y(z2)), E, 1.05 + E)
     furniture(p, box, column)
+    life = villa_vie.Life(p, X, Y, E)
+    life.ground_floor()
+    life.upstairs()
     outside(p, box, column, floor)
     for name, q in {"portail": (X(0), Y(19.5), 0), "entree": (X(0), Y(4.6), E), "salon": (X(-7.2), Y(2.0), E), "cuisine": (X(8.5), Y(-3.6), E), "plateau": (X(8.25), Y(-6.3), E),
                     "salle_a_manger": (X(-10.5), Y(-3.2), E), "bureau": (X(9.2), Y(1.6), E), "couloir": (X(9.0), Y(-0.5), E), "cave": (X(1.0), Y(-4.6), low), "garage": (X(19.5), Y(-4.2), E),
-                    "sortie_garage": (X(19.7), Y(11.0), 0), "jardin": (X(4.0), Y(-16.0), 0), "coffre": (X(13.4), Y(5.2), E), "palier": (X(0), Y(-5.0), 4.4 + E)}.items():
+                    "sortie_garage": (X(19.7), Y(11.0), 0), "jardin": (X(4.0), Y(-16.0), 0), "coffre": (X(13.4), Y(5.2), E), "palier": (X(0), Y(-5.0), 4.4 + E),
+                    "plateau_ilot": (X(8.25), Y(-6.3), 0.95 + E), "table": (X(-11.5), Y(-6.0), 0.78 + E)}.items():
         p.point(name, *q)
 
 
@@ -263,14 +281,8 @@ def furniture(p, box, column):
     p.sofa(X(-12), Y(3.8), E, math.pi / 2, 2.6, VELVET)
     p.sofa(X(-12), Y(0.2), E, -math.pi / 2, 2.6, VELVET)
     p.table(X(-12), Y(2.0), E, 1.4, 1.0, h=0.42, layer="marble", tint=MARBLE)
-    box(-9.2, -7.2, 0.62, 0.95, 3.6, 5.2, "coat", (0.02, 0.02, 0.022))  # piano
-    box(-9.2, -7.2, 0.95, 1.0, 4.9, 5.2, "coat", (0.02, 0.02, 0.022), False)
-    box(-9.1, -7.3, 0.60, 0.66, 3.35, 3.6, "trim", (0.95, 0.94, 0.90), False)
-    for x, z in ((-9.0, 3.7), (-7.4, 3.7), (-8.2, 5.1)):
-        box(x - 0.06, x + 0.06, 0, 0.62, z - 0.06, z + 0.06, "coat", (0.02, 0.02, 0.022), False)
-    box(-8.6, -7.8, 0, 0.48, 2.6, 3.0, "leather", (0.35, 0.22, 0.16))
     box(-16, -15.4, 0, 1.4, 1.0, 3.0, "marble", MARBLE)
-    box(-15.42, -15.36, 0.1, 0.95, 1.4, 2.6, "coat", (0.02, 0.02, 0.02), False)
+    box(-15.42, -15.36, 0.1, 0.95, 1.4, 2.6, "leather", (0.02, 0.02, 0.02), False)
     box(-15.9, -15.3, 1.4, 1.5, 0.9, 3.1, *STONE_D, False)
     p.painting(X(-15.8), Y(2.0), E + 2.4, 1.8, 1.2, 0, 1)
     p.sofa(X(-14.6), Y(4.8), E, 0.0, 1.0, VELVET)
@@ -311,7 +323,7 @@ def furniture(p, box, column):
     for x in (-13.7, -7.4):
         p.cabinet(X(x), Y(-2.5), E, 2.1, 0.5, 1.0, -math.pi / 2 + math.pi, doors=3)
     box(-16, -15.4, 0, 1.5, -7, -5, "marble", MARBLE)
-    box(-15.42, -15.36, 0.1, 0.95, -6.6, -5.4, "coat", (0.02, 0.02, 0.02), False)
+    box(-15.42, -15.36, 0.1, 0.95, -6.6, -5.4, "leather", (0.02, 0.02, 0.02), False)
     p.painting(X(-15.8), Y(-6), E + 2.5, 2.0, 1.3, 0, 2)
     p.painting(X(-13.2), Y(-2.2), E + 2.2, 1.6, 1.0, -math.pi / 2, 3)
     lustre(-10.5, -6, 2.8, 0.85, 10, 1.1)
@@ -326,10 +338,9 @@ def furniture(p, box, column):
     # cuisine
     p.counter(X(8.5), Y(-6.3), E, 1.2, 3.0, yaw=0.0, top="marble", body="wood")
     p.counter(X(8.5), Y(-9.6), E, 0.65, 6.4, yaw=0.0)
-    box(11.0, 11.8, 0, 0.95, -4.6, -3.0, "coat", (0.06, 0.06, 0.065))  # cuisiniere
+    box(11.0, 11.8, 0, 0.95, -4.6, -3.0, "leather", (0.06, 0.06, 0.065))  # cuisiniere
     box(11.0, 11.8, 2.0, 2.6, -4.7, -2.9, "bronze", (0.55, 0.40, 0.22), False)  # hotte
     box(11.1, 11.8, 0, 2.1, -5.9, -4.9, "chrome", (0.7, 0.7, 0.72))
-    box(7.95, 8.55, 1.0, 1.03, -6.5, -6.1, "chrome", (0.7, 0.7, 0.7), False)  # plateau
     for k in (0, 3, 5):  # entre les fenetres
         box(5.6 + 0.9 * k, 6.3 + 0.9 * k, 1.5, 2.2, -9.85, -9.5, "wood", (0.80, 0.70, 0.60), False)
     # office, bureau
@@ -344,12 +355,12 @@ def furniture(p, box, column):
         p.shelf(X(15.6), Y(z + 0.4), E, 1.9, 0.4, 2.7, math.pi, "livres", int(z * 10))
     for x in (6.6, 8.6):
         p.shelf(X(x - 0.2), Y(5.6), E, 1.9, 0.35, 2.7, math.pi / 2, "livres", int(x))
-    box(14.6, 15.6, 0, 1.3, 5.0, 5.7, "metal", (0.42, 0.45, 0.48))  # coffre
+    box(14.6, 15.6, 0, 1.3, 5.0, 5.7, "bronze", (0.42, 0.45, 0.48))  # coffre
     box(14.58, 14.60, 0.5, 0.8, 5.2, 5.5, "chrome", (0.7, 0.7, 0.7), False)
     column(14.0, 1.0, 0.08, 0, 0.9, "wood", WOOD, False, 8)
     m = Mesh()
     details.grid(m, [[(0.34 * math.sin(v) * math.cos(u), 0.34 * math.sin(v) * math.sin(u), -0.34 * math.cos(v)) for u in np.linspace(0, 2 * math.pi, 14, endpoint=False)] for v in np.linspace(0.05, math.pi - 0.05, 8)],
-                 "paint", (0.35, 0.42, 0.45), close=True)
+                 "clay", (0.35, 0.42, 0.45), close=True)
     p.put(m, X(14.0), Y(1.0), 1.22 + E)
     p.painting(X(10.4), Y(5.8), E + 2.0, 1.4, 1.6, math.pi / 2, 7)
     # garage
@@ -358,7 +369,7 @@ def furniture(p, box, column):
     box(17.8, 21.0, 0, 0.92, -7.8, -7.1, "wood", (0.62, 0.50, 0.40))
     p.shelf(X(16.45), Y(4.2), E, 2.0, 0.5, 2.1, 0, "divers", 40)
     for x, z in ((24.3, 3.6), (24.3, 4.6), (23.5, 4.8)):
-        column(x, z, 0.30, 0, 0.9, "paint", (0.35, 0.08, 0.06), True, 12)
+        column(x, z, 0.30, 0, 0.9, "clay", (0.35, 0.08, 0.06), True, 12)
     # cave
     y = -4.0
     for x in (-1, 3, 7):
@@ -372,18 +383,18 @@ def furniture(p, box, column):
         p.barrel(X(x), Y(z), y + E)
     box(0.4, 1.6, y, -3.15, -6.4, -5.6, "planks", (0.7, 0.58, 0.46))
     m = Mesh()
-    m.prism(circle(0, 0, 0.05, 9), 0, 0.22, "paint", (0.05, 0.14, 0.07))
-    m.prism(circle(0, 0, 0.018, 7), 0.22, 0.34, "paint", (0.05, 0.14, 0.07))
+    m.prism(circle(0, 0, 0.05, 9), 0, 0.22, "clay", (0.05, 0.14, 0.07))
+    m.prism(circle(0, 0, 0.018, 7), 0.22, 0.34, "clay", (0.05, 0.14, 0.07))
     p.put(m, X(1.0), Y(-6.0), -3.15 + E)
     for x1, x2, z1, z2, h in ((4.6, 5.8, -4.8, -3.6, 1.1), (9, 10.2, -8, -6.8, 1.1), (9.1, 10.1, -7.9, -6.9, 1.7)):
         box(x1, x2, y, y + h, z1, z2, "planks", (0.78, 0.64, 0.48))
     # chaufferie
-    box(18.5, 20.5, y, -1.8, -9.9, -8.6, "metal", (0.45, 0.46, 0.48))
-    column(21.5, -9.2, 0.65, y, -1.6, "metal", (0.50, 0.36, 0.26))
+    box(18.5, 20.5, y, -1.8, -9.9, -8.6, "bronze", (0.45, 0.46, 0.48))
+    column(21.5, -9.2, 0.65, y, -1.6, "bronze", (0.50, 0.36, 0.26))
     for k in range(3):
         a, b = p.at(X(17), Y(-9.8 + 0.3 * k), -0.7 + E), p.at(X(22.6), Y(-9.8 + 0.3 * k), -0.7 + E)
         details.tube(p.inside, a, b, 0.06, "bronze", (0.5, 0.34, 0.22), 6)
-    box(16.15, 16.35, -3.2, -1.8, -8.6, -7.4, "metal", (0.25, 0.26, 0.27), False)
+    box(16.15, 16.35, -3.2, -1.8, -8.6, -7.4, "bronze", (0.25, 0.26, 0.27), False)
 
 
 def outside(p, box, column, floor):
@@ -409,8 +420,8 @@ def outside(p, box, column, floor):
     def lantern(x, z, y):
         m = Mesh()
         m.prism(circle(0, 0, 0.16, 6), 0, 0.34, "glow", (1.0, 0.86, 0.60), taper=1.25)
-        m.prism(circle(0, 0, 0.24, 6), 0.34, 0.52, "metal", IRON, taper=0.25)
-        m.prism(circle(0, 0, 0.18, 6), -0.06, 0, "metal", IRON)
+        m.prism(circle(0, 0, 0.24, 6), 0.34, 0.52, "bronze", IRON, taper=0.25)
+        m.prism(circle(0, 0, 0.18, 6), -0.06, 0, "bronze", IRON)
         p.put(m, X(x), Y(z), y + E)
 
     for s in (-1, 1):
@@ -422,9 +433,9 @@ def outside(p, box, column, floor):
         hinge = s * 2.9
         for k in range(9):
             z = 21.5 - 0.33 * k
-            box(hinge - 0.04, hinge + 0.04, 0, 2.7 + 0.25 * math.sin(k / 8 * math.pi / 2), z - 0.04, z + 0.04, "metal", IRON, False)
+            box(hinge - 0.04, hinge + 0.04, 0, 2.7 + 0.25 * math.sin(k / 8 * math.pi / 2), z - 0.04, z + 0.04, "bronze", IRON, False)
         for y in (0.2, 1.5, 2.6):
-            box(hinge - 0.045, hinge + 0.045, y, y + 0.1, 18.8, 21.5, "metal", IRON, False)
+            box(hinge - 0.045, hinge + 0.045, y, y + 0.1, 18.8, 21.5, "bronze", IRON, False)
         p.block(X(hinge - 0.08), Y(21.5), X(hinge + 0.08), Y(18.8), 0, 2.8)
     for z in (-10.05,):
         box(-22.7, -22.5, 0, 2.5, z - 0.2, z + 0.3, *STONE_D, False)
@@ -434,7 +445,7 @@ def outside(p, box, column, floor):
         box(x - 0.7, x + 0.7, 0, 0.9, z - 0.7, z + 0.7, *STONE_D)
         p.add_prop(f"buisson_{r.randrange(3)}", X(x), Y(z), 0.9, 0)
     for x in (-16, 16):
-        column(x, 19.5, 0.07, 0, 3.4, "metal", IRON, True, 8)
+        column(x, 19.5, 0.07, 0, 3.4, "bronze", IRON, True, 8)
         lantern(x, 19.5, 3.4)
     for x in (-24, -20, -16.5):
         p.add_prop("cypres", X(x), Y(20.2), 0, 0)

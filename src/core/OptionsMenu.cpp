@@ -11,7 +11,7 @@ namespace milara {
 
 namespace {
 
-enum Item { Shadows, Bloom, Grading, Fog, Reflections, Antialiasing, Resolution, Fps, Sky, Overlay, Calibrate, Measure, Quit, ItemCount };
+enum Item { Shadows, Bloom, Grading, Fog, Reflections, Antialiasing, Resolution, Fps, Sky, Hour, Overlay, Calibrate, Measure, Quit, ItemCount };
 
 constexpr int kResolutions[] = {0, 100, 90, 80, 75};
 
@@ -22,7 +22,7 @@ constexpr ImU32 kOrange = IM_COL32(255, 170, 60, 255);
 
 }
 
-MenuAction OptionsMenu::update(const Input& input, Graphics& graphics, int& targetFps, bool& overlay, int& weather)
+MenuAction OptionsMenu::update(const Input& input, Graphics& graphics, int& targetFps, bool& overlay, int& weather, float& hour)
 {
     if (input.pressed(Button::Down))
         selected_ = (selected_ + 1) % ItemCount;
@@ -52,6 +52,7 @@ MenuAction OptionsMenu::update(const Input& input, Graphics& graphics, int& targ
     }
     case Fps: targetFps = targetFps == 30 ? 60 : 30; break;
     case Sky: weather = input.pressed(Button::Left) ? (weather < 0 ? 5 : weather - 1) : (weather >= 5 ? -1 : weather + 1); break;
+    case Hour: hour = static_cast<float>((static_cast<int>(hour / 2.0f) + (input.pressed(Button::Left) ? 11 : 1)) % 12) * 2.0f; break;
     case Overlay: overlay = !overlay; break;
     case Calibrate: return confirm ? MenuAction::Calibration : MenuAction::None;
     case Measure: return confirm ? MenuAction::Benchmark : MenuAction::None;
@@ -61,7 +62,7 @@ MenuAction OptionsMenu::update(const Input& input, Graphics& graphics, int& targ
     return MenuAction::None;
 }
 
-void OptionsMenu::draw(const Window& window, const Graphics& graphics, int targetFps, bool overlay, const char* weather) const
+void OptionsMenu::draw(const Window& window, const Graphics& graphics, int targetFps, bool overlay, const char* weather, float hour) const
 {
     const float scale = static_cast<float>(window.height()) / 720.0f;
     const float width = 470 * scale;
@@ -85,13 +86,14 @@ void OptionsMenu::draw(const Window& window, const Graphics& graphics, int targe
         {"Résolution", resolution, graphics.resolution == 0},
         {"FPS visés", std::to_string(targetFps), true},
         {"Météo", weather, true},
+        {"Heure", std::to_string(static_cast<int>(hour)) + " h", true},
         {"Chiffres à l'écran", overlay ? "oui" : "non", overlay},
         {"Calibration", ">", true},
         {"Test de 10 minutes", ">", true},
         {"Quitter le jeu", ">", true},
     };
     for (int i = 0; i < ItemCount; ++i) {
-        const float row = 66 + static_cast<float>(i) * 42;
+        const float row = 64 + static_cast<float>(i) * 39;
         if (i == selected_)
             list->AddRectFilled({x + 12 * scale, y + (row - 8) * scale},
                 {x + width - 12 * scale, y + (row + 30) * scale}, IM_COL32(60, 90, 150, 220), 8 * scale);

@@ -247,9 +247,80 @@ void Animator::update(float seconds, const glm::mat4& transform, CharacterInstan
     out.transform = transform;
     out.pose.hips = work_.hips;
     out.pose.turns = work_.turns;
+    carryPose(seconds, out.pose);
     if (detailed) {
         hair(seconds, transform, out.pose);
         face(seconds, out);
+    }
+}
+
+// Bras portant un plateau : avant-bras vers l'avant, paumes vers le haut. Le plateau se prend en se penchant un peu.
+void Animator::carryPose(float seconds, Pose& pose)
+{
+    carryTime_ += seconds;
+    carryAmount_ = std::clamp(carryAmount_ + (carry_ ? seconds / 0.55f : -seconds / 0.35f), 0.0f, 1.0f);
+    if (carryAmount_ <= 0.0f || !model_)
+        return;
+    const std::vector<Bone>& bones = model_->bones();
+    const auto index = [&](const char* name) { return model_->bone(name); };
+    const int footL = index("foot_l"), ballL = index("ball_l"), armL = index("upperarm_l"), armR = index("upperarm_r");
+    if (footL < 0 || ballL < 0 || armL < 0 || armR < 0)
+        return;
+    const glm::vec3 up(0.0f, 1.0f, 0.0f);
+    glm::vec3 ahead = bones[static_cast<std::size_t>(ballL)].head - bones[static_cast<std::size_t>(footL)].head;
+    ahead.y = 0.0f;
+    ahead = glm::normalize(ahead);
+    const float smooth = carryAmount_ * carryAmount_ * (3.0f - 2.0f * carryAmount_);
+    // Se pencher pour prendre le plateau, au debut seulement.
+    if (carry_ && carryTime_ < 0.9f) {
+        const int spine = index("spine_02");
+        if (spine >= 0) {
+            const float bend = std::sin(3.14159f * carryTime_ / 0.9f) * 0.42f;
+            const glm::vec3 axis = glm::normalize(glm::cross(up, ahead));
+            pose.turns[static_cast<std::size_t>(spine)] = glm::angleAxis(bend, axis) * pose.turns[static_cast<std::size_t>(spine)];
+        }
+    }
+    std::vector<glm::quat> turns(bones.size());
+    for (std::size_t i = 0; i < bones.size(); ++i)
+        turns[i] = bones[i].parent < 0 ? pose.turns[i] : turns[static_cast<std::size_t>(bones[i].parent)] * pose.turns[i];
+    const auto frame = [](glm::vec3 dir, glm::vec3 second) {
+        dir = glm::normalize(dir);
+        second = glm::normalize(second - dir * glm::dot(second, dir));
+        return glm::mat3(dir, second, glm::cross(dir, second));
+    };
+    // Repere du torse : le plateau suit le buste.
+    const int chest = index("spine_03");
+    const glm::quat torso = chest >= 0 ? turns[static_cast<std::size_t>(chest)] : glm::quat(1, 0, 0, 0);
+    for (int side = 0; side < 2; ++side) {
+        const char* names[3] = {side ? "upperarm_r" : "upperarm_l", side ? "lowerarm_r" : "lowerarm_l", side ? "hand_r" : "hand_l"};
+        int b[3];
+        for (int k = 0; k < 3; ++k)
+            b[k] = index(names[k]);
+        if (b[0] < 0 || b[1] < 0 || b[2] < 0)
+            continue;
+        const glm::vec3 out = glm::normalize(bones[static_cast<std::size_t>(b[0])].head - bones[static_cast<std::size_t>(side ? armL : armR)].head);
+        const glm::vec3 wantUpper = torso * glm::normalize(-up * 0.86f + ahead * 0.42f + out * 0.16f);
+        const glm::vec3 wantLower = torso * glm::normalize(ahead * 0.96f + up * 0.10f - out * 0.22f);
+        const glm::vec3 want[3] = {wantUpper, wantLower, wantLower};
+        const glm::vec3 wantSecond[3] = {torso * ahead, torso * up, torso * up}; // devant du bras, puis paume vers le haut
+        for (int k = 0; k < 3; ++k) {
+            const std::size_t i = static_cast<std::size_t>(b[k]);
+            const Bone& bone = bones[i];
+            const glm::vec3 rest = bone.tail - bone.head;
+            if (glm::length(rest) < 1e-5f)
+                continue;
+            const glm::vec3 restSecond = k == 0 ? ahead : -up; // pose en T : paumes vers le bas
+            const glm::quat global = glm::quat_cast(frame(want[k], wantSecond[k]) * glm::transpose(frame(rest, restSecond)));
+            const glm::quat parent = bone.parent < 0 ? glm::quat(1, 0, 0, 0) : turns[static_cast<std::size_t>(bone.parent)];
+            const glm::quat own = glm::normalize(glm::inverse(parent) * global);
+            pose.turns[i] = glm::slerp(pose.turns[i], own, smooth);
+            turns[i] = parent * pose.turns[i];
+            // les enfants suivent
+            for (std::size_t j = i + 1; j < bones.size(); ++j) {
+                if (bones[j].parent >= 0)
+                    turns[j] = turns[static_cast<std::size_t>(bones[j].parent)] * pose.turns[j];
+            }
+        }
     }
 }
 

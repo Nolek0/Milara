@@ -87,11 +87,22 @@ private:
     std::vector<std::unique_ptr<Person>> people_; // Luca en premier
     std::vector<CharacterInstance*> drawn_;
     Weather weather_;
+    struct ThingModel {
+        StaticModel solid;
+        StaticModel glass;
+        bool tried = false;
+    };
+    std::map<std::string, ThingModel> thingModels_;
+    void drawThings();
     void soundscape(float seconds, const View& view);
     float stepWait_ = 0.0f;
     float musicWait_ = 20.0f;
     std::string track_;
     bool sheltered_ = false;
+    float outdoorTime_ = 0.0f; // depuis la sortie d'une maison
+    float loading_ = 0.0f;     // ecran de chargement en sortant d'une maison
+    int loadStep_ = 0;
+    void indoors(); // charge la maison seule, ou la ville en sortant
     float shelterWait_ = 0.0f;
     float shake_ = 0.0f;
     bool voiced_ = false;

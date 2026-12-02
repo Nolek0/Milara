@@ -41,8 +41,8 @@ bool CityLife::init(const ClipSet* clips, PhysicsWorld* world)
         return false;
     }
     mai::AiConfig config;
-    config.maxPeds = 80;
-    config.maxCars = 48;
+    config.maxPeds = 96;
+    config.maxCars = 56;
     config.pathBudget = 1600;
     mai::loadPerceptionSettings(settings("perception.json"), config.perception);
     config.decisionsLoaded = mai::loadDecisionSettings(settings("decisions.json"), config.decisions);
@@ -195,7 +195,7 @@ void CityLife::update(const Luca& luca, const View& view, float seconds)
     owed_ += seconds;
     mai::GameEvent out[64];
     if (frame_ % 2 == 0) {
-        world_.setTimeOfDay(18.0, 2); // la lumiere du jeu est celle d'une fin d'apres-midi
+        world_.setTimeOfDay(hour_, 2); // l'heure du jeu : plus de monde le soir, presque personne la nuit
         world_.setBlocks(blocks_);
         world_.update(owed_);
         owed_ = 0.0f;
@@ -277,7 +277,7 @@ void CityLife::fill(const Luca& luca, float seconds)
         return;
     luca_ = luca;
     filling_ = true;
-    world_.setTimeOfDay(18.0, 2);
+    world_.setTimeOfDay(hour_, 2);
     for (float t = 0.0f; t < seconds; t += 0.1f)
         world_.update(0.1f);
     mai::GameEvent out[64];

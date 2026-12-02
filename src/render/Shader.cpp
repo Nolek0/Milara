@@ -96,6 +96,11 @@ void Shader::set(const char* name, const glm::vec4& value) const
     glUniform4fv(place(name), 1, glm::value_ptr(value));
 }
 
+void Shader::set(const char* name, const glm::vec4* values, int count) const
+{
+    glUniform4fv(place(name), count, glm::value_ptr(values[0]));
+}
+
 void Shader::set(const char* name, const glm::vec2& value) const
 {
     glUniform2fv(place(name), 1, glm::value_ptr(value));

@@ -26,6 +26,10 @@ uniform vec3 uHeavenMid;
 uniform vec3 uHeavenHigh;
 uniform vec3 uWeather; // mouille, neige, eclair
 uniform float uOutdoor; // 0 a l'interieur
+uniform float uNight; // 0 le jour, 1 la nuit
+uniform vec4 uLamps[12]; // lampadaires proches (tete de la lampe)
+uniform int uLampCount;
+uniform float uCarLights; // 1 pour les voitures qui roulent : phares allumes la nuit
 uniform sampler2DArrayShadow uShadow;
 uniform sampler2DArray uAlbedo; // rvb : couleur, a : poli
 uniform sampler2DArray uRelief;
@@ -93,6 +97,7 @@ float lines(vec2 p, float width)
 float gRoad = 0.0; // 1 sur la chaussee
 float gMirror = 0.0; // sol mouille : reflet doux du ciel
 float gNear = 1.0; // 1 de pres, 0 quand le relief ne se voit plus
+vec3 gGlow = vec3(0.0); // lumiere propre (fenetres allumees la nuit), ajoutee apres l'eclairage
 
 vec3 relief(vec3 at)
 {
@@ -333,6 +338,15 @@ void facade(vec2 uv, vec3 tint, inout vec3 albedo, inout float gloss, inout vec3
     glass = mix(glass, vec3(0.30, 0.27, 0.22), step(0.72, hash(id + seed + 5.0)) * step(p.y, 2.1) * 0.6); // rideaux
     albedo = mix(albedo, mix(glass, vec3(0.16, 0.12, 0.09), bars * far), hole);
     gloss = hole * (1.0 - bars * far);
+    if (uNight > 0.01) { // la nuit, une fenetre sur trois est allumee : lampe chaude, parfois la lueur bleue d'une tele
+        float r = hash(id + seed * 13.0 + 21.0);
+        float on = step(r, 0.36 * uNight);
+        vec3 lamp = mix(vec3(1.0, 0.62, 0.30), vec3(0.95, 0.78, 0.55), hash(id + seed + 3.0));
+        lamp = mix(lamp, vec3(0.35, 0.50, 0.95), step(0.90, hash(id + seed + 8.0)));
+        float curtained = step(0.72, hash(id + seed + 5.0)) * step(p.y, 2.1);
+        float fall = 0.55 + 0.45 * smoothstep(low.y, high.y, p.y); // plus clair en haut, pres du plafonnier
+        gGlow += lamp * on * hole * (1.0 - bars * far * 0.8) * mix(1.1, 1.6, curtained) * fall * uNight;
+    }
     float belt = 1.0 - smoothstep(0.10, 0.10 + w.y, p.y);
     albedo = mix(albedo, albedo * 0.82, belt);
     albedo *= 1.0 - 0.45 * smoothstep(0.0, 0.5, p.y - 2.2) * hole; // ombre du linteau
@@ -387,7 +401,7 @@ void main()
 
 #ifndef MODEL
     if (material == 4) { // lumiere : enseignes, lampadaires
-        oColor = vec4(albedo * 2.6 + 0.02, 1.0);
+        oColor = vec4(albedo * (2.6 + 2.2 * uNight) + 0.02, 1.0);
         return;
     }
 #endif
@@ -395,7 +409,7 @@ void main()
         albedo = vShade * 0.5;
         sky = vSky;
         if (vLayer > 67.5 && vLayer < 68.5) { // lampe
-            oColor = vec4(vShade * vShade * 2.6, 1.0);
+            oColor = vec4(vShade * vShade * (2.6 + 2.6 * uNight), 1.0);
             return;
         }
         vec3 shop = vec3(0.0);
@@ -410,6 +424,7 @@ void main()
 #endif
             else if (vLayer > 74.5) { // feu arriere
                 albedo = vShade * 0.6;
+                gGlow += vShade * vShade * 1.2 * uNight;
                 polish = 0.85;
                 gloss = 0.35;
             } else if (vLayer > 73.5) { // chrome
@@ -459,6 +474,7 @@ void main()
                 if (away < 170.0)
                     seen = mix(shopInside(clamp(shop.xy, 0.001, 0.999), vec2(2.26, 2.70), inside, floor(vUv.x / 2.7) + vPaint.r), seen, smoothstep(60.0, 170.0, away));
                 albedo = seen * 0.9;
+                gGlow += seen * vec3(1.5, 1.35, 1.15) * uNight;
             }
         } else if (vLayer > 63.5) { // vitrine
             float span = dFdx(vUv).x * dFdy(vUv).y - dFdy(vUv).x * dFdx(vUv).y;
@@ -470,6 +486,7 @@ void main()
             float seed = floor(vWorld.x / 7.0) + 3.0 * floor(vWorld.z / 7.0);
             vec3 seen = shopInside(clamp(vUv, 0.001, 0.999), size, inside, seed);
             seen = mix(seen, vec3(0.16, 0.12, 0.09), 0.85 * smoothstep(50.0, 150.0, length(vWorld - uCamera))); // au loin, sans detail qui scintille
+            seen *= 1.0 + uNight * vec3(0.55, 0.45, 0.32); // boutique eclairee la nuit, lumiere chaude
             float fresnel = 0.06 + 0.94 * pow(1.0 - max(dot(n, -look), 0.0), 5.0);
             vec3 result = uEffects.z > 0.5 ? mix(seen, mirrored(reflect(look, n)), clamp(fresnel + 0.10, 0.0, 1.0)) : seen;
             float lit = max(dot(n, uSunDirection), 0.0) * (uEffects.x > 0.5 ? sunlight(n) : 1.0);
@@ -556,10 +573,18 @@ void main()
         albedo = mix(albedo, albedo * 1.22, border * alive);
         albedo = mix(albedo, glass, window * alive);
         gloss = window * alive;
+        float on = step(hash(floor(cell) + 17.0), 0.34 * uNight);
+        gGlow += mix(vec3(1.0, 0.62, 0.30), vec3(0.95, 0.80, 0.58), hash(floor(cell) + 4.0)) * on * window * alive * 1.3 * uNight;
         sky = mix(0.45, 1.0, smoothstep(-0.2, 2.2, vWorld.y)); // pied du mur
     }
 #endif
 
+    if (material == 5 && uCarLights > 0.5 && uNight > 0.01) { // phares blancs, feux rouges
+        if (abs(vLayer - 33.0) < 0.5)
+            gGlow += albedo * vec3(2.6, 2.5, 2.2) * uNight;
+        else if (abs(vLayer - 34.0) < 0.5)
+            gGlow += albedo * vec3(2.8, 0.25, 0.15) * uNight;
+    }
     // Pluie et neige : seulement dehors, sur ce qui voit le ciel.
     float open = uOutdoor * smoothstep(0.55, 0.85, sky);
     if (open > 0.0 && uWeather.x + uWeather.y > 0.01) {
@@ -591,9 +616,29 @@ void main()
     float sun = max(dot(n, uSunDirection), 0.0);
     if (sun > 0.0 && uEffects.x > 0.5)
         sun *= sunlight(n);
-    vec3 bounce = mix(vec3(0.36, 0.27, 0.20), uBounce, uOutdoor);
+    vec3 bounce = mix(vec3(0.50, 0.42, 0.34), uBounce, uOutdoor);
     vec3 skyLight = mix(vec3(0.76, 0.74, 0.72), uSkyLight, uOutdoor) + uWeather.z * uOutdoor * vec3(1.5, 1.6, 1.9);
     vec3 color = albedo * (mix(bounce, skyLight, n.y * 0.5 + 0.5) * sky + sun * mix(0.75, 1.0, sky) * uSunLight);
+    if (uNight > 0.01 && uOutdoor > 0.5) { // la nuit : flaques de lumiere orange sous les lampadaires
+        vec3 toEye = normalize(uCamera - vWorld);
+        float pool = 0.0, glint = 0.0;
+        float power = exp2(2.0 + 7.0 * polish);
+        for (int i = 0; i < uLampCount; ++i) {
+            vec3 l = uLamps[i].xyz - vWorld;
+            float d2 = dot(l, l);
+            if (d2 < 256.0) {
+                float fall = 1.0 - d2 / 256.0;
+                fall *= fall / (1.0 + d2 * 0.04);
+                vec3 dir = l * inversesqrt(d2);
+                float facing = max(dot(n, dir), 0.0);
+                pool += fall * (0.2 + 0.8 * facing);
+                glint += fall * facing * pow(max(dot(n, normalize(dir + toEye)), 0.0), power);
+            }
+        }
+        vec3 warm = vec3(1.0, 0.68, 0.36) * uNight;
+        color += albedo * pool * warm * 4.2;
+        color += glint * warm * polish * (power * 0.06 + 0.5) * 1.5; // reflet sur le sol mouille
+    }
 
     if (polish > 0.05 && sun > 0.0) { // eclat du soleil sur les matieres polies
         vec3 middle = normalize(uSunDirection + normalize(uCamera - vWorld));
@@ -616,9 +661,10 @@ void main()
         } else
             color = mix(color, seen, gloss * fresnel);
     }
+    color += gGlow;
     if (uEffects.y > 0.5) {
         float distance = length(vWorld - uCamera);
-        float fog = 1.0 - exp(-distance * distance * uFog.w);
+        float fog = 1.0 - exp(-distance * distance * uFog.w * (1.0 - 0.6 * min(dot(gGlow, vec3(1.0)), 1.0)));
         color = mix(color, uFog.rgb * (1.0 + uWeather.z * 0.8), clamp(fog, 0.0, 1.0));
     }
 #ifdef GLASS

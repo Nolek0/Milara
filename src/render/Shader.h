@@ -21,6 +21,7 @@ public:
     void set(const char* name, const glm::vec2& value) const;
     void set(const char* name, float value) const;
     void set(const char* name, int value) const;
+    void set(const char* name, const glm::vec4* values, int count) const; // tableau
 
 private:
     GLuint program_ = 0;

@@ -23,6 +23,8 @@ public:
         mouth_ = mouth;
     }
     void emotion(const std::string& name) { mood_ = name; }
+    void carry(bool on) { if (on && !carry_) carryTime_ = 0.0f; carry_ = on; } // porte un plateau a deux mains
+    float carrying() const { return carryAmount_; }
 
     // transform : place du personnage, pour l'elan des cheveux.
     void update(float seconds, const glm::mat4& transform, CharacterInstance& out, bool detailed);
@@ -48,6 +50,7 @@ private:
     float phaseOf(const ClipSet::Clip& clip) const;
     void hair(float seconds, const glm::mat4& transform, Pose& pose);
     void face(float seconds, CharacterInstance& out);
+    void carryPose(float seconds, Pose& pose);
 
     const ClipSet* clips_ = nullptr;
     CharacterModel* model_ = nullptr;
@@ -61,6 +64,9 @@ private:
     const ClipSet::Clip* once_ = nullptr;
     std::string mood_;
     bool phone_ = false;
+    bool carry_ = false;
+    float carryAmount_ = 0.0f;
+    float carryTime_ = 0.0f;
     float mouth_ = -1.0f;
     bool flat_ = false;
     Pose work_;

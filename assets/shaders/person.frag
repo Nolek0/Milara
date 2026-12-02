@@ -19,6 +19,9 @@ uniform int uFlags; // 1 decoupe, 2 fondu, 4 peau, 8 metal, 16 deux faces, 32 ch
 uniform float uRough;
 uniform sampler2DArray uRelief;
 uniform float uPhotos;
+uniform float uNight;
+uniform vec4 uLamps[12];
+uniform int uLampCount;
 
 out vec4 oColor;
 
@@ -109,6 +112,18 @@ void main()
         color = albedo * (ambient + sun * light);
         color += sun * light * strength * shine * gloss * 1.6;
         color += albedo * ambient * pow(1.0 - max(dot(n, eye), 0.0), 4.0) * 0.20;
+    }
+    if (uNight > 0.01) { // lampadaires
+        float pool = 0.0;
+        for (int i = 0; i < uLampCount; ++i) {
+            vec3 l = uLamps[i].xyz - vWorld;
+            float d2 = dot(l, l);
+            if (d2 < 256.0) {
+                float fall = 1.0 - d2 / 256.0;
+                pool += fall * fall / (1.0 + d2 * 0.04) * (0.3 + 0.7 * max(dot(n, l * inversesqrt(d2)), 0.0));
+            }
+        }
+        color += albedo * pool * vec3(1.0, 0.68, 0.36) * 4.2 * uNight;
     }
     if ((uFlags & 64) != 0) // reflet de l'oeil
         color += vec3(0.9) * pow(max(dot(reflect(-eye, n), normalize(vec3(0.3, 0.8, 0.5))), 0.0), 90.0);

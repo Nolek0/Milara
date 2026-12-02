@@ -8,10 +8,12 @@
 #include "platform/Window.h"
 
 #include <glm/gtc/matrix_transform.hpp>
+#include <SDL.h>
 #include <imgui.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <fstream>
 
@@ -371,8 +373,9 @@ void StreetScene::update(const Input& input, float seconds, Control control)
         if (input.pressed(Button::Minus) && !story_.busy())
             story_.save(world_.characterPosition());
     }
-    weather_.update(seconds, wishes_.weather);
+    weather_.update(seconds, wishes_.weather, wishes_.hour);
     fleet_.setGrip(weather_.grip());
+    life_.setHour(weather_.hour());
     life_.setWeather(static_cast<int>(weather_.kind()), std::max(weather_.look().rain, weather_.look().flakes));
     if (control == Control::Player) {
         fleet_.update(input, world_.characterPosition(), player_.yaw(), wishes_.lock, story_.pilotDrives(), seconds);
@@ -446,7 +449,7 @@ void StreetScene::update(const Input& input, float seconds, Control control)
         story_.hurtLuca(95.0f);
     camera_.update(world_, fleet_.driving() ? fleet_.car()->position : fleet_.busy() ? fleet_.lucaPlace() : world_.characterPosition(), seconds);
 
-    if (life_.ready()) {
+    if (life_.ready() && (!renderer_.focused() || life_.stars() > 0)) { // dans une maison, la rue attend
         const Profile::Scope timer(Profile::Life);
         if (punchIn_ > 0.0f && (punchIn_ -= seconds) <= 0.0f)
         {
@@ -492,6 +495,7 @@ void StreetScene::update(const Input& input, float seconds, Control control)
             const std::string once = fleet_.takeOnce();
             if (!once.empty())
                 person.animator.playWithin(once, once == "entering car" ? 1.25f : 1.05f);
+            person.animator.carry(storyOn_ && !story_.carrying().empty() && !fleet_.busy());
             person.animator.move(fleet_.busy() ? 0.0f : std::min(std::hypot(v.x, v.z), player_.speed() + 0.3f), fleet_.busy() || climb_.on || world_.characterOnGround(), crouched_);
         }
         const glm::mat4 body = glm::rotate(glm::translate(glm::mat4(1.0f), place), yaw, glm::vec3(0, 1, 0));
@@ -510,18 +514,44 @@ void StreetScene::setQuality(const Quality& quality, int level)
     life_.setPeople(quality.people);
 }
 
+void StreetScene::indoors()
+{
+    const glm::vec3 me = fleet_.driving() ? fleet_.car()->position : world_.characterPosition();
+    glm::vec3 low, high;
+    if (renderer_.indoorAt(me, low, high)) {
+        outdoorTime_ = 0.0f;
+        if (!renderer_.focused()) {
+            renderer_.focus(low, high);
+            log::info("Interieur : seul le lieu est charge");
+        }
+    } else if (renderer_.focused() && (outdoorTime_ += lastSeconds_) > 0.3f) {
+        renderer_.unfocus(); // dehors : ecran de chargement, le temps de recharger la ville
+        loading_ = 0.8f;
+        loadStep_ = 0;
+    }
+    if (loading_ > 0.0f) {
+        if (++loadStep_ == 2) { // l'ecran de chargement est deja affiche
+            const Uint32 start = SDL_GetTicks();
+            renderer_.stream(me, true);
+            log::info("Ville rechargee en %u ms", static_cast<unsigned>(SDL_GetTicks() - start));
+        }
+        loading_ -= std::min(lastSeconds_, 0.1f);
+    }
+}
+
 void StreetScene::draw(const Window& window, const Graphics& graphics, float scale)
 {
     world_.collect(boxes_);
     {
         const Profile::Scope timer(Profile::Stream);
+        indoors();
         renderer_.stream(world_.characterPosition(), false);
     }
 
     characters_.clear();
     drawn_.clear();
     for (const auto& person : people_) {
-        if (!person->shown)
+        if (!person->shown || !renderer_.inFocus(person->body.center(), 1.0f))
             continue;
         // Les autres, derriere un mur : inutile de les dessiner.
         if (person != people_.front() && !wishes_.shot) {
@@ -545,8 +575,11 @@ void StreetScene::draw(const Window& window, const Graphics& graphics, float sca
     if (storyOn_) {
         story_.collect(drawn_);
         story_.boxes(boxes_);
+        drawThings();
     }
     life_.collect(drawn_);
+    if (renderer_.focused()) // dans une maison : les passants de la rue ne sont pas dessines
+        drawn_.erase(std::remove_if(drawn_.begin(), drawn_.end(), [&](const CharacterInstance* who) { return !renderer_.inFocus(who->center(), 1.0f); }), drawn_.end());
     if (people_.empty()) { // sans modele : la capsule et ses reperes
         const glm::mat4 body = glm::rotate(
             glm::translate(glm::mat4(1.0f), world_.characterPosition()), player_.yaw(), glm::vec3(0, 1, 0));
@@ -622,6 +655,59 @@ std::string StreetScene::whereText() const
     return line;
 }
 
+// Objets de mission : poses, ou portes par Luca entre ses mains.
+void StreetScene::drawThings()
+{
+    const auto model = [&](const std::string& name) -> ThingModel* {
+        ThingModel& thing = thingModels_[name];
+        if (!thing.tried) {
+            thing.tried = true;
+            ModelData data;
+            if (data.load(paths::asset("models/objets/" + name + ".mdl"))) {
+                thing.solid.init(data);
+                thing.solid.share(renderer_.instanceBuffer()); // dessine avec les vehicules, dans le tampon commun
+            } else
+                log::error("Objet absent : %s", name.c_str());
+            ModelData glass;
+            if (glass.load(paths::asset("models/objets/" + name + "_verre.mdl")))
+            {
+                thing.glass.init(glass);
+                thing.glass.share(renderer_.instanceBuffer());
+            }
+        }
+        return thing.solid.loaded() ? &thing : nullptr;
+    };
+    const auto show = [&](ThingModel& thing, const glm::mat4& place) {
+        renderer_.hero(thing.solid, place, glm::vec3(1.0f), false);
+        if (thing.glass.loaded())
+            renderer_.hero(thing.glass, place, glm::vec3(1.0f), true);
+    };
+    for (const Story::Thing& thing : story_.things()) {
+        if (ThingModel* m = model(thing.name))
+            show(*m, glm::rotate(glm::translate(glm::mat4(1.0f), thing.place), thing.yaw, glm::vec3(0, 1, 0)));
+    }
+    const std::string& held = story_.carrying();
+    if (held.empty() || people_.empty() || fleet_.busy())
+        return;
+    ThingModel* m = model(held);
+    Person& luca = *people_.front();
+    glm::vec3 left, right;
+    if (!m || !luca.body.bone("hand_l", left) || !luca.body.bone("hand_r", right))
+        return;
+    const float amount = luca.animator.carrying();
+    const glm::vec3 up(0.0f, 1.0f, 0.0f);
+    const float yaw = player_.yaw();
+    const glm::vec3 ahead(std::sin(yaw), 0.0f, std::cos(yaw));
+    glm::mat4 place(1.0f);
+    place[0] = glm::vec4(glm::cross(ahead, up), 0.0f);
+    place[1] = glm::vec4(up, 0.0f);
+    place[2] = glm::vec4(-ahead, 0.0f);
+    // Pendant qu'il le prend, le plateau glisse de l'ilot vers ses mains.
+    const glm::vec3 hands = (left + right) * 0.5f + ahead * 0.09f + up * 0.025f;
+    place[3] = glm::vec4(hands - up * (1.0f - amount) * 0.05f, 1.0f);
+    show(*m, place);
+}
+
 // Bruits de fond, pas, tonnerre et musique.
 void StreetScene::soundscape(float seconds, const View& view)
 {
@@ -677,6 +763,17 @@ void StreetScene::drawHud(const Window& window, const FrameStats& stats, const H
     std::snprintf(line, sizeof(line), "%.0f FPS  calcul %.0f  image %.0f  %dp  q%d", static_cast<double>(stats.fps()), static_cast<double>(stats.averageWorkMs()), static_cast<double>(info.gpuMs),
         renderer_.renderHeight(), qualityLevel_);
     list->AddText(ImGui::GetFont(), 15 * scale, {10 * scale, 6 * scale}, IM_COL32(200, 230, 200, 170), line);
+    if (loading_ > 0.0f) { // en sortant d'une maison
+        const float w = static_cast<float>(window.width()), h = static_cast<float>(window.height());
+        list->AddRectFilled({0, 0}, {w, h}, IM_COL32(6, 7, 10, 255));
+        const char* text = "Chargement...";
+        const float size = 26 * scale;
+        list->AddText(ImGui::GetFont(), size, {w - 230 * scale, h - 70 * scale}, IM_COL32(235, 235, 240, 255), text);
+        const float turn = static_cast<float>(SDL_GetTicks() % 1000u) / 1000.0f * 6.2832f;
+        list->PathArcTo({w - 262 * scale, h - 57 * scale}, 12 * scale, turn, turn + 4.4f, 20);
+        list->PathStroke(IM_COL32(235, 235, 240, 255), 0, 3 * scale);
+        return;
+    }
     if (!storyOn_)
         return;
     story_.draw(window, now_);

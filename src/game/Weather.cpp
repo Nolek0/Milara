@@ -85,6 +85,52 @@ Look Weather::aim() const
 void Weather::now()
 {
     look_ = aim();
+    daylight();
+}
+
+namespace {
+float smooth(float a, float b, float x)
+{
+    const float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+glm::vec3 mixed(const glm::vec3& a, const glm::vec3& b, float t) { return a + (b - a) * t; }
+}
+
+void Weather::daylight()
+{
+    shown_ = look_;
+    // Le soleil se leve a 6 h 30 a l'est (-x) et se couche a 19 h 30 a l'ouest (+x).
+    const float a = (hour_ - 6.5f) / 13.0f * 3.14159265f;
+    const float up = std::sin(a);
+    const float day = smooth(-0.12f, 0.20f, up);
+    const float dusk = day * (1.0f - smooth(0.04f, 0.45f, up)); // soleil bas : lumiere orange
+    const float clear = std::clamp(look_.sun.x / 3.1f, 0.0f, 1.0f);
+    const glm::vec3 sun = glm::normalize(glm::vec3(-std::cos(a), std::max(up, 0.08f), 0.22f + 0.1f * std::max(up, 0.0f)));
+    const glm::vec3 moon = glm::normalize(glm::vec3(-0.35f, 0.78f, -0.42f));
+    shown_.sunDir = glm::normalize(mixed(moon, sun, day));
+    shown_.night = 1.0f - day;
+    shown_.cover = std::clamp(1.25f - look_.sun.x / 2.4f, 0.12f, 1.0f);
+
+    // Coucher de soleil : lumiere doree, horizon orange.
+    shown_.sun = look_.sun * mixed(glm::vec3(1.0f), glm::vec3(1.0f, 0.62f, 0.34f), dusk);
+    shown_.low = mixed(look_.low, glm::vec3(1.0f, 0.52f, 0.26f), dusk * clear * 0.8f);
+    shown_.middle = mixed(look_.middle, glm::vec3(0.86f, 0.62f, 0.48f), dusk * clear * 0.5f);
+    shown_.fog = mixed(look_.fog, glm::vec3(0.80f, 0.56f, 0.40f), dusk * clear * 0.4f);
+
+    // Nuit : clair de lune, ciel sombre, lueur orange de la ville sur les nuages.
+    const float night = shown_.night;
+    if (night <= 0.0f)
+        return;
+    const float dim = 0.35f + 0.65f * clear; // nuages : moins de lune
+    const glm::vec3 glow{0.075f, 0.058f, 0.048f}; // lampadaires renvoyes par les nuages
+    shown_.sun = mixed(shown_.sun, glm::vec3(0.075f, 0.095f, 0.16f) * dim, night);
+    shown_.sky = mixed(shown_.sky, glm::vec3(0.032f, 0.040f, 0.068f) * dim + glow * 0.4f, night);
+    shown_.bounce = mixed(shown_.bounce, glm::vec3(0.07f, 0.05f, 0.035f), night);
+    shown_.fog = mixed(shown_.fog, mixed(glm::vec3(0.030f, 0.036f, 0.055f), glm::vec3(0.05f, 0.052f, 0.058f), 1.0f - clear), night);
+    shown_.low = mixed(shown_.low, mixed(glm::vec3(0.11f, 0.08f, 0.07f), glow * 1.1f, 1.0f - clear), night);
+    shown_.middle = mixed(shown_.middle, mixed(glm::vec3(0.035f, 0.042f, 0.07f), glow * 0.9f, 1.0f - clear), night);
+    shown_.high = mixed(shown_.high, mixed(glm::vec3(0.006f, 0.010f, 0.030f), glow * 0.45f, 1.0f - clear), night);
 }
 
 bool Weather::thunder()
@@ -94,8 +140,12 @@ bool Weather::thunder()
     return was;
 }
 
-void Weather::update(float seconds, const std::string& wanted)
+void Weather::update(float seconds, const std::string& wanted, float wantedHour)
 {
+    if (wantedHour >= 0.0f && wantedHour != hourOrder_) // la mission impose l'heure
+        hour_ = wantedHour;
+    hourOrder_ = wantedHour;
+    hour_ = std::fmod(hour_ + seconds * pace_ / 120.0f, 24.0f); // une journee en 48 minutes
     const auto random = [this] {
         seed_ = seed_ * 1664525u + 1013904223u;
         return static_cast<float>(seed_ >> 12) / 1048576.0f;
@@ -154,6 +204,7 @@ void Weather::update(float seconds, const std::string& wanted)
         look_.flash = 0.9f; // l'eclair tremble
     if (rumble_ >= 0.0f && (rumble_ -= seconds) < 0.0f)
         sound_ = true;
+    daylight();
 }
 
 }

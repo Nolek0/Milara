@@ -277,7 +277,27 @@ void Story::begin(int mission, const Now& now, Wishes& wishes)
     banner_ = item.at("title").get<std::string>();
     bannerTime_ = 4.5f;
     applyCast(item.value("cast", Json::array()));
+    things_.clear();
+    carrying_.clear();
+    for (const Json& thing : item.value("objects", Json::array()))
+        things_.push_back({thing.value("name", std::string()), point(thing), heading(thing)});
     enterStep(now, wishes);
+}
+
+void Story::handle(const Json& step)
+{
+    const std::string pick = step.value("pick", std::string());
+    if (!pick.empty()) {
+        things_.erase(std::remove_if(things_.begin(), things_.end(), [&](const Thing& t) { return t.name == pick; }), things_.end());
+        carrying_ = pick;
+    }
+    if (step.contains("drop")) {
+        const Json& drop = step.at("drop");
+        const std::string name = drop.value("name", carrying_);
+        if (name == carrying_)
+            carrying_.clear();
+        things_.push_back({name, point(drop), heading(drop)});
+    }
 }
 
 // Place les personnages. Les autres disparaissent si la liste commence par "seul".
@@ -432,8 +452,10 @@ void Story::nextStep(const Now& now, Wishes& wishes)
         return;
     for (std::size_t i = 1; i < people_->size(); ++i)
         (*people_)[i]->animator.talk(false);
-    ++step_;
     const Json& steps = missions_[static_cast<std::size_t>(mission_)].at("steps");
+    if (step_ < static_cast<int>(steps.size()))
+        handle(steps.at(static_cast<std::size_t>(step_)));
+    ++step_;
     if (step_ >= static_cast<int>(steps.size()))
         finish(now, wishes);
     else
@@ -452,6 +474,7 @@ void Story::finish(const Now& now, Wishes& wishes)
     bannerTime_ = 4.0f;
     mission_ = -1;
     step_ = 0;
+    carrying_.clear();
     objective_.clear();
     prompt_.clear();
     hasTarget_ = false;
@@ -702,6 +725,11 @@ Story::Wishes Story::update(const Now& now)
     Wishes wishes;
     wishes.music = missionText("musique");
     wishes.weather = missionText("meteo");
+    if (mission_ >= 0 && step_ >= 0) {
+        const Json& m = missions_[static_cast<std::size_t>(mission_)];
+        if (m.contains("heure") && m["heure"].is_number())
+            wishes.hour = m["heure"].get<float>();
+    }
     if (missions_.empty() || people_->empty())
         return wishes;
     clock_ += now.seconds;
@@ -809,7 +837,12 @@ Story::Wishes Story::update(const Now& now)
             return wishes;
         }
     }
-    if (pilot_ && hasTarget_ && (type == "go" || type == "use" || type == "talk" || (type == "drive" && !now.busy)) && stepTime_ > 0.0f && flat(now.luca, target_) > 1.5f) {
+    const bool show = pilot_ && type == "go" && !carrying_.empty() && stepTime_ < 2.5f; // essai : on voit Luca porter l'objet
+    if (show && stepTime_ > 1.2f && stepTime_ - now.seconds <= 1.2f) {
+        wishes.face = true; // il se retourne vers la camera
+        wishes.yaw = now.lucaYaw + 3.14159265f;
+    }
+    if (pilot_ && !show && hasTarget_ && (type == "go" || type == "use" || type == "talk" || (type == "drive" && !now.busy)) && stepTime_ > 0.0f && flat(now.luca, target_) > 1.5f) {
         wishes.move = true;
         wishes.to = target_ + glm::vec3(0.5f, 0.1f, 0.5f);
         wishes.yaw = now.lucaYaw;

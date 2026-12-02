@@ -57,6 +57,7 @@ public:
     void runOver(const glm::vec3& place, float yaw, float speed); // la voiture de Luca touche des passants
     bool wreckCar(unsigned id); // une voiture du trafic est percutee : elle quitte l'IA
     void blast(const glm::vec3& place, float power); // explosion : les passants fuient ou tombent
+    void setHour(float hour) { hour_ = hour; }
     void setWeather(int kind, float strength) { weather_.kind = static_cast<mai::Weather>(kind); weather_.intensity = strength; }
     int stars() const { return ready_ ? world_.wanted().level : 0; }
     int pedestrians() const { return shownPeople_; }
@@ -77,7 +78,7 @@ public:
     int drainEvents(mai::GameEvent* out, int maxCount) override;
 
 private:
-    static constexpr int kPeople = 36; // passants dessines au plus
+    static constexpr int kPeople = 44; // passants dessines au plus
     static constexpr int kSolidCars = 10;
 
     struct Body {
@@ -116,6 +117,7 @@ private:
     float milliseconds_ = 0.0f;
     float bumpWait_ = 0.0f;
     float share_ = 1.0f;  // part des passants a dessiner
+    float hour_ = 18.0f;
     float owed_ = 0.0f;   // temps que l'IA doit encore vivre
     int shownPeople_ = 0;
     int shownCars_ = 0;

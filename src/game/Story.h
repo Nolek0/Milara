@@ -80,6 +80,7 @@ public:
         bool hush = false;        // la phrase est coupee
         std::string music;        // musique voulue par la mission, vide : le jeu choisit
         std::string weather;      // meteo imposee, vide : la ville choisit
+        float hour = -1.0f;       // heure imposee au debut de la mission (21.5 : 21 h 30), -1 : libre
     };
 
     bool load(const mai::NavGraph* graph, const ClipSet* clips, std::vector<std::unique_ptr<Person>>* people, std::vector<CharacterModel*> extras);
@@ -104,6 +105,14 @@ public:
     std::string where() const;
     const std::string& objective() const { return objective_; }
     int step() const { return step_; }
+    // Objets de mission (plateau...) : poses quelque part, ou dans les mains de Luca.
+    struct Thing {
+        std::string name;
+        glm::vec3 place{0.0f};
+        float yaw = 0.0f;
+    };
+    const std::vector<Thing>& things() const { return things_; }
+    const std::string& carrying() const { return carrying_; }
 
 private:
     using Json = nlohmann::json;
@@ -135,6 +144,9 @@ private:
     Person* find(const std::string& name);
     const Person* find(const std::string& name) const;
     void notify(const std::string& text);
+    void handle(const Json& step); // "pick" et "drop" d'une etape finie
+    std::vector<Thing> things_;
+    std::string carrying_;
     void findWay(const Now& now);
     std::vector<int> open() const;                   // missions qu'on peut lancer
     void drawMap(const Window& window, const Now& now) const;

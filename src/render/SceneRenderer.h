@@ -73,6 +73,13 @@ public:
     // Objets en mouvement de cette image (voitures) : numero du modele d'objet, et place.
     // Charge et libere les morceaux autour de ce point. wait : attend que tout soit la.
     void stream(const glm::vec3& position, bool wait);
+    // Interieurs : quand Luca est dans une maison, seul le lieu autour est charge et dessine,
+    // le reste de la ville est libere (comme les interieurs des grands mondes ouverts).
+    bool indoorAt(const glm::vec3& position, glm::vec3& low, glm::vec3& high) const; // boite du lieu
+    void focus(const glm::vec3& low, const glm::vec3& high);
+    void unfocus();
+    bool focused() const { return focus_; }
+    bool inFocus(const glm::vec3& position, float radius = 0.0f) const;
     void draw(const View& view, const std::vector<BoxInstance>& boxes,
         const std::vector<BoxInstance>& characters, const std::vector<CharacterInstance*>& people, const Graphics& graphics,
         int outputWidth, int outputHeight, float scale);
@@ -123,6 +130,10 @@ private:
     };
 
     void unload(Placed& placed);
+    bool outside(const Placed& placed) const; // hors du lieu qu'on regarde
+    bool focus_ = false;
+    glm::vec3 focusLow_{0.0f};
+    glm::vec3 focusHigh_{0.0f};
     void readSight(Sight& sight);
     void testSight(Sight& sight, const glm::vec3& center, const glm::vec3& half);
     void findNear(const glm::vec3& eye);
@@ -217,6 +228,13 @@ private:
     bool prepass_ = true;
     Shader probe_;
     glm::vec4 planes_[6];
+    // Lampadaires proches : ils eclairent la rue la nuit.
+    static constexpr int kLamps = 12;
+    int lampModel_ = -1;
+    std::vector<std::pair<float, glm::vec3>> lampsNear_;
+    glm::vec4 lamps_[kLamps]{};
+    int lampCount_ = 0;
+    void sendLamps(Shader& shader) const;
     int loaded_ = 0;
     std::unique_ptr<ModelStreamer> streamer_;
     PostProcess post_;
