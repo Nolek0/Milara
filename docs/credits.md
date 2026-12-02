@@ -44,6 +44,6 @@
 
 ## Voix et musiques
 
-- **Voix** : générées avec ElevenLabs (https://elevenlabs.io), offre gratuite, usage non commercial.
+- **Voix** : générées avec ElevenLabs (https://elevenlabs.io), modèle Eleven v4, offre gratuite, usage non commercial. Voix de la bibliothèque : Adrien (Luca), Marie (Sofia), Eliott (Marco), Steeve (Don), Ilan (Enzo), Hugo (Dante), Emilie (télé), Aurore (téléphone). Découpage : `tools/decouper.py`.
 - **Musiques et bruitages** : originaux, calculés par `tools/musique.py` et `src/audio/Audio.cpp`.
 - **Villa Ferrante** : d'après le dossier de niveau fourni par Yrn.

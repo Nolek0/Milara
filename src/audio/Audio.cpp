@@ -254,8 +254,11 @@ std::shared_ptr<const SoundFile> Audio::file(const std::string& name)
 bool Audio::speak(const std::string& name, const glm::vec3& place, bool flat)
 {
     const auto sound = file("voix/" + name + ".son");
-    if (!sound)
+    if (!sound) {
+        log::info("Voix manquante : %s", name.c_str());
         return false;
+    }
+    log::info("Voix : %s", name.c_str());
     const std::lock_guard<std::mutex> lock(mutex_);
     voice_.start(sound, false);
     voiceFlat_ = flat;
