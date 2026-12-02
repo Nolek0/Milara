@@ -107,6 +107,37 @@ void CityMap::update(const Input& input, float seconds, const glm::vec3& luca)
     }
 }
 
+void CityMap::radar(ImDrawList* list, glm::vec2 middle, float radius, glm::vec2 luca, float cameraYaw, float pixelsPerMetre) const
+{
+    if (!texture_)
+        return;
+    const float c = std::cos(cameraYaw), s = std::sin(cameraYaw);
+    const glm::vec2 span = glm::vec2(static_cast<float>(width_), static_cast<float>(height_)) * step_;
+    const auto uv = [&](float ox, float oy) {
+        const float u = ox / pixelsPerMetre, v = -oy / pixelsPerMetre;
+        const glm::vec2 world = luca + glm::vec2(-u * c + v * s, u * s + v * c);
+        const glm::vec2 t = (world - corner_) / span;
+        return ImVec2(t.x, t.y);
+    };
+    constexpr int kSides = 56;
+    const ImU32 white = IM_COL32(255, 255, 255, 255);
+    list->PushTextureID(static_cast<ImTextureID>(static_cast<std::intptr_t>(texture_)));
+    list->PrimReserve(kSides * 3, kSides + 1);
+    const ImDrawIdx base = static_cast<ImDrawIdx>(list->_VtxCurrentIdx);
+    list->PrimWriteVtx({middle.x, middle.y}, uv(0.0f, 0.0f), white);
+    for (int i = 0; i < kSides; ++i) {
+        const float a = static_cast<float>(i) / kSides * 6.2831853f;
+        const float ox = std::cos(a) * radius, oy = std::sin(a) * radius;
+        list->PrimWriteVtx({middle.x + ox, middle.y + oy}, uv(ox, oy), white);
+    }
+    for (int i = 0; i < kSides; ++i) {
+        list->PrimWriteIdx(base);
+        list->PrimWriteIdx(static_cast<ImDrawIdx>(base + 1 + i));
+        list->PrimWriteIdx(static_cast<ImDrawIdx>(base + 1 + (i + 1) % kSides));
+    }
+    list->PopTextureID();
+}
+
 void CityMap::draw(const Window& window, const glm::vec3& luca, float yaw) const
 {
     ImDrawList* list = ImGui::GetForegroundDrawList();

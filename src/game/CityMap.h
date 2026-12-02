@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+struct ImDrawList;
+
 namespace milara {
 
 class Input;
@@ -23,6 +25,9 @@ public:
     void open(const glm::vec3& luca); // centre la carte sur Luca
     void update(const Input& input, float seconds, const glm::vec3& luca);
     void draw(const Window& window, const glm::vec3& luca, float yaw) const;
+
+    // Minicarte ronde : l'image de la ville tournee avec la camera (devant = en haut).
+    void radar(ImDrawList* list, glm::vec2 middle, float radius, glm::vec2 luca, float cameraYaw, float pixelsPerMetre) const;
 
     bool hasWaypoint() const { return waypoint_; }
     glm::vec2 waypoint() const { return mark_; }

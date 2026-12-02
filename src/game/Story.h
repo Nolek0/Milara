@@ -55,6 +55,8 @@ public:
         bool speaking = false;    // une voix parle encore
         bool voiced = false;      // la phrase en cours a une voix
         float mouth = 0.0f;
+        const class CityMap* map = nullptr; // image de la ville, pour la minicarte
+        float hour = 12.0f;
     };
     // Ce que l'histoire demande au jeu. Remis a zero a chaque image.
     struct Wishes {

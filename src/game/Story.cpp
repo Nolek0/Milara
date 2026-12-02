@@ -2,6 +2,8 @@
 
 #include "core/Log.h"
 #include "game/CityLife.h"
+#include "game/CityMap.h"
+#include "game/Hud.h"
 #include "platform/Input.h"
 #include "platform/Paths.h"
 #include "platform/Window.h"
@@ -10,6 +12,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -20,9 +23,9 @@ namespace milara {
 namespace {
 
 constexpr float kPi = 3.14159265f;
-constexpr ImU32 kWhite = IM_COL32(244, 241, 233, 255);
-constexpr ImU32 kGold = IM_COL32(255, 205, 92, 255);
-constexpr ImU32 kRed = IM_COL32(226, 70, 58, 255);
+constexpr ImU32 kWhite = hud::kWhite;
+constexpr ImU32 kGold = hud::kGold;
+constexpr ImU32 kRed = hud::kRed;
 constexpr ImU32 kShade = IM_COL32(10, 12, 18, 190);
 
 float flat(const glm::vec3& a, const glm::vec3& b)
@@ -41,7 +44,7 @@ std::string nice(const std::string& who)
 // La police du jeu ne connait que les lettres d'Europe de l'Ouest.
 std::string plain(std::string text)
 {
-    static const std::pair<const char*, const char*> swaps[] = {{"€", "EUR"}, {"œ", "oe"}, {"Œ", "Oe"}, {"—", "-"}, {"–", "-"}, {"’", "'"}, {"…", "..."}};
+    static const std::pair<const char*, const char*> swaps[] = {{"œ", "oe"}, {"Œ", "Oe"}, {"—", "-"}, {"–", "-"}, {"’", "'"}, {"…", "..."}};
     for (const auto& swap : swaps) {
         for (std::size_t at = text.find(swap.first); at != std::string::npos; at = text.find(swap.first, at))
             text.replace(at, std::char_traits<char>::length(swap.first), swap.second);
@@ -50,9 +53,11 @@ std::string plain(std::string text)
 }
 
 // Texte centre ; les mots entre * sont dores. Coupe en lignes.
-void centered(ImDrawList* list, const std::string& text, float x, float y, float size, float wide, ImU32 color)
+void centered(ImDrawList* list, const std::string& text, float x, float y, float size, float wide, ImU32 color, ImFont* font = nullptr)
 {
-    ImFont* font = ImGui::GetFont();
+    if (!font)
+        font = ImGui::GetFont();
+    const float k = size / 22.0f;
     struct Word {
         std::string text;
         bool gold;
@@ -96,8 +101,7 @@ void centered(ImDrawList* list, const std::string& text, float x, float y, float
         float at = x - total * 0.5f;
         const float row = y + static_cast<float>(r) * size * 1.25f - (static_cast<float>(rows.size()) - 1.0f) * size * 1.25f;
         for (const Word& w : rows[r]) {
-            list->AddText(font, size, {at + size * 0.06f, row + size * 0.06f}, IM_COL32(0, 0, 0, 200), w.text.c_str());
-            list->AddText(font, size, {at, row}, w.gold ? kGold : color, w.text.c_str());
+            hud::text(list, font, size, {at, row}, w.gold ? (color & IM_COL32_A_MASK) | (kGold & ~IM_COL32_A_MASK) : color, w.text.c_str(), k);
             at += width(w.text);
         }
     }
@@ -979,14 +983,11 @@ void Story::boxes(std::vector<BoxInstance>& out) const
 
 void Story::drawMap(const Window& window, const Now& now) const
 {
-    if (!graph_)
-        return;
     ImDrawList* list = ImGui::GetForegroundDrawList();
     const float k = static_cast<float>(window.height()) / 720.0f;
-    const ImVec2 low(26 * k, static_cast<float>(window.height()) - 196 * k);
-    const ImVec2 high(low.x + 232 * k, low.y + 168 * k);
-    const ImVec2 middle((low.x + high.x) * 0.5f, low.y + (high.y - low.y) * 0.60f);
-    const float zoom = (now.driving ? 0.62f : 1.05f) * k; // pixels par metre
+    const float radius = 84 * k;
+    const ImVec2 middle(34 * k + radius, static_cast<float>(window.height()) - 34 * k - radius);
+    const float zoom = (now.driving ? 0.30f : 0.52f) * k; // pixels par metre
     const float c = std::cos(now.cameraYaw);
     const float s = std::sin(now.cameraYaw);
     const auto at = [&](float x, float z) {
@@ -995,66 +996,70 @@ void Story::drawMap(const Window& window, const Now& now) const
         // devant la camera = vers le haut ; sa droite = (-cos, sin)
         return ImVec2(middle.x + (-dx * c + dz * s) * zoom, middle.y - (dx * s + dz * c) * zoom);
     };
-    list->AddRectFilled(low, high, IM_COL32(24, 28, 34, 215), 10 * k);
-    list->PushClipRect(low, high, true);
-    const float inView = 162.0f * k / zoom; // coin du cadre le plus loin
-    const float reach = inView;
-    const int sector = graph_->sectorOf({now.luca.x, now.luca.z});
-    if (sector >= 0) {
-        const int sx = sector % graph_->sectorsX;
-        const int sz = sector / graph_->sectorsX;
-        const int span = static_cast<int>(reach / mai::NavGraph::kSectorSize) + 1;
-        for (int z = std::max(sz - span, 0); z <= std::min(sz + span, graph_->sectorsZ - 1); ++z) {
-            for (int x = std::max(sx - span, 0); x <= std::min(sx + span, graph_->sectorsX - 1); ++x) {
-                const mai::Sector& area = graph_->sectors[static_cast<std::size_t>(z * graph_->sectorsX + x)];
-                for (std::uint32_t e = area.firstEdge; e < area.firstEdge + area.edgeCount; ++e) {
-                    const mai::NavEdge& edge = graph_->edges[e];
-                    const bool car = (edge.flags & mai::EdgeCars) != 0;
-                    const float wide = std::max((car ? edge.width : 2.5f) * zoom, 1.5f);
-                    for (std::uint32_t p = 0; p + 1 < edge.pointCount; ++p) {
-                        const mai::Vec2 a = graph_->points[edge.firstPoint + p];
-                        const mai::Vec2 b = graph_->points[edge.firstPoint + p + 1];
-                        const float nx = std::clamp(now.luca.x, std::min(a.x, b.x), std::max(a.x, b.x)) - now.luca.x;
-                        const float nz = std::clamp(now.luca.z, std::min(a.z, b.z), std::max(a.z, b.z)) - now.luca.z;
-                        if (nx * nx + nz * nz > inView * inView)
-                            continue;
-                        list->AddLine(at(a.x, a.z), at(b.x, b.z), car ? IM_COL32(120, 126, 136, 255) : IM_COL32(74, 78, 84, 255), wide);
-                    }
-                }
-            }
-        }
+    const auto inside = [&](ImVec2 p, float margin) {
+        const float dx = p.x - middle.x, dy = p.y - middle.y;
+        const float d = std::sqrt(dx * dx + dy * dy);
+        const float limit = radius - margin;
+        return d <= limit ? p : ImVec2(middle.x + dx / d * limit, middle.y + dy / d * limit);
+    };
+    // Ombre portee, fond, image de la ville tournee avec la camera.
+    list->AddCircleFilled({middle.x + 2 * k, middle.y + 4 * k}, radius + 7 * k, IM_COL32(0, 0, 0, 90), 64);
+    list->AddCircleFilled(middle, radius + 5 * k, IM_COL32(10, 12, 16, 235), 64);
+    if (now.map)
+        now.map->radar(list, {middle.x, middle.y}, radius, {now.luca.x, now.luca.z}, now.cameraYaw, zoom);
+    else
+        list->AddCircleFilled(middle, radius, IM_COL32(40, 44, 50, 255), 64);
+    // Le bord s'assombrit : la carte se fond dans l'anneau.
+    for (int i = 0; i < 4; ++i)
+        list->AddCircle(middle, radius - static_cast<float>(i) * 3.0f * k, IM_COL32(8, 10, 14, 120 - i * 28), 64, 3.2f * k);
+    // Chemin vers l'objectif.
+    for (std::size_t i = 0; i + 1 < way_.size(); ++i) {
+        const ImVec2 p = at(way_[i].x, way_[i].y), q = at(way_[i + 1].x, way_[i + 1].y);
+        const auto out = [&](ImVec2 v) { return std::hypot(v.x - middle.x, v.y - middle.y) > radius - 3 * k; };
+        if (out(p) && out(q))
+            continue;
+        list->AddLine(inside(p, 3 * k), inside(q, 3 * k), IM_COL32(40, 26, 0, 200), 7.0f * k);
+        list->AddLine(inside(p, 3 * k), inside(q, 3 * k), kGold, 4.0f * k);
     }
-    for (std::size_t i = 0; i + 1 < way_.size(); ++i)
-        list->AddLine(at(way_[i].x, way_[i].y), at(way_[i + 1].x, way_[i + 1].y), kGold, 5.0f * k);
-    list->PopClipRect();
     const auto marker = [&](const glm::vec3& place, ImU32 color, float size) {
-        ImVec2 p = at(place.x, place.z);
-        p.x = std::clamp(p.x, low.x + 9 * k, high.x - 9 * k);
-        p.y = std::clamp(p.y, low.y + 9 * k, high.y - 9 * k);
-        list->AddCircleFilled(p, size * k + 2 * k, IM_COL32(10, 10, 12, 255));
+        const ImVec2 p = inside(at(place.x, place.z), 9 * k);
+        list->AddCircleFilled(p, size * k + 2.2f * k, hud::kInk);
         list->AddCircleFilled(p, size * k, color);
     };
     if (mission_ < 0) {
         for (const int i : open()) {
             const Json& item = missions_[static_cast<std::size_t>(i)];
             if (item.contains("start"))
-                marker(point(item.at("start")), kRed, 7.0f);
+                marker(point(item.at("start")), kGold, 6.5f);
         }
     } else if (hasTarget_) {
-        marker(target_, kGold, 7.0f);
+        marker(target_, kGold, 7.5f);
+    }
+    if (now.map && now.map->hasWaypoint()) {
+        const glm::vec2 m = now.map->waypoint();
+        marker({m.x, 0.0f, m.y}, IM_COL32(176, 96, 236, 255), 6.0f);
     }
     for (const auto& foe : foes_) {
         if (!foe->down)
             marker(foe->place, kRed, 4.0f);
     }
-    const float a = now.lucaYaw - now.cameraYaw; // Luca, une fleche
+    // Luca : fleche blanche cerclee de noir.
+    const float a = now.lucaYaw - now.cameraYaw;
     const auto tip = [&](float turn, float r) { return ImVec2(middle.x - std::sin(a + turn) * r * k, middle.y - std::cos(a + turn) * r * k); };
-    list->AddTriangleFilled(tip(0.0f, 10.0f), tip(2.5f, 8.0f), tip(-2.5f, 8.0f), kWhite);
-    list->AddRect(low, high, IM_COL32(10, 12, 16, 255), 10 * k, 0, 3 * k);
-    // Sante, sous la carte.
-    const float y = high.y + 6 * k;
-    list->AddRectFilled({low.x, y}, {high.x, y + 9 * k}, IM_COL32(20, 22, 26, 220), 4 * k);
-    list->AddRectFilled({low.x, y}, {low.x + (high.x - low.x) * std::clamp(health_ / 100.0f, 0.0f, 1.0f), y + 9 * k}, health_ > 35.0f ? IM_COL32(96, 190, 110, 255) : kRed, 4 * k);
+    list->AddTriangleFilled(tip(0.0f, 12.0f), tip(2.45f, 9.5f), tip(-2.45f, 9.5f), hud::kInk);
+    list->AddTriangleFilled(tip(0.0f, 9.5f), tip(2.5f, 7.0f), tip(-2.5f, 7.0f), kWhite);
+    // Anneau : fin trait clair, sante sur la gauche (du bas vers le haut).
+    list->AddCircle(middle, radius + 1.5f * k, IM_COL32(255, 255, 255, 40), 64, 1.2f * k);
+    const float from = kPi * 0.62f, to = kPi * 1.38f;
+    const float life = std::clamp(health_ / 100.0f, 0.0f, 1.0f);
+    hud::arc(list, middle, radius + 11 * k, from, to, IM_COL32(10, 12, 16, 200), 7.0f * k);
+    if (life > 0.0f)
+        hud::arc(list, middle, radius + 11 * k, from, from + (to - from) * life, health_ > 35.0f ? hud::kGreen : kRed, 4.5f * k);
+    // Nord.
+    const ImVec2 north(middle.x - s * (radius + 1 * k), middle.y + c * (radius + 1 * k));
+    list->AddCircleFilled(north, 9.5f * k, IM_COL32(10, 12, 16, 240), 20);
+    const ImVec2 n = hud::measure(hud::title(), 12 * k, "N");
+    list->AddText(hud::title(), 12 * k, {north.x - n.x * 0.5f, north.y - n.y * 0.5f}, kWhite, "N");
 }
 
 void Story::draw(const Window& window, const Now& now) const
@@ -1065,12 +1070,16 @@ void Story::draw(const Window& window, const Now& now) const
     const float w = static_cast<float>(window.width());
     const float h = static_cast<float>(window.height());
     const float k = h / 720.0f;
-    ImFont* font = ImGui::GetFont();
-    if (pain_ > 0.0f)
-        list->AddRectFilled({0, 0}, {w, h}, IM_COL32(150, 10, 10, static_cast<int>(90.0f * pain_)));
+    ImFont* font = hud::body();
+    ImFont* big = hud::title();
+    if (pain_ > 0.0f) { // coups : les bords de l'ecran rougissent
+        const ImU32 red = IM_COL32(170, 10, 10, static_cast<int>(150.0f * pain_)), none = IM_COL32(170, 10, 10, 0);
+        list->AddRectFilledMultiColor({0, 0}, {w * 0.25f, h}, red, none, none, red);
+        list->AddRectFilledMultiColor({w * 0.75f, 0}, {w, h}, none, red, red, none);
+    }
     if (lost_ > 0.0f) {
         list->AddRectFilled({0, 0}, {w, h}, IM_COL32(20, 0, 0, static_cast<int>(std::min(lost_ * 120.0f, 220.0f))));
-        centered(list, "Luca est à terre", w * 0.5f, h * 0.45f, 46 * k, w, kRed);
+        centered(list, "LUCA EST À TERRE", w * 0.5f, h * 0.45f, 54 * k, w, kRed, big);
         return;
     }
     if (!black_.empty() || blackTime_ > 0.0f) {
@@ -1078,68 +1087,132 @@ void Story::draw(const Window& window, const Now& now) const
         const float out = std::clamp(blackTime_ / 0.6f, 0.0f, 1.0f);
         list->AddRectFilled({0, 0}, {w, h}, IM_COL32(0, 0, 0, static_cast<int>(255.0f * (in < 1.0f && step_ > 0 ? in : 1.0f) * (blackTime_ < 0.6f ? out : 1.0f))));
         if (in >= 1.0f && blackTime_ > 0.5f)
-            centered(list, black_, w * 0.5f, h * 0.48f, 30 * k, w * 0.7f, kWhite);
+            centered(list, black_, w * 0.5f, h * 0.48f, 28 * k, w * 0.7f, kWhite);
         return;
     }
     const bool talking = line_ < lines_.size() && mission_ >= 0 && (stepNow().value("type", std::string()) == "scene" || stepTime_ < 0.0f);
-    if (talking) { // bandes de cinema
-        list->AddRectFilled({0, 0}, {w, 62 * k}, IM_COL32(0, 0, 0, 255));
-        list->AddRectFilled({0, h - 62 * k}, {w, h}, IM_COL32(0, 0, 0, 255));
+    if (talking) { // bandes de cinema, sous-titre, nom en or
+        list->AddRectFilled({0, 0}, {w, 58 * k}, IM_COL32(0, 0, 0, 255));
+        list->AddRectFilled({0, h - 58 * k}, {w, h}, IM_COL32(0, 0, 0, 255));
         const Line& line = lines_[line_];
-        const std::string name = nice(line.who);
-        centered(list, "*" + name + "* : " + line.text, w * 0.5f, h - 92 * k, 23 * k, w * 0.74f, kWhite);
-        list->AddText(font, 15 * k, {w - 300 * k, h - 40 * k}, IM_COL32(180, 180, 180, 255), "A : suite     maintiens B : passer");
-        if (skip_ > 0.0f) {
-            const ImVec2 at(w - 330 * k, h - 32 * k);
-            list->PathArcTo(at, 12 * k, -kPi * 0.5f, -kPi * 0.5f + 2.0f * kPi * std::min(skip_, 1.0f), 32);
-            list->PathStroke(kGold, 0, 4 * k);
-        }
+        centered(list, "*" + nice(line.who) + "*   " + line.text, w * 0.5f, h - 96 * k, 22 * k, w * 0.70f, kWhite);
+        float x = w - 30 * k;
+        const auto key = [&](const char* name, const char* what) {
+            const float tw = hud::measure(font, 14 * k, what).x;
+            x -= tw;
+            list->AddText(font, 14 * k, {x, h - 37 * k}, hud::kSoft, what);
+            x -= 10 * k;
+            const float bw = 24.0f * k;
+            const ImVec2 c(x - bw * 0.5f, h - 29 * k);
+            hud::button(list, c, name, k);
+            if (name[0] == 'B' && skip_ > 0.0f)
+                hud::arc(list, c, 16.5f * k, -kPi * 0.5f, -kPi * 0.5f + 2.0f * kPi * std::min(skip_, 1.0f), kGold, 3.0f * k);
+            x -= bw + 26 * k;
+        };
+        key("B", "Maintenir : passer");
+        key("A", "Suite");
         return;
     }
     drawMap(window, now);
-    // Argent, en haut a droite.
+
+    // En haut a droite : l'heure, l'argent, les etoiles.
+    const float right = w - 32 * k;
     char text[64];
-    std::snprintf(text, sizeof(text), "%d EUR", money_);
-    const float size = 26 * k;
-    const float wide = font->CalcTextSizeA(size, 10000.0f, 0.0f, text).x;
-    list->AddText(font, size, {w - wide - 26 * k + 2, 22 * k + 2}, IM_COL32(0, 0, 0, 220), text);
-    list->AddText(font, size, {w - wide - 26 * k, 22 * k}, IM_COL32(150, 220, 140, 255), text);
+    const int minutes = static_cast<int>(now.hour * 60.0f) % (24 * 60);
+    std::snprintf(text, sizeof(text), "%02d:%02d", minutes / 60, minutes % 60);
+    ImVec2 t = hud::measure(font, 17 * k, text);
+    hud::text(list, font, 17 * k, {right - t.x, 24 * k}, hud::kSoft, text, k);
+    std::snprintf(text, sizeof(text), "%d", money_);
+    t = hud::measure(big, 34 * k, text);
+    const ImVec2 euro = hud::measure(big, 24 * k, "€");
+    hud::text(list, big, 34 * k, {right - t.x, 44 * k}, kWhite, text, k);
+    hud::text(list, big, 24 * k, {right - t.x - euro.x - 5 * k, 53 * k}, hud::kGreen, "€", k);
     if (now.life && now.life->stars() > 0) {
+        const bool flash = static_cast<int>(ImGui::GetTime() * 3.0) % 2 == 0;
         for (int i = 0; i < 5; ++i) {
-            const ImVec2 p(w - 40 * k - 26 * k * static_cast<float>(i), 66 * k);
-            list->AddCircleFilled(p, 9 * k, i < now.life->stars() ? IM_COL32(90, 150, 255, 255) : IM_COL32(40, 44, 54, 200));
+            const ImVec2 p(right - 11 * k - 27 * k * static_cast<float>(i), 102 * k);
+            if (4 - i < now.life->stars())
+                hud::star(list, p, 12 * k, flash ? kWhite : hud::kBlue, hud::kInk, k);
+            else
+                hud::star(list, p, 10 * k, IM_COL32(20, 22, 28, 150), IM_COL32(255, 255, 255, 70), k);
         }
     }
+
+    // En voiture : compteur rond en bas a droite.
     if (now.driving) {
-        std::snprintf(text, sizeof(text), "%d km/h", static_cast<int>(now.speed * 3.6f + 0.5f));
-        list->AddText(font, 30 * k, {w - 170 * k, h - 92 * k}, IM_COL32(0, 0, 0, 220), text);
-        list->AddText(font, 30 * k, {w - 172 * k, h - 94 * k}, kWhite, text);
-    }
-    if (!objective_.empty())
-        centered(list, objective_, w * 0.5f, h - 74 * k, 25 * k, w * 0.56f, kWhite);
-    if (!prompt_.empty()) {
-        centered(list, prompt_, w * 0.5f, h * 0.66f, 24 * k, w * 0.6f, kWhite);
-        if (hold_ > 0.0f && hold_ < 1.0f) {
-            list->PathArcTo({w * 0.5f, h * 0.66f + 52 * k}, 18 * k, -kPi * 0.5f, -kPi * 0.5f + 2.0f * kPi * hold_, 32);
-            list->PathStroke(kGold, 0, 5 * k);
+        const ImVec2 dial(w - 110 * k, h - 104 * k);
+        const float r = 68 * k;
+        const float kmh = now.speed * 3.6f;
+        list->AddCircleFilled({dial.x + 2 * k, dial.y + 4 * k}, r + 6 * k, IM_COL32(0, 0, 0, 80), 56);
+        list->AddCircleFilled(dial, r + 4 * k, hud::kCard, 56);
+        const float from = kPi * 0.75f, to = kPi * 2.25f;
+        hud::arc(list, dial, r - 8 * k, from, to, IM_COL32(255, 255, 255, 34), 6.0f * k);
+        const float part = std::clamp(kmh / 240.0f, 0.0f, 1.0f);
+        if (part > 0.003f)
+            hud::arc(list, dial, r - 8 * k, from, from + (to - from) * part, kmh > 160.0f ? kRed : kGold, 6.0f * k);
+        for (int i = 0; i <= 12; ++i) { // graduations tous les 20 km/h
+            const float a = from + (to - from) * static_cast<float>(i) / 12.0f;
+            const float in = i % 3 == 0 ? r - 24 * k : r - 19 * k;
+            list->AddLine({dial.x + std::cos(a) * in, dial.y + std::sin(a) * in}, {dial.x + std::cos(a) * (r - 15 * k), dial.y + std::sin(a) * (r - 15 * k)},
+                IM_COL32(255, 255, 255, i % 3 == 0 ? 160 : 70), (i % 3 == 0 ? 2.0f : 1.2f) * k);
         }
+        std::snprintf(text, sizeof(text), "%d", static_cast<int>(kmh + 0.5f));
+        t = hud::measure(big, 36 * k, text);
+        hud::text(list, big, 36 * k, {dial.x - t.x * 0.5f, dial.y - t.y * 0.62f}, kWhite, text, k);
+        t = hud::measure(font, 13 * k, "KM/H");
+        list->AddText(font, 13 * k, {dial.x - t.x * 0.5f, dial.y + 16 * k}, hud::kSoft, "KM/H");
     }
+
+    // Objectif : en bas, au centre, mots importants en or.
+    if (!objective_.empty())
+        centered(list, objective_, w * 0.5f, h - 70 * k, 23 * k, w * 0.52f, kWhite);
+    if (!prompt_.empty())
+        hud::prompt(list, prompt_, w * 0.5f, h * 0.66f, k, hold_);
+    // Aide : carte en haut a gauche, liseré or.
     if (hintTime_ > 0.0f && !hint_.empty()) {
-        const float ws = font->CalcTextSizeA(20 * k, 10000.0f, 0.0f, hint_.c_str()).x;
-        list->AddRectFilled({26 * k, 190 * k}, {26 * k + ws + 28 * k, 232 * k}, kShade, 8 * k);
-        list->AddText(font, 20 * k, {40 * k, 201 * k}, kWhite, hint_.c_str());
+        const float show = std::min(hintTime_ / 0.4f, 1.0f);
+        const ImVec2 ts = hud::measure(font, 17 * k, hint_.c_str());
+        const ImVec2 low(30 * k - (1.0f - show) * 40 * k, 30 * k), high(low.x + ts.x + 40 * k, low.y + ts.y + 26 * k);
+        hud::card(list, low, high, k);
+        list->AddRectFilled({low.x, low.y + 6 * k}, {low.x + 4 * k, high.y - 6 * k}, kGold, 2 * k);
+        list->AddText(font, 17 * k, {low.x + 22 * k, low.y + 13 * k}, kWhite, hint_.c_str());
     }
+    // Gains et messages : a droite, sous l'argent, glissent depuis le bord.
     for (std::size_t i = 0; i < notes_.size(); ++i) {
         const std::string& note = notes_[i].first;
-        const float ws = font->CalcTextSizeA(21 * k, 10000.0f, 0.0f, note.c_str()).x;
-        const float y = h - 150 * k - 50 * k * static_cast<float>(i);
-        list->AddRectFilled({w - ws - 60 * k, y}, {w - 26 * k, y + 42 * k}, kShade, 8 * k);
-        list->AddText(font, 21 * k, {w - ws - 43 * k, y + 10 * k}, kGold, note.c_str());
+        const ImVec2 ts = hud::measure(big, 20 * k, note.c_str());
+        const float y = 136 * k + 46 * k * static_cast<float>(i);
+        const float slide = (1.0f - std::clamp((5.0f - notes_[i].second) / 0.3f, 0.0f, 1.0f)) * 60 * k;
+        const ImVec2 low(right - ts.x - 34 * k + slide, y);
+        hud::card(list, low, {right + slide, y + 38 * k}, k);
+        list->AddRectFilled({right - 4 * k + slide, y + 6 * k}, {right + slide, y + 32 * k}, kGold, 2 * k);
+        list->AddText(big, 20 * k, {low.x + 14 * k, y + 8 * k}, note[0] == '-' ? kRed : kGold, note.c_str());
     }
+    // Titre de mission ou « Mission reussie » : grand, entre deux filets.
     if (bannerTime_ > 0.0f) {
-        const float show = std::min({bannerTime_ / 0.6f, 1.0f});
-        list->AddRectFilled({0, h * 0.30f}, {w, h * 0.30f + 84 * k}, IM_COL32(0, 0, 0, static_cast<int>(150.0f * show)));
-        centered(list, banner_, w * 0.5f, h * 0.30f + 20 * k, 42 * k, w, IM_COL32(255, 205, 92, static_cast<int>(255.0f * show)));
+        const float show = std::min(bannerTime_ / 0.6f, 1.0f);
+        const int a = static_cast<int>(255.0f * show);
+        std::string upper = banner_;
+        for (std::size_t i = 0; i < upper.size(); ++i) { // majuscules, accents compris (é -> É)
+            const unsigned char ch = static_cast<unsigned char>(upper[i]);
+            if (ch == 0xC3 && i + 1 < upper.size()) {
+                const unsigned char next = static_cast<unsigned char>(upper[i + 1]);
+                if (next >= 0xA0 && next <= 0xBE && next != 0xB7)
+                    upper[i + 1] = static_cast<char>(next - 0x20);
+                ++i;
+            } else
+                upper[i] = static_cast<char>(std::toupper(ch));
+        }
+        const float size = 50 * k;
+        const ImVec2 ts = hud::measure(big, size, upper.c_str());
+        const float y = h * 0.30f;
+        const ImU32 band = IM_COL32(0, 0, 0, static_cast<int>(110.0f * show)), none = IM_COL32(0, 0, 0, 0);
+        list->AddRectFilledMultiColor({0, y - 30 * k}, {w * 0.5f, y + ts.y + 30 * k}, none, band, band, none);
+        list->AddRectFilledMultiColor({w * 0.5f, y - 30 * k}, {w, y + ts.y + 30 * k}, band, none, none, band);
+        hud::text(list, big, size, {(w - ts.x) * 0.5f, y}, IM_COL32(255, 196, 72, a), upper.c_str(), k);
+        const float line = ts.x * 0.5f + 28 * k;
+        list->AddLine({w * 0.5f - line - 80 * k, y + ts.y * 0.55f}, {w * 0.5f - line, y + ts.y * 0.55f}, IM_COL32(255, 255, 255, a / 2), 2 * k);
+        list->AddLine({w * 0.5f + line, y + ts.y * 0.55f}, {w * 0.5f + line + 80 * k, y + ts.y * 0.55f}, IM_COL32(255, 255, 255, a / 2), 2 * k);
     }
 }
 

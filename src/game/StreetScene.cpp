@@ -1,4 +1,5 @@
 #include "game/StreetScene.h"
+#include "game/Hud.h"
 
 #include "core/Profile.h"
 #include "core/FrameStats.h"
@@ -211,6 +212,8 @@ Story::Now StreetScene::storyNow(const Input& input, float seconds)
     now.speaking = audio_.speaking();
     now.voiced = voiced_;
     now.mouth = audio_.mouth();
+    now.map = map_.ready() ? &map_ : nullptr;
+    now.hour = weather_.hour();
     if (fleet_.driving()) {
         const Vehicle& car = *fleet_.car();
         now.driving = true;
@@ -793,7 +796,7 @@ void StreetScene::drawHud(const Window& window, const FrameStats& stats, const H
     char line[96]; // pendant le developpement : de quoi lire une photo de l'ecran
     std::snprintf(line, sizeof(line), "%.0f FPS  calcul %.0f  image %.0f  %dp  q%d", static_cast<double>(stats.fps()), static_cast<double>(stats.averageWorkMs()), static_cast<double>(info.gpuMs),
         renderer_.renderHeight(), qualityLevel_);
-    list->AddText(ImGui::GetFont(), 15 * scale, {10 * scale, 6 * scale}, IM_COL32(200, 230, 200, 170), line);
+    list->AddText(ImGui::GetFont(), 12 * scale, {10 * scale, 4 * scale}, IM_COL32(200, 230, 200, 110), line);
     if (doorFade_ > 0.0f) { // porte d'une maison : fondu au noir
         const float w = static_cast<float>(window.width()), h = static_cast<float>(window.height());
         const int alpha = static_cast<int>(255.0f * std::min(doorFade_, 1.0f));
@@ -804,11 +807,8 @@ void StreetScene::drawHud(const Window& window, const FrameStats& stats, const H
     if (!storyOn_)
         return;
     story_.draw(window, now_);
-    if (!fleet_.hint().empty() && !wishes_.lock) {
-        const float size = 22 * scale;
-        const float wide = ImGui::GetFont()->CalcTextSizeA(size, 10000.0f, 0.0f, fleet_.hint().c_str()).x;
-        list->AddText(ImGui::GetFont(), size, {(static_cast<float>(window.width()) - wide) * 0.5f, 470 * scale}, IM_COL32(255, 240, 205, 255), fleet_.hint().c_str());
-    }
+    if (!fleet_.hint().empty() && !wishes_.lock)
+        hud::prompt(list, fleet_.hint(), static_cast<float>(window.width()) * 0.5f, 478 * scale, scale);
 }
 
 void StreetScene::openMap()
