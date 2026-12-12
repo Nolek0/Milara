@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <set>
 #include <vector>
 
 #ifdef __SWITCH__
@@ -152,12 +153,6 @@ bool hashFile(const std::string& path, Sha256& sha, const std::atomic<bool>& can
     return !cancel;
 }
 
-std::string hashOf(const std::string& path, const std::atomic<bool>& cancel)
-{
-    Sha256 sha;
-    return hashFile(path, sha, cancel) ? sha.hex() : std::string();
-}
-
 void makeParents(const std::string& path)
 {
     for (std::size_t at = path.find('/', path.find(":/") == std::string::npos ? 1 : path.find(":/") + 2);
@@ -220,7 +215,17 @@ struct Entry {
     std::uint64_t size = 0;
     std::string url;          // le paquet qui contient le fichier
     std::uint64_t offset = 0; // place du fichier dans le paquet
+    bool replace = false;     // une ancienne version est sur la carte : passer par un .part
 };
+
+// Cree les dossiers d'un chemin, une seule fois chacun (chaque appel a la carte coute cher).
+void makeParentsOnce(const std::string& path, std::set<std::string>& made)
+{
+    const std::size_t slash = path.rfind('/');
+    if (slash == std::string::npos || !made.insert(path.substr(0, slash)).second)
+        return;
+    makeParents(path);
+}
 
 }
 
@@ -588,25 +593,24 @@ void Updater::run()
         nlohmann::json fresh = nlohmann::json::object();
         std::vector<Entry> needed;
         std::uint64_t total = 0;
-        for (const Entry& entry : entries) {
-            const std::string place = config_.root + entry.path;
-            const long long size = fileSize(place);
-            bool same = size >= 0 && static_cast<std::uint64_t>(size) == entry.size;
-            if (same && local.value(entry.path, "") != entry.sha)
-                same = hashOf(place, cancel_) == entry.sha; // pas note, ou note autrement
-            if (cancel_)
-                return set(State::Cancelled);
-            if (++checked % 50 == 0) {
+        // La liste de la carte fait foi : aucun acces a la carte pour les fichiers
+        // deja notes avec la bonne empreinte (sinon 8 000 acces, tres lents sur Switch).
+        for (Entry entry : entries) {
+            const std::string noted = local.value(entry.path, "");
+            if (++checked % 500 == 0) {
                 std::lock_guard<std::mutex> lock(mutex_);
                 progress_.files = checked;
             }
-            if (same) {
+            if (noted == entry.sha) {
                 fresh[entry.path] = entry.sha;
-            } else {
-                needed.push_back(entry);
-                total += entry.size;
+                continue;
             }
+            entry.replace = !noted.empty(); // ancienne version notee : on la garde jusqu'a la fin
+            needed.push_back(entry);
+            total += entry.size;
         }
+        if (cancel_)
+            return set(State::Cancelled);
         if (needed.empty()) {
             if (fresh != local)
                 writeText(manifestPath, fresh.dump(1));
@@ -634,16 +638,17 @@ void Updater::run()
         // 4. Telechargement dans des fichiers .part, verifies un par un. Les
         //    fichiers qui se suivent dans un paquet viennent d'une seule demande.
         //    Un .part deja commence (coupure precedente) reprend ou il en etait.
+        std::set<std::string> madeDirs;
         std::vector<const Entry*> pending;
         for (const Entry& entry : needed)
             pending.push_back(&entry);
         constexpr std::uint64_t kRunBytes = 64ull << 20;
-        // Progres d'un essai : moins de fichiers restants, ou des .part plus longs.
-        const auto partBytes = [&](const std::vector<const Entry*>& list) {
-            std::uint64_t sum = 0;
-            for (const Entry* entry : list)
-                sum += static_cast<std::uint64_t>(std::max(0LL, fileSize(config_.root + entry->path + ".part")));
-            return sum;
+        // Progres d'un essai : moins de fichiers restants, ou le premier plus avance.
+        const auto partBytes = [&](const std::vector<const Entry*>& list) -> std::uint64_t {
+            if (list.empty())
+                return 0;
+            const Entry* entry = list.front();
+            return static_cast<std::uint64_t>(std::max(0LL, fileSize(config_.root + entry->path + (entry->replace ? ".part" : ""))));
         };
         int stalls = 0; // essais de suite sans progres
         for (int attempt = 0; stalls < 4 && !pending.empty() && !cancel_; ++attempt) {
@@ -660,7 +665,8 @@ void Updater::run()
                 do {
                     Target target;
                     target.entry = pending[at];
-                    target.part = config_.root + pending[at]->path + ".part";
+                    // Fichier nouveau : ecrit directement a sa place, sans renommage.
+                    target.part = config_.root + pending[at]->path + (pending[at]->replace ? ".part" : "");
                     bytes += pending[at]->size;
                     run.push_back(std::move(target));
                     ++at;
@@ -669,7 +675,6 @@ void Updater::run()
 
                 // Le premier fichier peut reprendre un .part commence.
                 Target& first = run.front();
-                makeParents(first.part);
                 long long have = fileSize(first.part);
                 if (have > 0 && (static_cast<std::uint64_t>(have) > first.entry->size || !hashFile(first.part, first.sha, cancel_))) {
                     std::remove(first.part.c_str());
@@ -678,7 +683,7 @@ void Updater::run()
                 }
                 first.written = have > 0 ? static_cast<std::uint64_t>(have) : 0;
                 for (Target& t : run)
-                    makeParents(t.part);
+                    makeParentsOnce(t.part, madeDirs);
                 first.file = std::fopen(first.part.c_str(), first.written > 0 ? "ab" : "wb");
                 if (!first.file)
                     return set(State::Failed, "Écriture impossible sur la carte SD.");
@@ -740,7 +745,7 @@ void Updater::run()
         set(State::Installing);
         for (const Entry& entry : needed) {
             const std::string place = config_.root + entry.path;
-            if (!replaceFile(place + ".part", place))
+            if (entry.replace && !replaceFile(place + ".part", place))
                 return set(State::Failed, "Remplacement impossible : " + entry.path + ".");
             fresh[entry.path] = entry.sha;
         }

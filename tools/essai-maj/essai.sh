@@ -63,8 +63,8 @@ echo "6. Serveur qui ignore les plages : marche quand meme"
 rm -rf "$work/sd"; serve "$pub" --sans-plage; run; expect Ready "installation"; same "$b" "fichiers identiques"
 echo "7. Paquet abime sur le serveur : refuse, l'ancienne version reste"
 rm -rf "$work/sd"; cp -R "$work/sd-a" "$work/sd"; serve "$pub" --abime; run; expect Failed "fichier abime refuse"; same "$a" "ancienne version intacte"
-echo "8. Installation a la main sans manifest.json : verifie sans retelecharger"
-rm -rf "$work/sd"; mkdir -p "$work/sd"; cp -R "$b/switch" "$work/sd/"; serve "$pub"; run; expect UpToDate "reconnu a jour"
+echo "8. Installation a la main sans manifest.json : tout est retelecharge, par securite"
+rm -rf "$work/sd"; mkdir -p "$work/sd"; cp -R "$b/switch" "$work/sd/"; serve "$pub"; run; expect Ready "reinstalle"; same "$b" "fichiers identiques"
 [ -f "$work/sd/switch/Milara/manifest.json" ] && echo "  OK   manifest.json ecrit" || { echo "  RATE manifest.json"; fails=$((fails + 1)); }
 
 echo; [ $fails = 0 ] && echo "Tout est bon." || echo "$fails essai(s) rate(s)."
