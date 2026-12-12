@@ -28,6 +28,7 @@ namespace {
 
 constexpr const char* kNro = "sdmc:/switch/Milara/milara.nro";
 constexpr const char* kKey = "sdmc:/switch/Milara/cle-github.txt";
+constexpr const char* kDefaultRepo = "Nolek0/Milara";
 const ImU32 kWhite = IM_COL32(244, 245, 248, 255);
 const ImU32 kGrey = IM_COL32(170, 176, 190, 255);
 const ImU32 kGoldColor = IM_COL32(232, 186, 92, 255);
@@ -163,9 +164,14 @@ UpdateOutcome runUpdateScreen(Window& window, Input& input, DebugMenu& menu, Con
 {
     if (!paths::onSd())
         return UpdateOutcome::Play; // NSP : les donnees sont dans le jeu
-    const auto config = nlohmann::json::parse(readAll(paths::asset("config/mise-a-jour.json")), nullptr, false);
-    if (!config.is_object() || !config.value("actif", true) || config.value("depot", "").empty())
+    // Sans fichier de reglage (donnees d'une version plus ancienne), le depot par defaut.
+    auto config = nlohmann::json::parse(readAll(paths::asset("config/mise-a-jour.json")), nullptr, false);
+    if (!config.is_object())
+        config = nlohmann::json::object();
+    if (!config.value("actif", true))
         return UpdateOutcome::Play;
+    if (config.value("depot", "").empty())
+        config["depot"] = kDefaultRepo;
     if (!Updater::online()) {
         log::info("Mise a jour : console hors ligne");
         return UpdateOutcome::Play;
