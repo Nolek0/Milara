@@ -3,6 +3,7 @@
   {
    "id": "prologue", "title": "La dernière course", "kind": "histoire", "meteo": "orage", "heure": 21.5, "musique": "famille", "auto": true, "reward": 0, "next": "planque",
    "start": {"place": "villa_ferrante", "point": "portail"},
+   "reste_dedans": {"place": "villa_ferrante", "jusqu_a": "drive", "retour": "entree", "delai": 8, "texte": "Retourne dans la *villa* : ce soir, ta place est avec la famille."},
    "objects": [{"name": "plateau", "place": "villa_ferrante", "point": "plateau_ilot", "yaw": 90}],
    "cast": ["seul",
     {"who": "sofia", "place": "villa_ferrante", "point": "cuisine", "offset": [0, 3.4], "yaw": 180, "idle": "breathing idle"},

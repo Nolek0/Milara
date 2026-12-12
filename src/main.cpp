@@ -14,6 +14,7 @@
 #include "platform/Input.h"
 #include "platform/Paths.h"
 #include "game/Vehicle.h"
+#include "platform/Crash.h"
 #include "platform/UpdateScreen.h"
 #include "platform/Window.h"
 #include "render/GpuTimer.h"
@@ -32,6 +33,7 @@
 #include <fstream>
 #include <memory>
 #include <string>
+#include <imgui.h>
 #include <vector>
 
 using namespace milara;
@@ -87,6 +89,35 @@ void saveReport(const Benchmark& benchmark)
     }
 }
 
+// Ecran de chargement : le nom du jeu, une barre et ce qui se charge, au lieu d'une image figee.
+void drawLoading(Window& window, DebugMenu& ui, float part, const char* what)
+{
+    window.updateSize();
+    window.acquire();
+    if (ui.beginFrame()) {
+        ImDrawList* list = ImGui::GetBackgroundDrawList();
+        const ImVec2 size = ImGui::GetIO().DisplaySize;
+        const float k = size.y / 720.0f;
+        const float cx = size.x * 0.5f;
+        ImFont* body = ImGui::GetFont();
+        ImFont* bold = DebugMenu::title() ? DebugMenu::title() : body;
+        list->AddRectFilledMultiColor({0, 0}, size, IM_COL32(16, 20, 32, 255), IM_COL32(16, 20, 32, 255),
+            IM_COL32(6, 8, 14, 255), IM_COL32(6, 8, 14, 255));
+        const char* name = "MILARA";
+        const ImVec2 t = bold->CalcTextSizeA(72.0f * k, 10000.0f, 0.0f, name);
+        list->AddText(bold, 72.0f * k, {cx - t.x * 0.5f, 170.0f * k}, IM_COL32(244, 245, 248, 255), name);
+        list->AddLine({cx - 60 * k, 262 * k}, {cx + 60 * k, 262 * k}, IM_COL32(232, 186, 92, 255), 2.0f * k);
+        const ImVec2 a(cx - 300 * k, 520 * k), b(cx + 300 * k, 528 * k);
+        list->AddRectFilled(a, b, IM_COL32(255, 255, 255, 30), 4 * k);
+        list->AddRectFilled(a, {a.x + (b.x - a.x) * std::clamp(part, 0.0f, 1.0f), b.y}, IM_COL32(232, 186, 92, 255), 4 * k);
+        const std::string line = std::string("Chargement : ") + what + "…";
+        const ImVec2 u = body->CalcTextSizeA(22.0f * k, 10000.0f, 0.0f, line.c_str());
+        list->AddText(body, 22.0f * k, {cx - u.x * 0.5f, 548 * k}, IM_COL32(170, 176, 190, 255), line.c_str());
+        ui.endFrame();
+    }
+    window.present();
+}
+
 void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, const Settings& settings,
     const Options& options)
 {
@@ -95,7 +126,21 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
     gameplay.load(paths::asset("config/gameplay.json"));
     Vehicle::jolt = gameplay.cars.jolt;
     auto scene = std::make_unique<StreetScene>();
-    const bool sceneReady = scene->init(gameplay);
+    // Ecran de chargement : redessine entre deux etapes, au plus 20 fois par seconde.
+    Uint64 drawn = 0;
+    float shownPart = 0.0f;
+    const auto loading = [&](float part, const char* what) {
+        const Uint64 now = SDL_GetPerformanceCounter();
+        if (drawn != 0 && part < 1.0f && now - drawn < SDL_GetPerformanceFrequency() / 20)
+            return;
+        drawn = now;
+        shownPart = std::max(shownPart, part);
+        SDL_Event event;
+        while (SDL_PollEvent(&event))
+            input.handleEvent(event);
+        drawLoading(window, ui, shownPart, what);
+    };
+    const bool sceneReady = scene->init(gameplay, loading);
     if (!sceneReady)
         log::error("Scene 3D indisponible");
 
@@ -401,8 +446,10 @@ int main(int argc, char** argv)
     const bool pathsReady = paths::init();
     log::open();
     log::info("Milara demarre (%s)", argc > 0 && argv[0] ? argv[0] : "?");
+    const std::string crashNote = crash::start();
     if (argc >= 2 && std::strcmp(argv[1], "--self-test") == 0) {
         const int failures = selfTest();
+        crash::stop();
         log::close();
         paths::shutdown();
         return failures == 0 ? 0 : 1;
@@ -433,6 +480,8 @@ int main(int argc, char** argv)
             input.init(settings.stickDeadzone);
             if (!menu.init(window))
                 log::error("Texte a l'ecran indisponible");
+            if (crashNote.rfind("Le dernier lancement a plant", 0) == 0) // un vrai plantage, avec son code
+                showNotice(window, input, menu, crashNote);
             // Au lancement : mise a jour par Internet si la console est en ligne.
             if (runUpdateScreen(window, input, menu, console) == UpdateOutcome::Play)
                 runLoop(window, console, input, menu, settings, options);
@@ -446,6 +495,7 @@ int main(int argc, char** argv)
     }
 
     log::info("Milara s'arrete (code %d)", result);
+    crash::stop();
     log::close();
     paths::shutdown();
     return result;

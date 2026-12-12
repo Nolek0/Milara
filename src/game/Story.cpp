@@ -129,6 +129,10 @@ bool Story::load(const mai::NavGraph* graph, const ClipSet* clips, std::vector<s
             place.center = vector(item.at("center"));
             for (const auto& p : item.at("points").items())
                 place.points[p.key()] = vector(p.value());
+            if (item.contains("rooms")) {
+                for (const Json& r : item.at("rooms"))
+                    place.rooms.push_back({vector(r.at("center")), {r.at("half").at(0).get<float>(), r.at("half").at(1).get<float>()}, r.value("height", 3.0f)});
+            }
             places_[place.name] = place;
         }
         std::ifstream story(paths::asset("story/histoire.json"));
@@ -275,6 +279,8 @@ bool Story::start(const std::string& id)
 
 void Story::begin(int mission, const Now& now, Wishes& wishes)
 {
+    armed_ = false;
+    outside_ = 0.0f;
     mission_ = mission;
     step_ = 0;
     const Json& item = missions_[static_cast<std::size_t>(mission)];
@@ -724,6 +730,61 @@ void Story::findWay(const Now& now)
     way_.push_back({target_.x, target_.z});
 }
 
+void Story::keepInside(const Now& now, Wishes& wishes)
+{
+    const Json& m = missions_[static_cast<std::size_t>(mission_)];
+    if (!m.contains("reste_dedans") || !m.contains("steps"))
+        return;
+    const Json& f = m.at("reste_dedans");
+    const std::string until = f.value("jusqu_a", std::string());
+    const Json& steps = m.at("steps");
+    std::size_t end = steps.size();
+    for (std::size_t i = 0; i < steps.size(); ++i) {
+        if (steps[i].value("type", std::string()) == until) {
+            end = i;
+            break;
+        }
+    }
+    const auto found = places_.find(f.value("place", std::string()));
+    if (static_cast<std::size_t>(std::max(step_, 0)) >= end || found == places_.end() || found->second.rooms.empty()) {
+        armed_ = false;
+        outside_ = 0.0f;
+        return;
+    }
+    // Dans une piece (un peu de marge pour les murs et les portes) ?
+    // Les pieces sont donnees dans le repere de la maison, tournee de "yaw" (tools/make_ville.py).
+    bool inside = false;
+    const float c = std::cos(found->second.yaw), sn = std::sin(found->second.yaw);
+    for (const Place::Room& r : found->second.rooms) {
+        const glm::vec3 d = now.luca - r.center;
+        const float across = d.x * c - d.z * sn;
+        const float deep = -d.x * sn - d.z * c;
+        if (std::fabs(across) <= r.half.x + 1.2f && std::fabs(deep) <= r.half.y + 1.2f && d.y >= -1.0f && d.y <= r.height + 1.0f) {
+            inside = true;
+            break;
+        }
+    }
+    if (inside) {
+        armed_ = true;
+        outside_ = 0.0f;
+        return;
+    }
+    if (!armed_ || now.busy || !black_.empty())
+        return;
+    outside_ += now.seconds;
+    fenceText_ = f.value("texte", std::string("Retourne dans la *maison*"));
+    if (outside_ > f.value("delai", 8.0f)) { // il insiste : on le ramene a la porte
+        Json back = Json::object();
+        back["place"] = found->first;
+        back["point"] = f.value("retour", std::string("entree"));
+        wishes.move = true;
+        wishes.to = point(back);
+        wishes.yaw = found->second.yaw;
+        outside_ = 0.0f;
+        notify("Pas ce soir : la famille t'attend.");
+    }
+}
+
 Story::Wishes Story::update(const Now& now)
 {
     Wishes wishes;
@@ -781,6 +842,10 @@ Story::Wishes Story::update(const Now& now)
         }
         return wishes;
     }
+
+    fenceText_.clear();
+    if (mission_ >= 0)
+        keepInside(now, wishes);
 
     wayTime_ -= now.seconds;
     if (hasTarget_ && wayTime_ <= 0.0f) {
@@ -1164,7 +1229,9 @@ void Story::draw(const Window& window, const Now& now) const
     }
 
     // Objectif : en bas, au centre, mots importants en or.
-    if (!objective_.empty())
+    if (!fenceText_.empty())
+        centered(list, fenceText_, w * 0.5f, h - 70 * k, 23 * k, w * 0.52f, kWhite);
+    else if (!objective_.empty())
         centered(list, objective_, w * 0.5f, h - 70 * k, 23 * k, w * 0.52f, kWhite);
     if (!prompt_.empty())
         hud::prompt(list, prompt_, w * 0.5f, h * 0.66f, k, hold_);

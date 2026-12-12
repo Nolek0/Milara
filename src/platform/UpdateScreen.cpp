@@ -167,6 +167,41 @@ void draw(const Updater::Progress& p, float clock)
 
 }
 
+void showNotice(Window& window, Input& input, DebugMenu& menu, const std::string& text)
+{
+    const Uint64 begin = SDL_GetPerformanceCounter();
+    for (;;) {
+        const float clock = static_cast<float>(SDL_GetPerformanceCounter() - begin) / static_cast<float>(SDL_GetPerformanceFrequency());
+        SDL_Event event;
+        while (SDL_PollEvent(&event))
+            input.handleEvent(event);
+        input.update();
+        if (input.quitRequested() || clock > 20.0f || (clock > 1.0f && input.pressed(Button::A)))
+            return;
+        window.updateSize();
+        window.acquire();
+        if (menu.beginFrame()) {
+            ImDrawList* list = ImGui::GetBackgroundDrawList();
+            const ImVec2 size = ImGui::GetIO().DisplaySize;
+            const float k = size.y / 720.0f;
+            const float cx = size.x * 0.5f;
+            ImFont* body = ImGui::GetFont();
+            ImFont* bold = DebugMenu::title() ? DebugMenu::title() : body;
+            list->AddRectFilled({0, 0}, size, IM_COL32(16, 20, 32, 255));
+            centered(list, bold, 72.0f * k, cx, 170.0f * k, kWhite, "MILARA");
+            const float wrap = 900.0f * k;
+            const ImVec2 t = body->CalcTextSizeA(24.0f * k, 10000.0f, wrap, text.c_str());
+            list->AddText(body, 24.0f * k, {cx - std::min(t.x, wrap) * 0.5f, 330.0f * k}, kRed, text.c_str(), nullptr, wrap);
+            const char* tip = "Prends une photo de ce message et envoie-la à Claude.";
+            const ImVec2 u = body->CalcTextSizeA(20.0f * k, 10000.0f, wrap, tip);
+            list->AddText(body, 20.0f * k, {cx - u.x * 0.5f, 330.0f * k + t.y + 30.0f * k}, kGrey, tip);
+            hint(list, body, bold, cx, 600 * k, "A", "Continuer", k);
+            menu.endFrame();
+        }
+        window.present();
+    }
+}
+
 UpdateOutcome runUpdateScreen(Window& window, Input& input, DebugMenu& menu, Console& console)
 {
     if (!paths::onSd())
@@ -288,6 +323,10 @@ namespace milara {
 UpdateOutcome runUpdateScreen(Window&, Input&, DebugMenu&, Console&)
 {
     return UpdateOutcome::Play;
+}
+
+void showNotice(Window&, Input&, DebugMenu&, const std::string&)
+{
 }
 
 }

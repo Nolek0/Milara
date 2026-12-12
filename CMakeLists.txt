@@ -131,6 +131,7 @@ add_executable(milara
     src/render/Shader.cpp
     src/render/ShadowMap.cpp
     src/platform/Console.cpp
+    src/platform/Crash.cpp
     src/platform/FramePacer.cpp
     src/platform/Paths.cpp
     src/platform/UpdateScreen.cpp

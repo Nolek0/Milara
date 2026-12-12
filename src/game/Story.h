@@ -124,7 +124,18 @@ private:
         glm::vec3 center{0.0f};
         float yaw = 0.0f;
         std::map<std::string, glm::vec3> points;
+        struct Room {
+            glm::vec3 center{0.0f};
+            glm::vec2 half{0.0f};
+            float height = 3.0f;
+        };
+        std::vector<Room> rooms; // pieces d'une maison
     };
+    // "reste_dedans" d'une mission : Luca doit rester dans la maison jusqu'a une etape.
+    void keepInside(const Now& now, Wishes& wishes);
+    std::string fenceText_; // remplace l'objectif quand Luca sort
+    float outside_ = 0.0f;
+    bool armed_ = false;    // Luca a deja ete dedans
     struct Line {
         std::string who;
         std::string text;

@@ -16,13 +16,29 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 
 namespace milara {
 
-bool StreetScene::init(const Gameplay& gameplay)
+bool StreetScene::init(const Gameplay& gameplay, const std::function<void(float, const char*)>& step)
 {
     gameplay_ = gameplay;
+    Uint64 last = SDL_GetPerformanceCounter();
+    const char* doing = "La ville";
+    // Chaque etape : l'ecran de chargement avance, et le journal dit combien de temps a pris la precedente.
+    const auto at = [&](float part, const char* what) {
+        const Uint64 now = SDL_GetPerformanceCounter();
+        const double ms = static_cast<double>(now - last) * 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency());
+        if (std::strcmp(what, doing) != 0) {
+            log::info("Chargement : %s en %.0f ms", doing, ms);
+            doing = what;
+            last = now;
+        }
+        if (step)
+            step(part, what);
+    };
+    at(0.0f, "La ville");
     // La ville se refabrique avec tools/make_ville.py ; sans elle, la rue de test.
     const std::string city = paths::asset("levels/ville.json");
     const bool hasCity = std::ifstream(city).good();
@@ -32,9 +48,15 @@ bool StreetScene::init(const Gameplay& gameplay)
     world_.createCharacter(level_.spawn(), gameplay.player.radius, gameplay.player.height);
     player_.init(gameplay.player, level_.spawnYaw());
     camera_.init(gameplay.camera, level_.spawnYaw());
+    at(0.10f, "Les shaders");
     if (!renderer_.init(gameplay.player.radius, gameplay.player.height))
         return false;
+    at(0.16f, "Les quartiers");
+    const std::size_t sectors = level_.props().size();
+    std::size_t done = 0;
     for (const Level::Prop& prop : level_.props()) {
+        if (++done % 16 == 0)
+            at(0.16f + 0.30f * static_cast<float>(done) / static_cast<float>(std::max<std::size_t>(sectors, 1)), "Les quartiers");
         if (prop.high != prop.low) {
             // Les vrais immeubles jusqu'a 480 m ; plus loin, la version simplifiee de toute la ville suffit.
             const float range = prop.file.find("base_") != std::string::npos ? std::min(prop.range, 480.0f)
@@ -48,13 +70,18 @@ bool StreetScene::init(const Gameplay& gameplay)
         if (!renderer_.addModel(prop.file, place, prop.range))
             log::error("Modele absent : %s", prop.file.c_str());
     }
+    at(0.46f, "Les objets de la rue");
     renderer_.looseNames(Fleet::looseNames());
     if (!level_.propFile().empty() && !renderer_.loadProps(level_.propModels(), level_.propRanges(), level_.propNear(), level_.propFile()))
         log::error("Objets de la ville absents");
+    at(0.58f, "Les alentours");
     renderer_.stream(level_.spawn(), true);
+    at(0.72f, "La carte");
     if (!level_.mapFile().empty())
         map_.load(paths::asset("models/" + level_.mapFile()), level_.places());
+    at(0.76f, "Les personnages");
     loadPeople();
+    at(0.84f, "Les habitants et les voitures");
     if (hasCity && !people_.empty()) {
         CityLife::Luca luca;
         luca.position = level_.spawn();
@@ -64,9 +91,11 @@ bool StreetScene::init(const Gameplay& gameplay)
                 life_.setVehicles(&fleet_.set());
             life_.fill(luca, 60.0f);
         }
+        at(0.96f, "L'histoire");
         if (life_.ready() && !story_.load(&life_.graph(), &clips_, &people_, life_.models()))
             log::error("Histoire absente");
     }
+    at(1.0f, "Fin");
     return true;
 }
 

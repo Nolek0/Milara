@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include "game/Animator.h"
 #include "game/CityCollisions.h"
 #include "game/CityLife.h"
@@ -39,7 +41,8 @@ struct HudInfo {
 // Luca dans la rue de test.
 class StreetScene {
 public:
-    bool init(const Gameplay& gameplay);
+    // step : appelee entre les etapes du chargement (part faite de 0 a 1, ce qui se charge), pour l'ecran de chargement.
+    bool init(const Gameplay& gameplay, const std::function<void(float, const char*)>& step = {});
     void shutdown();
     void restart(); // Luca et les caisses au depart
     void update(const Input& input, float seconds, Control control);
