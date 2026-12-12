@@ -423,7 +423,16 @@ void Updater::start(const UpdateConfig& config)
 {
     config_ = config;
     cancel_ = false;
+#ifdef __SWITCH__
+    // Le fil par defaut de la Switch a une toute petite pile : trop peu pour curl.
+    const auto entry = [](void* self) { static_cast<Updater*>(self)->run(); };
+    started_ = R_SUCCEEDED(threadCreate(&thread_, entry, this, nullptr, 0x100000, 0x2C, -2))
+        && R_SUCCEEDED(threadStart(&thread_));
+    if (!started_)
+        set(State::Failed, "Impossible de lancer la mise à jour.");
+#else
     thread_ = std::thread([this] { run(); });
+#endif
 }
 
 void Updater::cancel()
@@ -433,8 +442,16 @@ void Updater::cancel()
 
 void Updater::wait()
 {
+#ifdef __SWITCH__
+    if (started_) {
+        threadWaitForExit(&thread_);
+        threadClose(&thread_);
+        started_ = false;
+    }
+#else
     if (thread_.joinable())
         thread_.join();
+#endif
 }
 
 Updater::Progress Updater::progress() const

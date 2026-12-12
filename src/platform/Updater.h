@@ -6,6 +6,10 @@
 #include <string>
 #include <thread>
 
+#ifdef __SWITCH__
+#include <switch.h>
+#endif
+
 namespace milara {
 
 // Mise a jour par Internet : lit la liste milara-maj.json de la derniere
@@ -45,7 +49,12 @@ private:
     void set(State state, const std::string& message = {});
 
     UpdateConfig config_;
+#ifdef __SWITCH__
+    Thread thread_{};       // pile de 1 Mo : curl et le HTTPS en demandent beaucoup
+    bool started_ = false;
+#else
     std::thread thread_;
+#endif
     mutable std::mutex mutex_;
     Progress progress_;
     std::atomic<bool> cancel_{false};

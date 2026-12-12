@@ -18,6 +18,10 @@
 #include "render/GpuTimer.h"
 
 #include <glad/glad.h>
+#ifdef __SWITCH__
+#include <arpa/inet.h>
+#include <switch.h>
+#endif
 #include <imgui.h>
 #include <SDL.h>
 
@@ -385,6 +389,13 @@ int main(int argc, char** argv)
             off = true;
     }
     SDL_SetMainReady();
+#ifdef __SWITCH__
+    // Lance par nxlink -s : le journal s'affiche aussi sur l'ordinateur.
+    if (__nxlink_host.s_addr != 0 && R_SUCCEEDED(socketInitializeDefault())) {
+        nxlinkStdio();
+        std::setvbuf(stdout, nullptr, _IONBF, 0);
+    }
+#endif
     const bool pathsReady = paths::init();
     log::open();
     log::info("Milara demarre");
