@@ -10,7 +10,8 @@
     "fog": true,
     "reflections": true,
     "antialiasing": true,
-    "resolution": 0
+    "resolution": 0,
+    "distance_vue": 450
   },
   "debug": { "overlay": false }
 }

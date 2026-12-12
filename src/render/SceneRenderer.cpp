@@ -583,7 +583,7 @@ void SceneRenderer::gatherProps(const View& view)
             if (focus_ && !inFocus(p, 3.0f))
                 continue;
             const float d = glm::length(glm::vec2(p.x, p.z) - eye);
-            const float range = propRanges_[static_cast<std::size_t>(item.first)] * quality_.distance;
+            const float range = std::min(propRanges_[static_cast<std::size_t>(item.first)] * quality_.distance, view_ * 1.2f);
             if (ahead && d < range && glm::dot(glm::vec2(p.x, p.z) - eye, forward) > -6.0f) {
                 const std::size_t m = static_cast<std::size_t>(item.first);
                 std::vector<BoxInstance>& list = d < (propCar_[m] ? near * 0.80f : near) && propNear_[m].loaded() ? propNearVisible_[m] : d > (propCar_[m] ? 150.0f : 120.0f) && propFarModels_[m].loaded() ? propFarVisible_[m] : propVisible_[m];
@@ -891,8 +891,8 @@ void SceneRenderer::cull(const View& view, const std::vector<BoxInstance>& boxes
                 break;
             const glm::vec3 center(item.transform * glm::vec4(placed.center, 1.0f));
             const float away = glm::length(center - view.position) - placed.radius;
-            if (placed.range > 0.0f && away > placed.range)
-                continue;
+            if (placed.range > 0.0f && away > std::min(placed.range, view_ * 1.2f))
+                continue; // au-dela, tout est dans la brume
             if (placed.range > 0.0f && placed.all.size() == 1 && away > 12.0f) {
                 readSight(placed.sight);
                 if (placed.sight.hidden && placed.sight.seen >= frame_ - 1) {
@@ -946,7 +946,8 @@ void SceneRenderer::light(Shader& shader, bool sheltered) const
     const float dim = 1.0f - 0.45f * look_.night; // a l'abri la nuit : lampes, plus sombre que le jour
     shader.set("uSkyLight", sheltered ? day.sky * dim : look_.sky + look_.flash * glm::vec3(1.2f));
     shader.set("uBounce", sheltered ? day.bounce * dim : look_.bounce);
-    shader.set("uFog", glm::vec4(look_.fog, look_.haze));
+    // La brume rejoint l'horizon a la distance de vue : la ville lointaine s'y fond au lieu d'apparaitre.
+    shader.set("uFog", glm::vec4(look_.fog, std::max(look_.haze, 2.3f / (view_ * view_))));
 }
 
 // Gouttes et flocons : tout se calcule sur la puce graphique, dans une boite autour de la camera.
@@ -989,6 +990,7 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
 {
     if (!ready_)
         return;
+    view_ = graphics.fog ? graphics.view : 100000.0f; // sans brume, on ne coupe rien
     const bool shadows = graphics.shadows && shadowsReady_;
     ++frame_;
     const glm::mat4 rows = glm::transpose(view.projection * view.view);

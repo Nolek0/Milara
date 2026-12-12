@@ -11,6 +11,7 @@ struct Graphics {
     bool reflections = true;
     bool antialiasing = true;
     int resolution = 0; // 0 = automatique, sinon pourcentage fixe
+    float view = 450.0f; // metres : au-dela, la brume cache tout (rien ne s'affiche en arrivant)
 };
 
 // Distances d'affichage, baissees quand la console ne suit plus.

@@ -218,6 +218,7 @@ private:
         int first = 0;
         bool fading = false;
     };
+    float view_ = 450.0f; // distance de vue (Graphics::view)
     std::vector<Hero> heroes_;
     std::vector<glm::vec4> dentAt_, dentPush_; // 24 au plus, vides apres chaque image
     struct Bunch { // memes morceaux, dessines d'un coup
