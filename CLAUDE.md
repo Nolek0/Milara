@@ -52,6 +52,7 @@ Sources d'assets gratuits (licence à vérifier, à noter dans `docs/credits.md`
 
 ## Envoyer le jeu sur la Switch
 - Pendant le développement : envoi du `.nro` par wifi avec **nxlink**, depuis l'hbmenu.
+- **Mise à jour automatique** : le `.nro` s'installe tout seul depuis GitHub au lancement. Chaque version se publie avec `tools/publier.py` (voir `docs/mise-a-jour.md`). Ne supprime pas d'anciennes versions sur GitHub.
 - En fin de projet : génération d'un `.nsp` avec sa propre icône et son nom « Milara ».
 
 ## Phases du projet

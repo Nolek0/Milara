@@ -1,0 +1,65 @@
+# Mise à jour automatique
+
+Quand on lance `milara.nro` et que la Switch est connectée à Internet, Milara regarde la dernière version publiée sur GitHub. Il télécharge **seulement les fichiers qui ont changé**, les vérifie, les installe, puis **se relance tout seul** dans la nouvelle version. Hors ligne, le jeu démarre directement.
+
+- Une barre de progression montre les Mo et les fichiers. **B** permet de jouer sans mettre à jour.
+- Si la connexion coupe, rien n'est cassé : l'ancienne version reste, et le téléchargement reprend là où il en était au lancement suivant.
+- Chaque fichier est vérifié par son empreinte SHA-256 avant de remplacer l'ancien.
+- Seul le dossier `switch/Milara` de la carte est touché. Les fichiers de données retirés d'une version sont effacés, comme avec `tools/installer.py`.
+- Ça ne marche que pour le `.nro`. Dans un futur `.nsp`, les données sont dans le jeu et la mise à jour est coupée.
+- Pour la couper : `"actif": false` dans `assets/config/mise-a-jour.json`.
+
+## Première installation (une seule fois)
+
+Le dépôt est privé, donc la Switch a besoin d'une **clé GitHub en lecture seule**.
+
+1. **Créer la clé** sur github.com : photo de profil → **Settings** → **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
+   - Nom : `Milara Switch`. Expiration : la plus longue proposée.
+   - **Repository access** : *Only select repositories* → `Milara`.
+   - **Permissions** → **Repository permissions** → **Contents** : *Read-only*. Rien d'autre.
+   - **Generate token**, puis copie la clé (elle commence par `github_pat_`). GitHub ne la remontre plus.
+2. **Mettre la version avec mise à jour automatique** sur la carte SD, comme d'habitude : le dossier `switch` du zip à la racine de la carte.
+3. **Poser la clé** : carte SD branchée à l'ordinateur, lance :
+   ```
+   python3 tools/cle_github.py
+   ```
+   Colle la clé quand c'est demandé (elle ne s'affiche pas). L'outil vérifie la clé auprès de GitHub, puis l'écrit dans `switch/Milara/cle-github.txt`. Si la carte n'est pas trouvée toute seule : `--vers /Volumes/NOM` (Mac) ou `--vers E:\` (Windows).
+
+Ensuite, plus besoin de toucher la carte SD. Quand la clé expire, le jeu affiche « La clé GitHub est refusée ». Il suffit alors de refaire les étapes 1 et 3.
+
+La clé ne va jamais dans le dépôt ni dans une version publiée. Elle ne permet que de lire le dépôt Milara.
+
+## Publier une nouvelle version
+
+Depuis la tour (ou le Mac, si les données y sont) :
+
+1. `tools/switch.sh` : compile le `.nro` sur GitHub et le télécharge dans `build/switch-pack`.
+2. `python tools/installer.py --dossier` : prépare `build/carte-sd` (le `.nro` et toutes les données).
+3. `python tools/publier.py 0.12.0 --titre "Milara 0.12.0 : ..." --notes notes.md`
+
+`publier.py` crée la pré-version `v0.12.0` et y envoie :
+- les fichiers nouveaux, sous le nom `f-<empreinte>`. Les fichiers inchangés sont repris des anciennes versions, donc une petite mise à jour s'envoie vite ;
+- le zip habituel `Milara-0.12.0-Switch.zip`, pour une installation à la main ;
+- en dernier, `milara-maj.json` : la liste lue par la Switch. Tant qu'elle n'est pas là, la Switch ignore cette version.
+
+Si l'envoi est coupé, relance la même commande : elle reprend. **Ne supprime pas les anciennes versions sur GitHub** : elles gardent les fichiers inchangés. Si tu en supprimes une, republie une version pour que les fichiers soient renvoyés.
+
+## Essayer sans Switch
+
+```
+tools/essai-maj/essai.sh
+```
+
+Compile le vrai code de mise à jour (`src/platform/Updater.cpp`) sur Mac ou Linux, et le fait tourner contre un faux GitHub (`tools/essai-maj/faux_github.py`). Huit situations sont testées : carte vide, déjà à jour, mauvaise clé, mise à jour partielle, connexion coupée, serveur sans reprise, fichier abîmé, installation à la main. Il faut avoir compilé le jeu une fois (pour nlohmann/json).
+
+## Comment ça marche (pour Claude)
+
+- `src/platform/Updater.cpp` : tout se passe dans un fil à part.
+  1. `nifm` vérifie que la console est en ligne.
+  2. `GET /repos/{depot}/releases` (avec la clé) donne la version la plus récente, hors brouillons, qui contient `milara-maj.json`.
+  3. La liste est téléchargée par l'API (`Accept: application/octet-stream`), et elle est comparée au `manifest.json` de la carte, le même que celui de `installer.py`. Quand la taille correspond mais que l'empreinte notée diffère, le fichier est recalculé.
+  4. Les fichiers sont téléchargés en `.part`, avec reprise HTTP Range, puis vérifiés.
+  5. Tout est remplacé à la fin, puis `manifest.json` et `version.txt` sont écrits.
+- curl utilise le HTTPS de la console (paquet `switch-curl`, moteur `libnx`), qui vérifie les certificats. curl n'envoie pas la clé au stockage de fichiers de GitHub après la redirection.
+- `src/platform/UpdateScreen.cpp` : l'écran (ImGui, police Inter), affiché seulement si la réponse dépasse 0,4 s. La relance passe par `envSetNextLoad` : hbloader relance `sdmc:/switch/Milara/milara.nro` dès que Milara se ferme.
+- Format de `milara-maj.json` : `{"version", "date", "fichiers": [{"chemin": "switch/Milara/...", "sha256", "taille", "url"}]}`. Chaque `url` est l'adresse API de l'asset.

@@ -33,6 +33,11 @@ void shutdown()
         romfsExit();
 }
 
+bool onSd()
+{
+    return !romfs;
+}
+
 std::string asset(const std::string& name)
 {
     return base + name;
@@ -60,6 +65,11 @@ bool init()
 }
 
 void shutdown() {}
+
+bool onSd()
+{
+    return false;
+}
 
 std::string asset(const std::string& name)
 {

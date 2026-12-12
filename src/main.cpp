@@ -13,6 +13,7 @@
 #include "platform/FramePacer.h"
 #include "platform/Input.h"
 #include "platform/Paths.h"
+#include "platform/UpdateScreen.h"
 #include "platform/Window.h"
 #include "render/GpuTimer.h"
 
@@ -419,7 +420,9 @@ int main(int argc, char** argv)
             input.init(settings.stickDeadzone);
             if (!menu.init(window))
                 log::error("Texte a l'ecran indisponible");
-            runLoop(window, console, input, menu, settings, options);
+            // Au lancement : mise a jour par Internet si la console est en ligne.
+            if (runUpdateScreen(window, input, menu, console) == UpdateOutcome::Play)
+                runLoop(window, console, input, menu, settings, options);
             menu.shutdown();
             input.shutdown();
             console.shutdown();

@@ -43,7 +43,7 @@ foreach(option JPH_USE_DX12 JPH_USE_VK JPH_USE_MTL JPH_USE_CPU_COMPUTE)
 endforeach()
 FetchContent_MakeAvailable(json imgui glm jolt)
 if(NINTENDO_SWITCH)
-    target_compile_options(Jolt PUBLIC "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/platform/switch/jolt_compat.h")
+    target_compile_options(Jolt PUBLIC "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/platform/switch/jolt_compat.h\"")
 endif()
 
 # --- SDL2 et glad selon la cible : MilaraPlatform les regroupe ---
@@ -133,6 +133,7 @@ add_executable(milara
     src/platform/Console.cpp
     src/platform/FramePacer.cpp
     src/platform/Paths.cpp
+    src/platform/UpdateScreen.cpp
     src/platform/Window.cpp
     src/platform/Input.cpp)
 target_include_directories(milara PRIVATE src)
@@ -150,6 +151,10 @@ else()
 endif()
 
 if(NINTENDO_SWITCH)
+    # Mise a jour par Internet (curl utilise le HTTPS de la console).
+    pkg_check_modules(CURL REQUIRED IMPORTED_TARGET libcurl)
+    target_sources(milara PRIVATE src/platform/Updater.cpp)
+    target_link_libraries(milara PRIVATE PkgConfig::CURL z)
     nx_generate_nacp(OUTPUT milara.nacp NAME "Milara" AUTHOR "Yrn" VERSION "${PROJECT_VERSION}")
     # Le .nro reste petit : les donnees vont sur la carte SD avec tools/installer.py.
     option(MILARA_ROMFS "Mettre les donnees dans le .nro" OFF)
