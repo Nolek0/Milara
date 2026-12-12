@@ -2,6 +2,7 @@
 // ./essai.sh lance tous les cas et dit ce qui ne va pas.
 #include "physics/PhysicsWorld.h"
 
+#include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 
 #include <chrono>
@@ -287,6 +288,86 @@ void caseWallHit(const CarSpec& spec, const char* name)
     check(got && best.loose < 0, "un mur n'est pas une voiture");
 }
 
+
+// Une epave qui garde ses roues : elle roule devant elle, mais glisse peu de cote.
+void caseLooseCar(const CarSpec& spec, const char* name)
+{
+    std::printf("%s : epave sur ses roues\n", name);
+    const glm::vec3 middle = (spec.low + spec.high) * 0.5f;
+    const auto origin = [](glm::vec3 at, float yaw) {
+        glm::mat4 m = glm::translate(glm::mat4(1.0f), at);
+        return glm::rotate(m, yaw - 3.14159265f * 0.5f, glm::vec3(0, 1, 0)); // le modele regarde vers x
+    };
+    const auto runFor = [](PhysicsWorld& world, float seconds, const std::function<void(float)>& each = {}) {
+        const float dt = 1.0f / 30.0f;
+        for (float t = 0.0f; t < seconds; t += dt) {
+            if (each)
+                each(t);
+            world.update(dt);
+        }
+    };
+    glm::mat4 pose(1.0f);
+    glm::vec3 speed(0.0f);
+    {
+        Run r(spec, {0, 0.05f, -300.0f});
+        const int id = r.world.addLooseCar(spec, origin({0, 0.05f, 0}, 0.0f), middle, {0, 0, 14.0f}, glm::vec3(0.0f));
+        check(id >= 0, "l'epave est creee");
+        runFor(r.world, 3.0f);
+        r.world.loosePose(id, pose, speed);
+        std::printf("    lancee a 50 km/h, roue libre : %.1f m en 3 s, encore %.0f km/h, debout %.2f\n", pose[3].z, glm::length(speed) * 3.6, pose[1].y);
+        check(pose[3].z > 30.0f, "elle roule (pas de patinoire a l'envers : elle ne s'arrete pas net)");
+        check(pose[1].y > 0.95f, "reste sur ses roues");
+        check(std::fabs(pose[3].x) < 1.5f, "va tout droit");
+    }
+    {
+        Run r(spec, {0, 0.05f, -300.0f});
+        const int id = r.world.addLooseCar(spec, origin({0, 0.05f, 0}, 0.0f), middle, {0, 0, 14.0f}, glm::vec3(0.0f));
+        runFor(r.world, 4.0f, [&](float t) { r.world.brakeLooseCar(id, t > 0.5f ? 1.0f : 0.0f, 0.0f); });
+        r.world.loosePose(id, pose, speed);
+        std::printf("    le conducteur pile apres 0,5 s : arret a %.1f m, vitesse %.1f km/h\n", pose[3].z, glm::length(speed) * 3.6);
+        check(pose[3].z < 28.0f && glm::length(speed) < 1.0f, "le conducteur freine et s'arrete");
+    }
+    {
+        Run r(spec, {0, 0.05f, -300.0f});
+        const int id = r.world.addLooseCar(spec, origin({0, 0.05f, 0}, 0.0f), middle, {10.0f, 0, 0}, glm::vec3(0.0f));
+        runFor(r.world, 3.0f, [&](float) { r.world.brakeLooseCar(id, 0.0f, 1.0f); });
+        r.world.loosePose(id, pose, speed);
+        std::printf("    poussee de cote a 36 km/h : %.1f m, debout %.2f\n", pose[3].x, pose[1].y);
+        check(pose[3].x < 9.0f && glm::length(speed) < 1.0f, "de cote, les pneus accrochent : elle s'arrete vite");
+    }
+    {
+        Run r(spec, {0, 0.05f, -300.0f});
+        const int id = r.world.addLooseCar(spec, origin({0, 0.05f, 0}, 0.0f), middle, glm::vec3(0.0f), glm::vec3(0.0f));
+        runFor(r.world, 3.0f, [&](float) { r.world.brakeLooseCar(id, 0.0f, 1.0f); });
+        r.world.loosePose(id, pose, speed);
+        check(glm::length(glm::vec3(pose[3]) - (glm::vec3(0, 0.05f, 0) + middle)) < 0.4f && glm::length(speed) < 0.1f, "garee au frein a main : ne bouge pas");
+        float spin = 0.0f, skid = 0.0f;
+        check(r.world.looseCarWheels(id, spin, skid), "on lit ses roues");
+        r.world.settleLooseCar(id);
+        check(!r.world.looseCarWheels(id, spin, skid) && r.world.loosePose(id, pose, speed), "rangee : plus de roues, le corps reste");
+        r.world.removeLoose(id);
+        check(!r.world.loosePose(id, pose, speed), "enlevee proprement");
+    }
+    {
+        // Carambolage : l'epave lancee percute une voiture du trafic (obstacle mobile).
+        Run r(spec, {0, 0.05f, -300.0f});
+        r.world.moveMover(3, {0, 0.9f, 25.0f}, 0.0f, {2.1f, 0.7f, 0.85f}, 1.0f / 30.0f);
+        const int id = r.world.addLooseCar(spec, origin({0, 0.05f, 0}, 0.0f), middle, {0, 0, 14.0f}, glm::vec3(0.0f));
+        LooseHit hit;
+        bool got = false;
+        runFor(r.world, 3.0f, [&](float) {
+            r.world.moveMover(3, {0, 0.9f, 25.0f}, 0.0f, {2.1f, 0.7f, 0.85f}, 1.0f / 30.0f);
+            LooseHit h;
+            while (r.world.takeLooseHit(h)) {
+                if (!got) hit = h;
+                got = true;
+            }
+        });
+        std::printf("    carambolage : choc a %.0f km/h contre l'obstacle %d\n", hit.speed * 3.6, hit.mover);
+        check(got && hit.loose == id && hit.mover == 3, "le choc de l'epave contre le trafic est signale");
+    }
+}
+
 }
 
 int main()
@@ -303,6 +384,7 @@ int main()
         caseCurb(spec, name);
         caseCarHit(spec, name);
         caseWallHit(spec, name);
+        caseLooseCar(spec, name);
     }
     Run timing(berline());
     timing.drive(10.0f, 1.0f, 0.3f);

@@ -293,6 +293,7 @@ void CityLife::placeCars(float seconds)
         glm::vec3 center;
         float yaw;
         glm::vec3 half;
+        unsigned id = 0;
     };
     std::vector<Solid> solids;
     for (mai::CarAgent& car : world_.carsMut()) {
@@ -324,7 +325,7 @@ void CityLife::placeCars(float seconds)
         item.steer = car.speed > 0.5f ? std::clamp(turn / std::max(seconds, 0.001f) * 2.7f / car.speed, -0.55f, 0.55f) : 0.0f;
         traffic_.push_back(item);
         if (car.ghostTimer <= 0.0f && away < 60.0f)
-            solids.push_back({glm::length(p - luca_.position), p + glm::vec3(0, 0.25f + half.y, 0), -car.heading, half});
+            solids.push_back({glm::length(p - luca_.position), p + glm::vec3(0, 0.25f + half.y, 0), -car.heading, half, car.id});
     }
     if (headings_.size() > 400u)
         headings_.clear();
@@ -334,6 +335,7 @@ void CityLife::placeCars(float seconds)
         const bool on = i < static_cast<int>(solids.size());
         const Solid none{0.0f, glm::vec3(0, -500.0f - 5.0f * static_cast<float>(i), 0), 0.0f, {2.1f, 0.70f, 0.85f}};
         const Solid& s = on ? solids[static_cast<std::size_t>(i)] : none;
+        solidIds_[static_cast<std::size_t>(i)] = on ? s.id + 1u : 0u;
         physics_->moveMover(i, s.center, s.yaw, s.half, seconds);
     }
 }

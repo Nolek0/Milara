@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+
 #include "game/Animator.h"
 #include "render/SceneRenderer.h"
 
@@ -80,6 +82,12 @@ public:
 private:
     static constexpr int kPeople = 44; // passants dessines au plus
     static constexpr int kSolidCars = 10;
+public:
+    // La voiture du trafic portee par l'obstacle mobile i : son numero + 1 (0 : aucune).
+    unsigned solidCar(int i) const { return i >= 0 && i < kSolidCars ? solidIds_[static_cast<std::size_t>(i)] : 0u; }
+    static constexpr int solidCars() { return kSolidCars; }
+private:
+    std::array<unsigned, kSolidCars> solidIds_{};
 
     struct Body {
         CharacterInstance instance;

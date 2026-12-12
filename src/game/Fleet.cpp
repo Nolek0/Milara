@@ -139,7 +139,13 @@ Fleet::Wreck* Fleet::addWreck(const Wreck& wreck, const glm::mat4& turn, const g
         wrecks_.erase(wrecks_.begin() + static_cast<std::ptrdiff_t>(oldest));
     }
     Wreck w = wreck;
-    w.body = world_->addLoose(center, w.half, turn, w.mass, speed, spin);
+    if (w.wheels) { // une vraie voiture : roues, pneus, freins
+        glm::mat4 origin = turn;
+        origin[3] = glm::vec4(center - glm::mat3(turn) * w.middle, 1.0f);
+        w.body = world_->addLooseCar(vehicleSpec(set_.type(w.type)), origin, w.middle, speed, spin);
+    } else {
+        w.body = world_->addLoose(center, w.half, turn, w.mass, speed, spin);
+    }
     if (w.body < 0)
         return nullptr;
     w.pose = turn;
@@ -149,10 +155,12 @@ Fleet::Wreck* Fleet::addWreck(const Wreck& wreck, const glm::mat4& turn, const g
     return &wrecks_.back();
 }
 
-Fleet::Wreck* Fleet::wreckVehicle(const VehicleType& type, int index, const glm::mat4& base, const glm::vec3& color, float health, const glm::vec3& speed, const glm::vec3& spin)
+Fleet::Wreck* Fleet::wreckVehicle(const VehicleType& type, int index, const glm::mat4& base, const glm::vec3& color, float health, const glm::vec3& speed, const glm::vec3& spin, int driver)
 {
     Wreck w;
     w.type = index;
+    w.wheels = driver != kBox && type.wheels.size() >= 2;
+    w.driver = driver;
     w.mass = type.mass;
     w.health = health;
     w.color = color;
@@ -259,6 +267,68 @@ void Fleet::dentWreck(Wreck& w, const glm::vec3& point, const glm::vec3& inward,
     addDent(w.dents, glm::inverse(base), point, inward, force);
 }
 
+Fleet::Wreck* Fleet::wreckTraffic(unsigned id, glm::vec3 place, float yaw, float speed, bool police, const glm::vec3& extra, float spin)
+{
+    CityLife::Traffic q; // copie : la liste du trafic change quand la voiture le quitte
+    q.id = id;
+    q.place = place;
+    q.yaw = yaw;
+    q.speed = speed;
+    q.police = police;
+    if (!life_ || !life_->wreckCar(q.id))
+        return nullptr;
+    // Son obstacle fixe part tout de suite : l'epave libre prend sa place.
+    for (int i = 0; i < CityLife::solidCars(); ++i) {
+        if (life_->solidCar(i) == q.id + 1u)
+            world_->moveMover(i, {0.0f, -500.0f - 5.0f * static_cast<float>(i), 0.0f}, 0.0f, {2.1f, 0.7f, 0.85f}, 0.0f);
+    }
+    const int type = set_.pick(VehicleSet::mix(q.id), q.police);
+    const VehicleType& o = set_.type(type);
+    const glm::vec3 ahead(std::sin(q.yaw), 0, std::cos(q.yaw));
+    const glm::mat4 base = glm::rotate(glm::translate(glm::mat4(1.0f), q.place), q.yaw - kPi * 0.5f, glm::vec3(0, 1, 0));
+    return wreckVehicle(o, type, base, VehicleSet::paint(VehicleSet::mix(q.id + 5u), o), 100.0f, ahead * q.speed + extra,
+        {0.0f, std::clamp(spin, -2.5f, 2.5f), 0.0f}, kDriven);
+}
+
+void Fleet::chainCrashes()
+{
+    if (!life_)
+        return;
+    LooseHit hit;
+    while (world_->takeLooseHit(hit)) {
+        if (hit.mover < 0 || hit.mover >= CityLife::solidCars())
+            continue; // pas une voiture du trafic
+        const unsigned id = life_->solidCar(hit.mover);
+        if (id == 0u)
+            continue;
+        // Seule une voiture lancee emporte une voiture du trafic (pas une poubelle ou un velo).
+        const bool heavy = std::any_of(wrecks_.begin(), wrecks_.end(), [&](const Wreck& w) { return w.body == hit.loose && w.type >= 0 && w.mass > 400.0f; });
+        if (!heavy || hit.speed < 3.0f)
+            continue;
+        const auto& list = life_->traffic();
+        const auto found = std::find_if(list.begin(), list.end(), [&](const CityLife::Traffic& q) { return q.id + 1u == id; });
+        if (found == list.end())
+            continue;
+        // L'epave pousse la voiture du trafic : elle part dans le sens du choc, et toutes deux s'abiment.
+        Wreck* w = wreckTraffic(found->id, found->place, found->yaw, found->speed, found->police, hit.normal * (hit.speed * 0.35f), 0.0f);
+        if (!w)
+            continue;
+        dentWreck(*w, hit.point, -hit.normal, hit.speed);
+        hurt(*w, hit.speed);
+        Wreck* hitter = nullptr; // cherchee apres : la liste a pu changer
+        for (Wreck& other : wrecks_)
+            if (other.body == hit.loose)
+                hitter = &other;
+        if (hitter) {
+            dentWreck(*hitter, hit.point, hit.normal, hit.speed);
+            hurt(*hitter, hit.speed);
+        }
+        sounds_.emplace_back(hit.speed > 5.0f ? Audio::Sound::Crash : Audio::Sound::Metal, hit.point);
+        if (hit.speed > 4.0f)
+            sparks_.push_back(hit.point);
+    }
+}
+
 void Fleet::strike(Vehicle& car, float seconds)
 {
     const VehicleType& t = *car.type;
@@ -309,7 +379,7 @@ void Fleet::strike(Vehicle& car, float seconds)
             const glm::mat4 base = glm::rotate(glm::translate(glm::mat4(1.0f), q.place), q.yaw - kPi * 0.5f, glm::vec3(0, 1, 0));
             const glm::vec2 arm = me.at + me.ahead * t.half().x * (car.speed > 0 ? 1.0f : -1.0f) - it.at;
             const float spin = (arm.y * shove.x - arm.x * shove.z) * 0.30f;
-            Wreck* w = wreckVehicle(o, q.type, base, q.color, 100.0f, shove, {0.0f, std::clamp(spin, -2.5f, 2.5f), 0.0f});
+            Wreck* w = wreckVehicle(o, q.type, base, q.color, 100.0f, shove, {0.0f, std::clamp(spin, -2.5f, 2.5f), 0.0f}, kParked);
             if (w)
                 hurt(*w, force);
             car.health -= std::max(force - 5.0f, 0.0f) * 2.2f;
@@ -338,14 +408,14 @@ void Fleet::strike(Vehicle& car, float seconds)
             glm::vec3 shove(0.0f);
             const glm::vec3 theirs = ahead * q.speed;
             const float force = bounce(car, normalTo(it.at), o.mass, theirs, shove);
-            if (force < 2.0f || !life_->wreckCar(q.id))
+            if (force < (physical_ ? 1.0f : 2.0f)) // avec Jolt, le moindre contact rend la voiture a la physique
                 continue;
-            const glm::mat4 base = glm::rotate(glm::translate(glm::mat4(1.0f), q.place), q.yaw - kPi * 0.5f, glm::vec3(0, 1, 0));
             const glm::vec2 arm = me.at + me.ahead * t.half().x * (car.speed > 0 ? 1.0f : -1.0f) - it.at;
             const float spin = (arm.y * shove.x - arm.x * shove.z) * 0.30f;
-            Wreck* w = wreckVehicle(o, type, base, VehicleSet::paint(VehicleSet::mix(q.id + 5u), o), 100.0f, theirs + shove, {0.0f, std::clamp(spin, -2.5f, 2.5f), 0.0f});
-            if (w)
-                hurt(*w, force);
+            Wreck* w = wreckTraffic(q.id, q.place, q.yaw, q.speed, q.police, shove, spin);
+            if (!w)
+                continue;
+            hurt(*w, force);
             car.health -= std::max(force - 5.0f, 0.0f) * 2.2f;
             car.crash = std::max(car.crash, force * 0.6f);
             noise(force, c, false);
@@ -367,7 +437,7 @@ void Fleet::strike(Vehicle& car, float seconds)
         const float force = bounce(car, normalTo(it.at), o.mass, ahead * other.speed, shove);
         if (force <= 0.0f)
             continue;
-        Wreck* w = wreckVehicle(o, other.index, other.ground(), other.color, other.health, shove, glm::vec3(0.0f));
+        Wreck* w = wreckVehicle(o, other.index, other.ground(), other.color, other.health, shove, glm::vec3(0.0f), kParked);
         if (w) {
             w->dents = other.dents; // garde ses bosses
             hurt(*w, force);
@@ -446,6 +516,7 @@ void Fleet::stepWrecks(const glm::vec3& luca, float seconds)
         if (mine_ >= 0)
             log::info("Essai choc : Luca a %.1f m/s, sante %.0f", static_cast<double>(cars_[static_cast<std::size_t>(mine_)].speed), static_cast<double>(cars_[static_cast<std::size_t>(mine_)].health));
     }
+    chainCrashes();
     flames_ = 0.0f;
     std::vector<std::pair<glm::vec3, float>> bursts;
     for (std::size_t i = 0; i < wrecks_.size();) {
@@ -463,6 +534,20 @@ void Fleet::stepWrecks(const glm::vec3& luca, float seconds)
             hurt(w, jolt);
         w.still = glm::length(w.speed) < 0.15f ? w.still + seconds : 0.0f;
         const glm::vec3 at(w.pose[3]);
+        if (w.wheels) {
+            const float far = glm::length(at - luca);
+            if (w.pose[1].y < 0.6f || w.burnt || w.burning >= 0.0f || (w.still > 2.0f && far > 50.0f)) {
+                world_->settleLooseCar(w.body); // couchee, en feu, ou loin et arretee : plus besoin des roues
+                w.wheels = false;
+            } else {
+                // Garee : frein a main. Avec un conducteur : surpris un instant, puis il pile (s'il est en etat).
+                const bool awake = w.driver == kDriven && w.health > 20.0f;
+                const float brake = awake && w.age > 0.6f ? 1.0f : 0.0f;
+                const float hand = w.driver == kParked || (awake && glm::length(w.speed) < 1.0f) ? 1.0f : 0.0f;
+                world_->brakeLooseCar(w.body, brake, hand);
+                world_->looseCarWheels(w.body, w.spin, w.skid);
+            }
+        }
         // Une voiture sur le toit finit par prendre feu.
         if (w.type >= 0 && !w.burnt && w.burning < 0.0f && w.pose[1].y < -0.2f && w.still > 2.5f)
             w.burning = 4.0f;
@@ -1255,6 +1340,7 @@ void Fleet::place(const View& view)
         s.base = s.body = base;
         s.color = w.color;
         s.dents = &w.dents;
+        s.spin = s.driveSpin = w.spin;
         s.away = glm::length(glm::vec3(w.pose[3]) - view.position) - t.half().x;
         shapes_.push_back(s);
     }
@@ -1349,6 +1435,28 @@ void Fleet::sounds(Audio& audio, const View& view)
             e.truck = t.truck;
             e.race = t.race;
             heard_.push_back(e);
+        }
+    }
+    // Les voitures percutees qui glissent encore : moteur au ralenti, pneus qui crient.
+    {
+        int voices = 0;
+        for (const Wreck& w : wrecks_) {
+            if (!w.wheels || w.type < 0 || voices >= 2 || glm::length(w.speed) < 1.5f || glm::length(glm::vec3(w.pose[3]) - view.position) > 45.0f)
+                continue;
+            const VehicleType& t = set_.type(w.type);
+            Audio::Engine e;
+            e.id = 4000u + static_cast<unsigned>(w.body);
+            e.place = glm::vec3(w.pose[3]);
+            e.redline = t.redline;
+            e.rpm = w.driver == kDriven && w.health > 20.0f ? t.idle * 1.1f : 0.0f;
+            e.load = 0.0f;
+            e.skid = w.skid;
+            e.speed = glm::length(w.speed);
+            e.cylinders = t.cylinders;
+            e.truck = t.truck;
+            e.race = t.race;
+            heard_.push_back(e);
+            ++voices;
         }
     }
     audio.engines(heard_);

@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <cstdarg>
+#include <map>
 #include <mutex>
 #include <cstdio>
 
@@ -135,6 +136,15 @@ int workerCount()
 class CarContacts final : public JPH::ContactListener {
 public:
     JPH::BodyID car;
+    const std::vector<JPH::BodyID>* movers = nullptr;
+    struct Bump {
+        JPH::BodyID loose;
+        int mover = -1;
+        JPH::RVec3 point;
+        JPH::Vec3 normal;
+        float speed = 0.0f;
+    };
+    std::vector<Bump> bumps; // epaves contre obstacles mobiles
     std::mutex lock;
     bool have = false;
     JPH::RVec3 point;
@@ -144,7 +154,27 @@ public:
 
     void OnContactAdded(const JPH::Body& a, const JPH::Body& b, const JPH::ContactManifold& manifold, JPH::ContactSettings&) override
     {
-        if (car.IsInvalid() || (a.GetID() != car && b.GetID() != car) || manifold.mRelativeContactPointsOn1.empty())
+        if (manifold.mRelativeContactPointsOn1.empty())
+            return;
+        if (movers && (a.GetObjectLayer() == layer::loose) != (b.GetObjectLayer() == layer::loose) && (a.IsKinematic() || b.IsKinematic())) {
+            const bool looseFirst = a.GetObjectLayer() == layer::loose;
+            const JPH::Body& wreck = looseFirst ? a : b;
+            const JPH::Body& block = looseFirst ? b : a;
+            for (std::size_t i = 0; i < movers->size(); ++i) {
+                if ((*movers)[i] != block.GetID())
+                    continue;
+                const JPH::RVec3 at = manifold.GetWorldSpaceContactPointOn1(0);
+                const JPH::Vec3 n = looseFirst ? manifold.mWorldSpaceNormal : -manifold.mWorldSpaceNormal;
+                const float closing = (wreck.GetPointVelocity(at) - block.GetPointVelocity(at)).Dot(n);
+                if (closing > 2.0f) {
+                    const std::lock_guard<std::mutex> guard(lock);
+                    if (bumps.size() < 16)
+                        bumps.push_back({wreck.GetID(), static_cast<int>(i), at, n, closing});
+                }
+                break;
+            }
+        }
+        if (car.IsInvalid() || (a.GetID() != car && b.GetID() != car))
             return;
         const bool first = a.GetID() == car;
         const JPH::Body& mine = first ? a : b;
@@ -188,12 +218,16 @@ struct PhysicsWorld::Impl {
         system.Init(kMaxBodies, 0, 8192, 4096, broadPhase, objectVsBroadPhase, pairs);
         system.SetGravity(JPH::Vec3(0, -9.81f, 0));
         system.SetContactListener(&contacts);
+        contacts.movers = &movers;
     }
 
     CarContacts contacts;
 
     ~Impl()
     {
+        for (auto& item : looseCars)
+            dropLooseCar(item.second);
+        looseCars.clear();
         dropCar();
         remove(false);
     }
@@ -226,6 +260,22 @@ struct PhysicsWorld::Impl {
     std::vector<JPH::BodyID> movers;
     std::vector<glm::vec3> moverHalf;
     std::vector<JPH::BodyID> loose;
+    std::vector<glm::vec3> looseOffset; // du centre du corps au point rendu par loosePose
+    // Epaves qui gardent leurs roues.
+    struct LooseCar {
+        JPH::Ref<JPH::VehicleConstraint> vehicle;
+        float brake = -1.0f, handbrake = -1.0f;
+        int freeWheel = 0, drivenWheel = 0;
+    };
+    std::map<int, LooseCar> looseCars;
+    void dropLooseCar(LooseCar& c)
+    {
+        if (!c.vehicle)
+            return;
+        system.RemoveStepListener(c.vehicle);
+        system.RemoveConstraint(c.vehicle);
+        c.vehicle = nullptr;
+    }
     JPH::BodyID pusher;
     glm::vec3 pusherHalf{0.0f};
     float jump = 0.0f; // saut demande, en m/s
@@ -391,6 +441,9 @@ void PhysicsWorld::explode(glm::vec3 center, float radius, float speed)
     }
 }
 
+static JPH::Ref<JPH::Shape> carShape(const CarSpec& spec);
+static JPH::Ref<JPH::VehicleConstraint> makeVehicle(const CarSpec& spec, JPH::Body& body, JPH::ObjectLayer layerOf, int& freeWheel, int& drivenWheel);
+
 int PhysicsWorld::addLoose(glm::vec3 center, glm::vec3 half, const glm::mat4& turn, float mass, glm::vec3 speed, glm::vec3 spin)
 {
     const glm::quat q = glm::quat_cast(glm::mat3(turn));
@@ -408,14 +461,112 @@ int PhysicsWorld::addLoose(glm::vec3 center, glm::vec3 half, const glm::mat4& tu
     const JPH::BodyID body = impl_->system.GetBodyInterface().CreateAndAddBody(settings, JPH::EActivation::Activate);
     if (body.IsInvalid())
         return -1;
+    return keepLoose(body.GetIndexAndSequenceNumber(), glm::vec3(0.0f));
+}
+
+int PhysicsWorld::keepLoose(std::uint32_t id, glm::vec3 offset)
+{
+    const JPH::BodyID body(id);
+    impl_->looseOffset.resize(impl_->loose.size());
     for (std::size_t i = 0; i < impl_->loose.size(); ++i) {
         if (impl_->loose[i].IsInvalid()) {
             impl_->loose[i] = body;
+            impl_->looseOffset[i] = offset;
             return static_cast<int>(i);
         }
     }
     impl_->loose.push_back(body);
+    impl_->looseOffset.push_back(offset);
     return static_cast<int>(impl_->loose.size()) - 1;
+}
+
+int PhysicsWorld::addLooseCar(const CarSpec& spec, const glm::mat4& origin, glm::vec3 middle, glm::vec3 speed, glm::vec3 spin)
+{
+    if (spec.wheels.size() < 2)
+        return -1;
+    const glm::quat q = glm::quat_cast(glm::mat3(origin));
+    JPH::BodyCreationSettings settings(carShape(spec), JPH::RVec3(origin[3].x, origin[3].y, origin[3].z),
+        JPH::Quat(q.x, q.y, q.z, q.w).Normalized(), JPH::EMotionType::Dynamic, layer::loose);
+    settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+    settings.mMassPropertiesOverride.mMass = spec.mass;
+    settings.mFriction = 0.5f; // la tole qui frotte ; les pneus, eux, sont dans les roues
+    settings.mRestitution = 0.12f;
+    settings.mLinearDamping = 0.02f;
+    settings.mAngularDamping = 0.2f;
+    settings.mMotionQuality = JPH::EMotionQuality::LinearCast;
+    settings.mLinearVelocity = JPH::Vec3(speed.x, speed.y, speed.z);
+    settings.mAngularVelocity = JPH::Vec3(spin.x, spin.y, spin.z);
+    JPH::BodyInterface& bodies = impl_->system.GetBodyInterface();
+    const JPH::BodyID body = bodies.CreateAndAddBody(settings, JPH::EActivation::Activate);
+    if (body.IsInvalid())
+        return -1;
+    const int id = keepLoose(body.GetIndexAndSequenceNumber(), middle);
+    JPH::Body* made = impl_->system.GetBodyLockInterfaceNoLock().TryGetBody(body);
+    Impl::LooseCar car;
+    car.vehicle = makeVehicle(spec, *made, layer::loose, car.freeWheel, car.drivenWheel);
+    impl_->system.AddConstraint(car.vehicle);
+    impl_->system.AddStepListener(car.vehicle);
+    impl_->looseCars[id] = car;
+    brakeLooseCar(id, 0.0f, 0.0f);
+    return id;
+}
+
+void PhysicsWorld::brakeLooseCar(int id, float brake, float handbrake)
+{
+    const auto found = impl_->looseCars.find(id);
+    if (found == impl_->looseCars.end() || !found->second.vehicle)
+        return;
+    Impl::LooseCar& c = found->second;
+    if (std::fabs(c.brake - brake) < 0.01f && std::fabs(c.handbrake - handbrake) < 0.01f)
+        return;
+    c.brake = brake;
+    c.handbrake = handbrake;
+    static_cast<JPH::WheeledVehicleController*>(c.vehicle->GetController())->SetDriverInput(0.0f, 0.0f, brake, handbrake);
+    impl_->system.GetBodyInterface().ActivateBody(impl_->loose[static_cast<std::size_t>(id)]);
+}
+
+void PhysicsWorld::settleLooseCar(int id)
+{
+    const auto found = impl_->looseCars.find(id);
+    if (found == impl_->looseCars.end())
+        return;
+    impl_->dropLooseCar(found->second);
+    impl_->looseCars.erase(found);
+}
+
+bool PhysicsWorld::looseCarWheels(int id, float& spin, float& skid) const
+{
+    const auto found = impl_->looseCars.find(id);
+    if (found == impl_->looseCars.end() || !found->second.vehicle)
+        return false;
+    const JPH::VehicleConstraint& v = *found->second.vehicle;
+    spin = -v.GetWheel(static_cast<JPH::uint>(found->second.freeWheel))->GetRotationAngle();
+    skid = 0.0f;
+    for (JPH::uint i = 0; i < v.GetWheels().size(); ++i) {
+        const JPH::WheelWV* w = static_cast<const JPH::WheelWV*>(v.GetWheel(i));
+        if (w->HasContact())
+            skid = std::max(skid, std::min(std::fabs(w->mLateralSlip) * 2.5f + std::fabs(w->mLongitudinalSlip) * 1.5f, 1.0f));
+    }
+    return true;
+}
+
+bool PhysicsWorld::takeLooseHit(LooseHit& out)
+{
+    CarContacts& c = impl_->contacts;
+    const std::lock_guard<std::mutex> guard(c.lock);
+    if (c.bumps.empty())
+        return false;
+    const CarContacts::Bump b = c.bumps.back();
+    c.bumps.pop_back();
+    out.loose = -1;
+    for (std::size_t i = 0; i < impl_->loose.size(); ++i)
+        if (impl_->loose[i] == b.loose)
+            out.loose = static_cast<int>(i);
+    out.mover = b.mover;
+    out.point = {static_cast<float>(b.point.GetX()), static_cast<float>(b.point.GetY()), static_cast<float>(b.point.GetZ())};
+    out.normal = {b.normal.GetX(), b.normal.GetY(), b.normal.GetZ()};
+    out.speed = b.speed;
+    return true;
 }
 
 void PhysicsWorld::removeLoose(int id)
@@ -425,6 +576,7 @@ void PhysicsWorld::removeLoose(int id)
     JPH::BodyID& body = impl_->loose[static_cast<std::size_t>(id)];
     if (body.IsInvalid())
         return;
+    settleLooseCar(id); // ses roues d'abord
     impl_->system.GetBodyInterface().RemoveBody(body);
     impl_->system.GetBodyInterface().DestroyBody(body);
     body = JPH::BodyID();
@@ -439,6 +591,9 @@ bool PhysicsWorld::loosePose(int id, glm::mat4& pose, glm::vec3& speed) const
     JPH::Float4 columns[4];
     bodies.GetWorldTransform(body).ToMat44().StoreFloat4x4(columns);
     pose = glm::make_mat4(&columns[0].x);
+    const std::size_t i = static_cast<std::size_t>(id);
+    if (i < impl_->looseOffset.size() && impl_->looseOffset[i] != glm::vec3(0.0f))
+        pose = glm::translate(pose, impl_->looseOffset[i]); // une voiture : le centre de sa boite
     const JPH::Vec3 v = bodies.GetLinearVelocity(body);
     speed = {v.GetX(), v.GetY(), v.GetZ()};
     return true;
@@ -616,11 +771,9 @@ namespace {
 JPH::Vec3 jv(const glm::vec3& v) { return JPH::Vec3(v.x, v.y, v.z); }
 }
 
-bool PhysicsWorld::createCar(unsigned serial, const CarSpec& spec, glm::vec3 position, float yaw, glm::vec3 velocity)
+// La caisse d'une voiture : une boite au-dessus des roues, centre de gravite bas.
+static JPH::Ref<JPH::Shape> carShape(const CarSpec& spec)
 {
-    impl_->dropCar();
-    if (spec.wheels.size() < 2)
-        return false;
     const glm::vec3 half = glm::max((spec.high - spec.low) * 0.5f, glm::vec3(0.3f));
     const glm::vec3 middle = (spec.high + spec.low) * 0.5f;
     // La caisse commence au-dessus des roues : le dessous ne racle pas les trottoirs.
@@ -634,23 +787,12 @@ bool PhysicsWorld::createCar(unsigned serial, const CarSpec& spec, glm::vec3 pos
     const float lower = (boxCenter.y - (floor + spec.wheelRadius * 0.4f));
     JPH::Ref<JPH::Shape> shape = JPH::OffsetCenterOfMassShapeSettings(JPH::Vec3(0, -lower, 0), placed).Create().Get();
 
-    const glm::quat q = glm::angleAxis(yaw - 3.14159265f * 0.5f, glm::vec3(0, 1, 0));
-    JPH::BodyCreationSettings body(shape, JPH::RVec3(position.x, position.y, position.z),
-        JPH::Quat(q.x, q.y, q.z, q.w), JPH::EMotionType::Dynamic, layer::moving);
-    body.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
-    body.mMassPropertiesOverride.mMass = spec.mass;
-    body.mMotionQuality = JPH::EMotionQuality::LinearCast; // ne traverse pas les murs a pleine vitesse
-    body.mFriction = 0.35f;
-    body.mRestitution = 0.08f;
-    body.mLinearDamping = 0.02f;
-    body.mAngularDamping = 0.2f;
-    body.mAllowSleeping = false;
-    body.mLinearVelocity = jv(velocity);
-    JPH::BodyInterface& bodies = impl_->system.GetBodyInterface();
-    impl_->carBody = bodies.CreateAndAddBody(body, JPH::EActivation::Activate);
-    if (impl_->carBody.IsInvalid())
-        return false;
+    return shape;
+}
 
+// Roues, suspension, moteur, boite et differentiels d'une voiture posee sur "body".
+static JPH::Ref<JPH::VehicleConstraint> makeVehicle(const CarSpec& spec, JPH::Body& body, JPH::ObjectLayer layerOf, int& freeWheel, int& drivenWheel)
+{
     JPH::VehicleConstraintSettings vehicle;
     vehicle.mForward = JPH::Vec3(1, 0, 0);
     vehicle.mUp = JPH::Vec3(0, 1, 0);
@@ -731,8 +873,8 @@ bool PhysicsWorld::createCar(unsigned serial, const CarSpec& spec, glm::vec3 pos
     }
     if (driven.empty() && !axles.empty())
         driven.push_back(&axles.front());
-    impl_->carFree = -1;
-    impl_->carDriven = 0;
+    freeWheel = -1;
+    drivenWheel = 0;
     for (const Axle* a : driven) {
         JPH::VehicleDifferentialSettings d;
         d.mLeftWheel = a->left;
@@ -740,22 +882,49 @@ bool PhysicsWorld::createCar(unsigned serial, const CarSpec& spec, glm::vec3 pos
         d.mDifferentialRatio = diff;
         d.mEngineTorqueRatio = 1.0f / static_cast<float>(driven.size());
         drive->mDifferentials.push_back(d);
-        impl_->carDriven = a->left;
+        drivenWheel = a->left;
     }
-    for (std::size_t i = 0; i < spec.wheels.size() && impl_->carFree < 0; ++i) {
+    for (std::size_t i = 0; i < spec.wheels.size() && freeWheel < 0; ++i) {
         bool isDriven = false;
         for (const Axle* a : driven)
             isDriven = isDriven || a->left == static_cast<int>(i) || a->right == static_cast<int>(i);
         if (!isDriven)
-            impl_->carFree = static_cast<int>(i);
+            freeWheel = static_cast<int>(i);
     }
-    if (impl_->carFree < 0)
-        impl_->carFree = impl_->carDriven;
+    if (freeWheel < 0)
+        freeWheel = drivenWheel;
     (void)rearX;
 
+    JPH::Ref<JPH::VehicleConstraint> made = new JPH::VehicleConstraint(body, vehicle);
+    made->SetVehicleCollisionTester(new JPH::VehicleCollisionTesterCastCylinder(layerOf, 0.05f));
+    return made;
+}
+
+bool PhysicsWorld::createCar(unsigned serial, const CarSpec& spec, glm::vec3 position, float yaw, glm::vec3 velocity)
+{
+    impl_->dropCar();
+    if (spec.wheels.size() < 2)
+        return false;
+    JPH::Ref<JPH::Shape> shape = carShape(spec);
+    const glm::quat q = glm::angleAxis(yaw - 3.14159265f * 0.5f, glm::vec3(0, 1, 0));
+    JPH::BodyCreationSettings body(shape, JPH::RVec3(position.x, position.y, position.z),
+        JPH::Quat(q.x, q.y, q.z, q.w), JPH::EMotionType::Dynamic, layer::moving);
+    body.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+    body.mMassPropertiesOverride.mMass = spec.mass;
+    body.mMotionQuality = JPH::EMotionQuality::LinearCast; // ne traverse pas les murs a pleine vitesse
+    body.mFriction = 0.35f;
+    body.mRestitution = 0.08f;
+    body.mLinearDamping = 0.02f;
+    body.mAngularDamping = 0.2f;
+    body.mAllowSleeping = false;
+    body.mLinearVelocity = jv(velocity);
+    JPH::BodyInterface& bodies = impl_->system.GetBodyInterface();
+    impl_->carBody = bodies.CreateAndAddBody(body, JPH::EActivation::Activate);
+    if (impl_->carBody.IsInvalid())
+        return false;
+
     JPH::Body* carBody = impl_->system.GetBodyLockInterfaceNoLock().TryGetBody(impl_->carBody);
-    impl_->car = new JPH::VehicleConstraint(*carBody, vehicle);
-    impl_->car->SetVehicleCollisionTester(new JPH::VehicleCollisionTesterCastCylinder(layer::moving, 0.05f));
+    impl_->car = makeVehicle(spec, *carBody, layer::moving, impl_->carFree, impl_->carDriven);
     impl_->carGrip = std::clamp(spec.grip / 9.2f, 0.6f, 1.6f);
     impl_->carRoad = 1.0f;
     Impl* self = impl_.get();

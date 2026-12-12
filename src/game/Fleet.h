@@ -96,7 +96,12 @@ private:
         float lastHit = -1.0f;
         float still = 0.0f;
         std::vector<Dent> dents; // bosses, dans le repere du modele
+        bool wheels = false;     // garde ses roues (vraie voiture Jolt, sans moteur)
+        int driver = 0;          // 0 : personne (frein a main), 1 : un conducteur qui pile
+        float spin = 0.0f;       // roues, pour l'image
+        float skid = 0.0f;       // pneus qui glissent, pour le son
     };
+    enum Driver { kParked = 0, kDriven = 1, kBox = 2 }; // kBox : une simple boite (explosion)
     struct Contact { // rectangle au sol
         glm::vec2 at{0.0f};
         glm::vec2 ahead{1.0f, 0.0f};
@@ -105,7 +110,10 @@ private:
     static bool touch(const Contact& a, const Contact& b);
     void strike(Vehicle& car, float seconds);
     void stepWrecks(const glm::vec3& luca, float seconds);
-    Wreck* wreckVehicle(const VehicleType& type, int index, const glm::mat4& base, const glm::vec3& color, float health, const glm::vec3& speed, const glm::vec3& spin);
+    Wreck* wreckVehicle(const VehicleType& type, int index, const glm::mat4& base, const glm::vec3& color, float health, const glm::vec3& speed, const glm::vec3& spin, int driver = kBox);
+    // Une voiture du trafic sort de l'IA et devient une epave sur ses roues. Rend nullptr si deja fait.
+    Wreck* wreckTraffic(unsigned id, glm::vec3 place, float yaw, float speed, bool police, const glm::vec3& extra, float spin);
+    void chainCrashes(); // epaves contre trafic : carambolages
     Wreck* addWreck(const Wreck& wreck, const glm::mat4& turn, const glm::vec3& center, const glm::vec3& speed, const glm::vec3& spin);
     float bounce(Vehicle& car, const glm::vec2& normal, float mass, const glm::vec3& theirs, glm::vec3& shove);
     void hurt(Wreck& wreck, float force);

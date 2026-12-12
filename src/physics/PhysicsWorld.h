@@ -66,6 +66,15 @@ struct CarHit {
     int loose = -1;         // le corps libre touche, -1 sinon
 };
 
+// Un corps libre (epave) qui percute un obstacle mobile (voiture du trafic, par exemple).
+struct LooseHit {
+    int loose = -1;
+    int mover = -1;          // numero donne a moveMover
+    glm::vec3 point{0.0f};
+    glm::vec3 normal{0.0f};  // de l'epave vers l'obstacle
+    float speed = 0.0f;      // vitesse de rapprochement, m/s
+};
+
 // Le monde physique. Rien de Jolt ne sort de PhysicsWorld.cpp.
 struct PreparedMesh; // triangles de collision prets a poser
 
@@ -104,6 +113,14 @@ public:
     bool carState(CarState& out) const;
     void setCarVelocity(glm::vec3 velocity); // apres un choc compte par le jeu
     bool takeCarHit(CarHit& out); // le choc le plus fort depuis le dernier appel
+    bool takeLooseHit(LooseHit& out); // un choc d'epave contre un obstacle mobile, depuis le dernier appel
+
+    // Une epave qui reste une vraie voiture : roues, suspension, pneus et freins (sans moteur).
+    // origin : place du modele (x avant, y haut), comme pour createCar. Meme numero que addLoose.
+    int addLooseCar(const CarSpec& spec, const glm::mat4& origin, glm::vec3 middle, glm::vec3 speed, glm::vec3 spin);
+    void brakeLooseCar(int id, float brake, float handbrake); // le conducteur (ou le frein a main)
+    void settleLooseCar(int id);   // plus de roues : un simple corps (moins de calcul)
+    bool looseCarWheels(int id, float& spin, float& skid) const; // pour l'image et le son
 
     // Luca. La position est celle des pieds.
     void createCharacter(glm::vec3 feet, float radius, float height);
@@ -130,6 +147,7 @@ public:
     void collect(std::vector<BoxInstance>& out) const;
 
 private:
+    int keepLoose(std::uint32_t body, glm::vec3 offset);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

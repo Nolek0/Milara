@@ -8,6 +8,7 @@
 namespace milara {
 
 class PhysicsWorld;
+struct CarSpec;
 struct VehicleType;
 
 // Une bosse dans la tole, dans le repere du modele (x avant, y haut, z droite).
@@ -16,6 +17,9 @@ struct Dent {
     glm::vec3 push{0.0f}; // enfoncement (direction et profondeur, metres)
     float radius = 0.5f;
 };
+
+// Ce que Jolt doit savoir d'un type de vehicule (roues, masse, moteur).
+CarSpec vehicleSpec(const VehicleType& type);
 
 // Ajoute (ou creuse) une bosse. toModel : du monde au repere du modele ; inward : vers l'interieur ; force : m/s.
 void addDent(std::vector<Dent>& dents, const glm::mat4& toModel, const glm::vec3& point, const glm::vec3& inward, float force);

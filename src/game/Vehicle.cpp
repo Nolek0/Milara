@@ -23,7 +23,9 @@ float smooth(float rate, float seconds)
 
 unsigned nextSerial = 0;
 
-CarSpec specOf(const VehicleType& t)
+}
+
+CarSpec vehicleSpec(const VehicleType& t)
 {
     CarSpec spec;
     spec.low = t.low;
@@ -42,7 +44,6 @@ CarSpec specOf(const VehicleType& t)
     spec.truck = t.truck;
     spec.race = t.race;
     return spec;
-}
 }
 
 bool Vehicle::jolt = true;
@@ -195,7 +196,7 @@ void Vehicle::updateJolt(PhysicsWorld& world, const Controls& controls, float se
         if (!physical_) { // elle sort du decor : la caisse garde sa pente
             pose_ = glm::angleAxis(yaw - kPi * 0.5f, glm::vec3(0, 1, 0));
         }
-        world.createCar(serial, specOf(t), position + glm::vec3(0.0f, 0.05f, 0.0f), yaw, forward() * speed);
+        world.createCar(serial, vehicleSpec(t), position + glm::vec3(0.0f, 0.05f, 0.0f), yaw, forward() * speed);
         lastSpeed_ = speed;
         lastVelocity_ = forward() * speed;
         physical_ = true;
