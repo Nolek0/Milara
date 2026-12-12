@@ -167,6 +167,10 @@ float Fleet::bounce(Vehicle& car, const glm::vec2& normal, float mass, const glm
     const float closing = glm::dot(mine - theirs, n);
     if (closing < 0.6f)
         return 0.0f;
+    if (physical_) { // Jolt calcule lui-meme le choc entre les deux voitures
+        shove = glm::vec3(0.0f);
+        return closing;
+    }
     const float own = car.type->mass;
     const float push = 1.25f * closing / (own + mass);
     shove = n * (push * own) + glm::vec3(0.0f, std::min(closing * 0.10f * std::min(own / mass, 4.0f), 3.2f), 0.0f);
@@ -243,9 +247,18 @@ bool Fleet::lucaBurns()
 }
 
 // Ce que la voiture de Luca percute pendant cette image.
+void Fleet::dentWreck(Wreck& w, const glm::vec3& point, const glm::vec3& inward, float force)
+{
+    if (w.type < 0)
+        return;
+    const glm::mat4 base = glm::translate(w.pose, -w.middle);
+    addDent(w.dents, glm::inverse(base), point, inward, force);
+}
+
 void Fleet::strike(Vehicle& car, float seconds)
 {
     const VehicleType& t = *car.type;
+    physical_ = car.serial != 0u && world_->carSerial() == car.serial;
     const glm::vec3 f = car.forward();
     const float going = car.speed * seconds;
     Contact me;
@@ -299,9 +312,12 @@ void Fleet::strike(Vehicle& car, float seconds)
             car.crash = std::max(car.crash, force * 0.6f);
             noise(force, c, false);
         }
-        for (int& slot : solid_) {
-            if (slot >= 0 && parked_[static_cast<std::size_t>(slot)].gone)
-                slot = -1;
+        for (std::size_t i = 0; i < solid_.size(); ++i) {
+            int& slot = solid_[i];
+            if (slot >= 0 && parked_[static_cast<std::size_t>(slot)].gone) {
+                slot = -1; // son obstacle fixe part tout de suite : l'epave libre prend sa place
+                world_->moveMover(kFirstParked + static_cast<int>(i), {0.0f, -700.0f - 5.0f * static_cast<float>(i), 0.0f}, 0.0f, {2.1f, 0.7f, 0.85f}, 0.0f);
+            }
         }
         close_.erase(std::remove_if(close_.begin(), close_.end(), [&](std::size_t i) { return parked_[i].gone; }), close_.end());
     }
@@ -348,8 +364,10 @@ void Fleet::strike(Vehicle& car, float seconds)
         if (force <= 0.0f)
             continue;
         Wreck* w = wreckVehicle(o, other.index, other.ground(), other.color, other.health, shove, glm::vec3(0.0f));
-        if (w)
+        if (w) {
+            w->dents = other.dents; // garde ses bosses
             hurt(*w, force);
+        }
         noise(force, c, false);
         world_->moveMover(kFirstOwn + static_cast<int>(cars_.size()) - 1, {0.0f, -600.0f, 0.0f}, 0.0f, {2.1f, 0.7f, 0.85f}, 0.0f);
         cars_.erase(cars_.begin() + static_cast<std::ptrdiff_t>(i));
@@ -1026,6 +1044,20 @@ void Fleet::update(const Input& input, const glm::vec3& luca, float lucaYaw, boo
     const float shock = car.crash;
     car.crash = 0.0f;
     car.update(*world_, controls, seconds);
+    CarHit hit;
+    if (physical_ && world_->takeCarHit(hit)) { // Jolt a vu le choc : bosses aux deux voitures, la ou elles se touchent
+        car.hit(hit.point, -hit.normal, hit.speed);
+        if (hit.loose >= 0) {
+            for (Wreck& w : wrecks_) {
+                if (w.body == hit.loose) {
+                    dentWreck(w, hit.point, hit.normal, hit.speed);
+                    hurt(w, hit.speed);
+                }
+            }
+        }
+        if (hit.speed > 4.0f)
+            sparks_.push_back(hit.point);
+    }
     {
         const glm::vec3 f = car.forward();
         const glm::vec3 half(t.half().x * 0.90f, std::max(t.high.y * 0.5f - 0.16f, 0.4f), t.half().z * 0.86f); // un peu plus petit : le choc est deja compte
@@ -1143,6 +1175,7 @@ void Fleet::place(const View& view)
         s.driveSpin = c.driveSpin;
         s.steer = c.steer;
         s.own = &c;
+        s.dents = &c.dents;
         s.away = glm::length(c.position - view.position) - c.type->half().x;
         shapes_.push_back(s);
         const bool parked = static_cast<int>(i) != mine_ || state_ != State::Drive;
@@ -1207,6 +1240,7 @@ void Fleet::place(const View& view)
         s.type = &t;
         s.base = s.body = base;
         s.color = w.color;
+        s.dents = &w.dents;
         s.away = glm::length(glm::vec3(w.pose[3]) - view.position) - t.half().x;
         shapes_.push_back(s);
     }
@@ -1221,6 +1255,10 @@ void Fleet::place(const View& view)
                 continue; // le decor s'en charge
             renderer_->hideParked(parked_[s.who].ref, true);
             hidden_.push_back(s.who);
+        }
+        if (s.dents && seen && s.away < kMiddle) { // tole enfoncee, la ou elle a pris les chocs
+            for (const Dent& d : *s.dents)
+                renderer_->dent(glm::vec3(s.body * glm::vec4(d.at, 1.0f)), d.radius, glm::mat3(s.body) * d.push);
         }
         if (hero && seen) {
             ++heroes;

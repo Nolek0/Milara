@@ -230,6 +230,63 @@ void caseCurb(const CarSpec& spec, const char* name)
     check(r.upright() > 0.97f, "retombe a plat");
 }
 
+
+void caseCarHit(const CarSpec& spec, const char* name)
+{
+    std::printf("%s : dans une voiture arretee (epave libre de 1300 kg) a ~50 km/h\n", name);
+    Run r(spec);
+    const int other = r.world.addLoose({0.0f, 0.75f, 40.0f}, {2.2f, 0.7f, 0.9f}, glm::mat4(1.0f), 1300.0f, glm::vec3(0.0f), glm::vec3(0.0f));
+    CarHit best;
+    bool got = false;
+    float before = 0.0f;
+    r.drive(9.0f, 1.0f, 0.0f, 0.0f, [&] {
+        CarHit h;
+        if (r.world.takeCarHit(h) && (!got || h.speed > best.speed)) {
+            if (!got)
+                before = r.state.speed;
+            best = h;
+            got = true;
+        }
+    });
+    glm::mat4 pose(1.0f);
+    glm::vec3 speed(0.0f);
+    r.world.loosePose(other, pose, speed);
+    std::printf("    choc a %.0f km/h, point (%.1f %.1f %.1f), direction (%.2f %.2f %.2f), l'autre a recule de %.1f m\n",
+        best.speed * 3.6, best.point.x, best.point.y, best.point.z, best.normal.x, best.normal.y, best.normal.z, pose[3].z - 40.0f);
+    check(got, "Jolt signale le choc");
+    check(got && best.loose == other, "il sait quelle voiture est touchee");
+    check(got && best.point.z > 36.0f && best.point.z < 39.5f, "le point de choc est entre les deux voitures");
+    check(got && best.normal.z > 0.8f, "la direction va de ma voiture vers l'autre");
+    check(got && best.speed > 8.0f, "la force du choc est juste (" + std::to_string(best.speed * 3.6f) + " km/h, avant " + std::to_string(before * 3.6f) + ")");
+    check(pose[3].z - 40.0f > 1.0f, "l'autre voiture est poussee");
+    // Plus de patinoire : sans moteur, l'epave s'arrete vite.
+    Run s2(spec, {0, 0.05f, -200.0f});
+    const int slide = s2.world.addLoose({0.0f, 0.75f, 0.0f}, {2.2f, 0.7f, 0.9f}, glm::mat4(1.0f), 1300.0f, glm::vec3(10.0f, 0.0f, 0.0f), glm::vec3(0.0f));
+    s2.drive(4.0f, 0.0f, 0.0f);
+    s2.world.loosePose(slide, pose, speed);
+    std::printf("    epave lancee de cote a 36 km/h : s'arrete apres %.1f m\n", pose[3].x);
+    check(pose[3].x < 9.0f && glm::length(speed) < 0.5f, "une voiture qui glisse de cote s'arrete vite (pas de patinoire)");
+}
+
+void caseWallHit(const CarSpec& spec, const char* name)
+{
+    std::printf("%s : choc contre un mur, point d'impact\n", name);
+    Run r(spec);
+    r.world.addStatic({0, 2.0f, 60.0f}, {20, 2.0f, 0.3f}, glm::vec3(0.5f));
+    CarHit best;
+    bool got = false;
+    r.drive(10.0f, 1.0f, 0.0f, 0.0f, [&] {
+        CarHit h;
+        if (r.world.takeCarHit(h) && (!got || h.speed > best.speed)) {
+            best = h;
+            got = true;
+        }
+    });
+    std::printf("    choc a %.0f km/h au point z %.2f (mur a 59.7)\n", best.speed * 3.6, best.point.z);
+    check(got && std::fabs(best.point.z - 59.7f) < 0.4f, "le choc est sur le mur, devant la voiture");
+    check(got && best.loose < 0, "un mur n'est pas une voiture");
+}
+
 }
 
 int main()
@@ -244,6 +301,8 @@ int main()
         caseHandbrake(spec, name);
         caseWall(spec, name);
         caseCurb(spec, name);
+        caseCarHit(spec, name);
+        caseWallHit(spec, name);
     }
     Run timing(berline());
     timing.drive(10.0f, 1.0f, 0.3f);

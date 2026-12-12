@@ -58,6 +58,14 @@ struct CarState {
     int touching = 0;   // roues au sol
 };
 
+// Un choc de la voiture de Luca, vu par Jolt.
+struct CarHit {
+    glm::vec3 point{0.0f};  // dans le monde
+    glm::vec3 normal{0.0f}; // de la voiture vers ce qu'elle touche
+    float speed = 0.0f;     // vitesse de rapprochement, m/s
+    int loose = -1;         // le corps libre touche, -1 sinon
+};
+
 // Le monde physique. Rien de Jolt ne sort de PhysicsWorld.cpp.
 struct PreparedMesh; // triangles de collision prets a poser
 
@@ -95,6 +103,7 @@ public:
     void driveCar(float forward, float right, float brake, float handbrake, float road);
     bool carState(CarState& out) const;
     void setCarVelocity(glm::vec3 velocity); // apres un choc compte par le jeu
+    bool takeCarHit(CarHit& out); // le choc le plus fort depuis le dernier appel
 
     // Luca. La position est celle des pieds.
     void createCharacter(glm::vec3 feet, float radius, float height);

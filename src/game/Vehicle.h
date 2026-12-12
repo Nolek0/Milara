@@ -10,6 +10,16 @@ namespace milara {
 class PhysicsWorld;
 struct VehicleType;
 
+// Une bosse dans la tole, dans le repere du modele (x avant, y haut, z droite).
+struct Dent {
+    glm::vec3 at{0.0f};   // centre
+    glm::vec3 push{0.0f}; // enfoncement (direction et profondeur, metres)
+    float radius = 0.5f;
+};
+
+// Ajoute (ou creuse) une bosse. toModel : du monde au repere du modele ; inward : vers l'interieur ; force : m/s.
+void addDent(std::vector<Dent>& dents, const glm::mat4& toModel, const glm::vec3& point, const glm::vec3& inward, float force);
+
 // Une voiture que Luca peut conduire. Conduite simple et solide : pas de tonneaux.
 class Vehicle {
 public:
@@ -38,6 +48,10 @@ public:
     glm::vec3 color{1.0f};
     std::vector<float> doors;   // ouverture de chaque morceau, de 0 a 1
     std::vector<float> wanted;  // ouverture voulue
+    std::vector<Dent> dents;    // tole enfoncee par les chocs
+
+    // Un choc au point donne (monde) : bosse, et les portieres ou le capot tout pres se faussent.
+    void hit(const glm::vec3& point, const glm::vec3& inward, float force);
 
     // Pour l'image et le son.
     float spin = 0.0f;          // angle des roues

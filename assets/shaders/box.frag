@@ -6,6 +6,11 @@ in vec4 vColor;
 in vec2 vUv;
 in vec3 vShade;
 in float vSky;
+#ifdef MODEL
+in float vDent; // tole abimee (box.vert)
+#else
+const float vDent = 0.0;
+#endif
 #ifndef MODEL
 in vec3 vLocal;
 flat in vec3 vHalf;
@@ -448,6 +453,11 @@ void main()
                 polish = 0.82;
                 gloss = 0.75;
                 shine = 0.065;
+                // Peinture rayee la ou la tole est enfoncee : metal gris et vernis terne.
+                float scraped = clamp(vDent * 6.0, 0.0, 0.85) * (0.6 + 0.4 * patches(vWorld.xz * 9.0 + vWorld.y * 7.0));
+                albedo = mix(albedo, vec3(0.05, 0.048, 0.045) + albedo * 0.25, scraped);
+                polish *= 1.0 - 0.8 * scraped;
+                gloss *= 1.0 - 0.6 * scraped;
             } else if (vLayer > 70.5) { // terre au loin
                 albedo = vShade * (0.8 + 0.4 * patches(vWorld.xz * 0.02));
             } else if (vLayer > 69.5) { // eau
@@ -674,6 +684,8 @@ void main()
         color = mix(color, uFog.rgb * (1.0 + uWeather.z * 0.8), clamp(fog, 0.0, 1.0));
     }
 #ifdef GLASS
+    if (glassy > 0.5 && vDent > 0.045)
+        discard; // vitre brisee par le choc
     if (glassy > 0.5) {
         vec3 toCamera = normalize(uCamera - vWorld);
         float edge = pow(1.0 - max(dot(n, toCamera), 0.0), 4.0);

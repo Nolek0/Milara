@@ -64,6 +64,8 @@ public:
     bool parkedHidden(std::size_t i) const;
     // Morceaux de vehicules de l'image, et version de loin.
     void hero(const StaticModel& model, const glm::mat4& place, const glm::vec3& color, bool glass);
+    // Une bosse sur les vehicules de cette image (monde) : centre, rayon, enfoncement.
+    void dent(const glm::vec3& at, float radius, const glm::vec3& push);
     void far(int model, const glm::mat4& place, const glm::vec3& color, bool drawn, bool shadow);
     bool sees(const glm::vec3& center, float radius) const;
     Particles& particles() { return particles_; }
@@ -213,6 +215,7 @@ private:
         int first = 0;
     };
     std::vector<Hero> heroes_;
+    std::vector<glm::vec4> dentAt_, dentPush_; // 24 au plus, vides apres chaque image
     struct Bunch { // memes morceaux, dessines d'un coup
         const StaticModel* model = nullptr;
         int first = 0;

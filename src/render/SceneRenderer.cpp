@@ -688,6 +688,14 @@ void SceneRenderer::hero(const StaticModel& model, const glm::mat4& place, const
         heroes_.push_back({&model, {place, glm::vec4(color, static_cast<float>(Material::Textured))}, glass, 0});
 }
 
+void SceneRenderer::dent(const glm::vec3& at, float radius, const glm::vec3& push)
+{
+    if (dentAt_.size() < 24) {
+        dentAt_.emplace_back(at, radius);
+        dentPush_.emplace_back(push, 0.0f);
+    }
+}
+
 void SceneRenderer::far(int model, const glm::mat4& place, const glm::vec3& color, bool drawn, bool shadow)
 {
     moving_.push_back({model, {place, glm::vec4(color, static_cast<float>(Material::Textured))}, drawn, shadow});
@@ -1094,6 +1102,12 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     if (focus_) // dans une maison : objets tenus et voitures du garage eclaires comme la piece
         surface_.set("uOutdoor", 0.0f);
     surface_.set("uCarLights", 1.0f);
+    const int dents = static_cast<int>(dentAt_.size());
+    if (dents > 0) {
+        surface_.set("uDentAt", dentAt_.data(), dents);
+        surface_.set("uDentPush", dentPush_.data(), dents);
+    }
+    surface_.set("uDents", dents);
     for (const Bunch& bunch : bunches_) {
         if (!bunch.glass) {
             bunch.model->drawShared(bunch.first, bunch.count);
@@ -1102,6 +1116,7 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     }
     surface_.set("uOutdoor", 1.0f);
     surface_.set("uCarLights", 0.0f);
+    surface_.set("uDents", 0); // le reste de la ville n'a pas de bosses
     // Les feuilles decoupees a part : elles percent leur image.
     prepare(leafShader_);
     for (std::size_t i = 0; i < propModels_.size(); ++i) {
@@ -1185,6 +1200,11 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         glEnable(GL_CULL_FACE);
         prepare(glassShader_);
         glassShader_.set("uOutdoor", focus_ ? 0.0f : 1.0f);
+        glassShader_.set("uDents", dents);
+        if (dents > 0) {
+            glassShader_.set("uDentAt", dentAt_.data(), dents);
+            glassShader_.set("uDentPush", dentPush_.data(), dents);
+        }
         for (const Bunch& bunch : bunches_) {
             if (bunch.glass)
                 bunch.model->drawShared(bunch.first, bunch.count);
@@ -1193,6 +1213,8 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
         glDisable(GL_BLEND);
         glDisable(GL_CULL_FACE);
     }
+    dentAt_.clear();
+    dentPush_.clear();
     particles_.draw(view.view, view.projection, view.position);
     drawDrops(view);
     if (peopleReady_ && !people.empty()) { // degrades, sourcils et cils, fondus par-dessus la peau

@@ -95,6 +95,7 @@ private:
         float age = 0.0f;
         float lastHit = -1.0f;
         float still = 0.0f;
+        std::vector<Dent> dents; // bosses, dans le repere du modele
     };
     struct Contact { // rectangle au sol
         glm::vec2 at{0.0f};
@@ -123,6 +124,7 @@ private:
         std::size_t who = 0; // numero dans parked_
         bool parked = false;
         float away = 0.0f;
+        const std::vector<Dent>* dents = nullptr;
     };
 
     void drawShape(const Shape& shape, int level);
@@ -136,6 +138,8 @@ private:
 
     SceneRenderer* renderer_ = nullptr;
     PhysicsWorld* world_ = nullptr;
+    bool physical_ = false;     // la voiture de Luca est menee par Jolt : Jolt fait les rebonds
+    void dentWreck(Wreck& w, const glm::vec3& point, const glm::vec3& inward, float force);
     int lastGear_ = 1;          // pour le bruit du levier
     float lastThrottle_ = 0.0f; // pour les petarades au lever de pied
     CityLife* life_ = nullptr;

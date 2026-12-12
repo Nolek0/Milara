@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <cstdarg>
+#include <mutex>
 #include <cstdio>
 
 namespace milara {
@@ -130,6 +131,43 @@ int workerCount()
 
 }
 
+// Note les chocs de la voiture de Luca (appele par les fils de Jolt).
+class CarContacts final : public JPH::ContactListener {
+public:
+    JPH::BodyID car;
+    std::mutex lock;
+    bool have = false;
+    JPH::RVec3 point;
+    JPH::Vec3 normal;
+    float speed = 0.0f;
+    JPH::BodyID other;
+
+    void OnContactAdded(const JPH::Body& a, const JPH::Body& b, const JPH::ContactManifold& manifold, JPH::ContactSettings&) override
+    {
+        if (car.IsInvalid() || (a.GetID() != car && b.GetID() != car) || manifold.mRelativeContactPointsOn1.empty())
+            return;
+        const bool first = a.GetID() == car;
+        const JPH::Body& mine = first ? a : b;
+        const JPH::Body& them = first ? b : a;
+        JPH::RVec3 at = JPH::RVec3::sZero(); // le milieu de la zone de contact
+        for (JPH::uint i = 0; i < manifold.mRelativeContactPointsOn1.size(); ++i)
+            at += manifold.GetWorldSpaceContactPointOn1(i);
+        at /= static_cast<JPH::Real>(manifold.mRelativeContactPointsOn1.size());
+        const JPH::Vec3 n = first ? manifold.mWorldSpaceNormal : -manifold.mWorldSpaceNormal;
+        const float closing = (mine.GetPointVelocity(at) - them.GetPointVelocity(at)).Dot(n);
+        if (closing < 1.0f || std::fabs(n.GetY()) > 0.8f) // le sol ne compte pas
+            return;
+        const std::lock_guard<std::mutex> guard(lock);
+        if (!have || closing > speed) {
+            have = true;
+            point = at;
+            normal = n;
+            speed = closing;
+            other = them.GetID();
+        }
+    }
+};
+
 struct PhysicsWorld::Impl {
     JoltLibrary library;
     JPH::TempAllocatorImpl scratch{8 * 1024 * 1024};
@@ -149,7 +187,10 @@ struct PhysicsWorld::Impl {
     {
         system.Init(kMaxBodies, 0, 8192, 4096, broadPhase, objectVsBroadPhase, pairs);
         system.SetGravity(JPH::Vec3(0, -9.81f, 0));
+        system.SetContactListener(&contacts);
     }
+
+    CarContacts contacts;
 
     ~Impl()
     {
@@ -178,6 +219,7 @@ struct PhysicsWorld::Impl {
         bodies.RemoveBody(carBody);
         bodies.DestroyBody(carBody);
         carBody = JPH::BodyID();
+        contacts.car = JPH::BodyID();
         carSerial = 0;
     }
 
@@ -294,8 +336,9 @@ std::shared_ptr<PreparedMesh> PhysicsWorld::prepareMesh(
 
 bool PhysicsWorld::addPrepared(const PreparedMesh& mesh, Solidity solidity, std::uint32_t& body)
 {
-    const JPH::BodyCreationSettings settings(mesh.shape, JPH::RVec3::sZero(), JPH::Quat::sIdentity(),
+    JPH::BodyCreationSettings settings(mesh.shape, JPH::RVec3::sZero(), JPH::Quat::sIdentity(),
         JPH::EMotionType::Static, solidity == Solidity::Thin ? layer::thin : layer::fixed);
+    settings.mFriction = 0.7f; // bitume : une epave qui glisse s'arrete vite
     const JPH::BodyID id = impl_->system.GetBodyInterface().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
     body = id.GetIndexAndSequenceNumber();
     return !id.IsInvalid();
@@ -355,7 +398,8 @@ int PhysicsWorld::addLoose(glm::vec3 center, glm::vec3 half, const glm::mat4& tu
         JPH::RVec3(center.x, center.y, center.z), JPH::Quat(q.x, q.y, q.z, q.w).Normalized(), JPH::EMotionType::Dynamic, layer::loose);
     settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
     settings.mMassPropertiesOverride.mMass = mass;
-    settings.mFriction = 0.62f;
+    settings.mFriction = mass > 400.0f ? 0.95f : 0.62f; // une voiture qui glisse de cote frotte fort (pneus, tole)
+    settings.mLinearDamping = mass > 400.0f ? 0.06f : 0.05f;
     settings.mRestitution = 0.18f;
     settings.mAngularDamping = 0.25f;
     settings.mMotionQuality = JPH::EMotionQuality::LinearCast;
@@ -725,6 +769,7 @@ bool PhysicsWorld::createCar(unsigned serial, const CarSpec& spec, glm::vec3 pos
     impl_->system.AddStepListener(impl_->car);
     impl_->carSerial = serial;
     impl_->carForward = 0.0f;
+    impl_->contacts.car = impl_->carBody;
     return true;
 }
 
@@ -782,6 +827,23 @@ bool PhysicsWorld::carState(CarState& out) const
     }
     out.skid = skid;
     out.touching = touching;
+    return true;
+}
+
+bool PhysicsWorld::takeCarHit(CarHit& out)
+{
+    CarContacts& c = impl_->contacts;
+    const std::lock_guard<std::mutex> guard(c.lock);
+    if (!c.have)
+        return false;
+    c.have = false;
+    out.point = {static_cast<float>(c.point.GetX()), static_cast<float>(c.point.GetY()), static_cast<float>(c.point.GetZ())};
+    out.normal = {c.normal.GetX(), c.normal.GetY(), c.normal.GetZ()};
+    out.speed = c.speed;
+    out.loose = -1;
+    for (std::size_t i = 0; i < impl_->loose.size(); ++i)
+        if (impl_->loose[i] == c.other)
+            out.loose = static_cast<int>(i);
     return true;
 }
 

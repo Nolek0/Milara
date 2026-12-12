@@ -47,6 +47,53 @@ CarSpec specOf(const VehicleType& t)
 
 bool Vehicle::jolt = true;
 
+void addDent(std::vector<Dent>& dents, const glm::mat4& toModel, const glm::vec3& point, const glm::vec3& inward, float force)
+{
+    if (force < 2.5f)
+        return; // simple frottement
+    const glm::vec3 at(toModel * glm::vec4(point, 1.0f));
+    glm::vec3 in = glm::mat3(toModel) * inward;
+    in.y *= 0.3f; // la tole s'enfonce surtout de cote ou de face
+    if (glm::length(in) < 1e-3f)
+        return;
+    in = glm::normalize(in);
+    const float depth = std::min(0.012f * (force - 2.0f), 0.30f);  // 10 m/s : ~10 cm
+    const float radius = std::clamp(0.30f + 0.035f * force, 0.35f, 1.0f);
+    for (Dent& d : dents) { // au meme endroit : la bosse se creuse et s'etend
+        if (glm::length(d.at - at) < d.radius * 0.6f) {
+            const float now = glm::length(d.push);
+            const float deeper = std::min(now + depth * 0.7f, 0.45f);
+            d.push = glm::normalize(d.push + in * depth) * deeper;
+            d.radius = std::min(std::max(d.radius, radius) + 0.05f, 1.15f);
+            return;
+        }
+    }
+    if (dents.size() >= 8) { // la plus petite laisse sa place
+        auto least = std::min_element(dents.begin(), dents.end(), [](const Dent& a, const Dent& b) { return glm::length(a.push) < glm::length(b.push); });
+        if (glm::length(least->push) > depth)
+            return;
+        *least = {at, in * depth, radius};
+        return;
+    }
+    dents.push_back({at, in * depth, radius});
+}
+
+void Vehicle::hit(const glm::vec3& point, const glm::vec3& inward, float force)
+{
+    addDent(dents, glm::inverse(transform()), point, inward, force);
+    if (force < 9.0f || !type)
+        return;
+    // Gros choc : une portiere, le capot ou le coffre tout pres reste entrouvert, fausse.
+    const glm::vec3 at(glm::inverse(transform()) * glm::vec4(point, 1.0f));
+    for (std::size_t i = 0; i < type->parts.size() && i < wanted.size(); ++i) {
+        const VehicleType::Part& p = type->parts[i];
+        if (p.hinged && glm::length(p.at - at) < 1.1f) {
+            const float ajar = std::min(0.08f + 0.012f * force, 0.35f);
+            wanted[i] = std::max(wanted[i], ajar);
+        }
+    }
+}
+
 void Vehicle::place(const VehicleType* kind, int which, const glm::vec3& where, float angle, const glm::vec3& paint)
 {
     *this = Vehicle{};
