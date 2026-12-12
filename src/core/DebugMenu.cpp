@@ -1,8 +1,10 @@
 #include "core/DebugMenu.h"
 
 #include "platform/Paths.h"
+#include "core/Log.h"
 #include "platform/Window.h"
 
+#include <cstdio>
 #include <string>
 
 #include <imgui.h>
@@ -26,12 +28,21 @@ bool DebugMenu::init(Window& window)
     config.PixelSnapH = false;
     const std::string body = paths::asset("fonts/Inter-SemiBold.ttf");
     const std::string title = paths::asset("fonts/Inter-Black.ttf");
-    if (!atlas->AddFontFromFileTTF(body.c_str(), 34.0f, &config, ranges)) {
+    // ImGui s'arrete net si le fichier manque : on verifie avant (donnees
+    // incompletes sur la carte, que la mise a jour va completer).
+    const auto exists = [](const std::string& path) {
+        std::FILE* file = std::fopen(path.c_str(), "rb");
+        if (file)
+            std::fclose(file);
+        return file != nullptr;
+    };
+    if (!exists(body) || !atlas->AddFontFromFileTTF(body.c_str(), 34.0f, &config, ranges)) {
+        log::error("Police manquante : %s", body.c_str());
         ImFontConfig font;
         font.SizePixels = 26.0f;
         atlas->AddFontDefault(&font);
     }
-    titleFont_ = atlas->AddFontFromFileTTF(title.c_str(), 46.0f, &config, ranges);
+    titleFont_ = exists(title) ? atlas->AddFontFromFileTTF(title.c_str(), 46.0f, &config, ranges) : nullptr;
     if (!ImGui_ImplSDL2_InitForOpenGL(window.handle(), window.context())) {
         ImGui::DestroyContext();
         return false;
