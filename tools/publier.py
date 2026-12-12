@@ -9,9 +9,10 @@ Le dossier (par defaut build/carte-sd, prepare par `tools/installer.py --dossier
 contient switch/Milara/milara.nro et switch/Milara/data/.
 
 Ce qui est envoye dans la version vX.Y.Z (pre-version) :
-  - chaque fichier nouveau sous le nom f-<empreinte> (les fichiers deja envoyes
-    dans une ancienne version sont repris de la-bas : ne supprime pas les
-    anciennes versions, ou republie) ;
+  - les fichiers nouveaux, colles bout a bout dans un ou plusieurs paquets
+    p-<empreinte> (GitHub limite une version a 1000 fichiers). Les fichiers
+    inchanges sont repris des paquets des anciennes versions : ne supprime pas
+    les anciennes versions, ou republie ;
   - Milara-X.Y.Z-Switch.zip, pour une installation a la main ;
   - milara-maj.json en dernier : la liste que lit la Switch.
 Il faut gh connecte (gh auth login). Relancer la meme commande reprend un envoi coupe.
@@ -22,7 +23,6 @@ import hashlib
 import json
 import os
 import pathlib
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -79,13 +79,6 @@ def all_assets(repo):
     return assets
 
 
-def link_or_copy(source, dest):
-    try:
-        os.link(source, dest)
-    except OSError:
-        shutil.copyfile(source, dest)
-
-
 def build_zip(path, files, hashes):
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         for name, source in files.items():
@@ -94,16 +87,67 @@ def build_zip(path, files, hashes):
         archive.writestr(PREFIX + "manifest.json", json.dumps(hashes, indent=1))
 
 
-def manifest(version, files, hashes, urls):
+PACK_LIMIT = 1536 * 1024 ** 2  # GitHub refuse les fichiers de plus de 2 Go
+
+
+def make_packs(names, files, hashes, folder):
+    """Colle les fichiers nouveaux dans des paquets. Rend {sha: (nom du paquet, debut)}."""
+    packs = []
+    current, size, seen = None, 0, set()
+    for name in names:
+        sha = hashes[name]
+        if sha in seen:
+            continue
+        seen.add(sha)
+        length = files[name].stat().st_size
+        if current is None or (size + length > PACK_LIMIT and size > 0):
+            current = {"path": folder / f"paquet-{len(packs)}", "items": []}
+            packs.append(current)
+            size = 0
+        current["items"].append((sha, files[name], size))
+        size += length
+    result = {}
+    for pack in packs:
+        h = hashlib.sha256()
+        with open(pack["path"], "wb") as out:
+            for sha, source, start in pack["items"]:
+                with open(source, "rb") as f:
+                    while block := f.read(1 << 20):
+                        h.update(block)
+                        out.write(block)
+        final = pack["path"].with_name("p-" + h.hexdigest())
+        os.replace(pack["path"], final)
+        pack["path"] = final
+        for sha, source, start in pack["items"]:
+            result[sha] = (final.name, start)
+    return result, [pack["path"] for pack in packs]
+
+
+def manifest(version, files, hashes, places):
+    """places : sha -> (adresse du paquet, debut)."""
     return {
         "version": version,
         "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "fichiers": [
             {"chemin": name, "sha256": hashes[name], "taille": files[name].stat().st_size,
-             "url": urls[hashes[name]]}
+             "url": places[hashes[name]][0], "debut": places[hashes[name]][1]}
             for name in files
         ],
     }
+
+
+def previous_places(repo, assets):
+    """Fichiers deja publies : sha -> (adresse du paquet, debut, taille), si le paquet existe encore."""
+    urls = {url for url, _ in assets.values()}
+    places = {}
+    for (tag, name) in sorted(assets):
+        if name != LIST_NAME:
+            continue
+        text = gh("release", "download", tag, "--repo", repo, "--pattern", LIST_NAME, "--output", "-")
+        for item in json.loads(text).get("fichiers", []):
+            if item.get("url") in urls:
+                places.setdefault(item["sha256"], (item["url"], item.get("debut", 0), item["taille"]))
+    return places
 
 
 def main():
@@ -123,8 +167,8 @@ def main():
     tag = "v" + version
     files = wanted(options.dossier.resolve())
     for name, path in files.items():
-        if path.stat().st_size >= 2 * 1024 ** 3:
-            sys.exit(f"{name} depasse 2 Go : GitHub refuse les fichiers aussi gros.")
+        if path.stat().st_size > PACK_LIMIT:
+            sys.exit(f"{name} depasse 1,5 Go : GitHub refuse les fichiers aussi gros.")
     print(f"Empreintes de {len(files)} fichiers...")
     hashes = {name: digest(path) for name, path in files.items()}
     by_hash = {}
@@ -135,13 +179,17 @@ def main():
     if options.essai:
         out = options.essai
         out.mkdir(parents=True, exist_ok=True)
-        for sha, path in by_hash.items():
-            dest = out / f"f-{sha}"
-            if not dest.exists():
-                link_or_copy(path, dest)
-        urls = {sha: f"{options.essai_url}/f-{sha}" for sha in by_hash}
-        (out / LIST_NAME).write_text(json.dumps(manifest(version, files, hashes, urls), indent=1), encoding="utf-8")
-        print(f"Essai pret dans {out} ({len(files)} fichiers, {total / 1e6:.1f} Mo).")
+        known = {}
+        listing = out / LIST_NAME
+        if listing.is_file():  # essai precedent : ses paquets sont repris
+            for item in json.loads(listing.read_text(encoding="utf-8"))["fichiers"]:
+                known.setdefault(item["sha256"], (item["url"], item["debut"]))
+        new = [name for name in files if hashes[name] not in known]
+        made, _ = make_packs(new, files, hashes, out)
+        for sha, (pack, start) in made.items():
+            known[sha] = (f"{options.essai_url}/{pack}", start)
+        listing.write_text(json.dumps(manifest(version, files, hashes, known), indent=1), encoding="utf-8")
+        print(f"Essai pret dans {out} ({len(files)} fichiers, {len(new)} nouveaux, {total / 1e6:.1f} Mo).")
         return
 
     repo = options.depot or json.loads((ROOT / "assets/config/mise-a-jour.json").read_text(encoding="utf-8"))["depot"]
@@ -159,43 +207,36 @@ def main():
         args += ["--notes-file", str(options.notes)] if options.notes else ["--notes", f"Milara {version}."]
         gh(*args, capture=False)
 
-    # Fichiers deja sur GitHub (dans n'importe quelle version), entiers.
+    # Fichiers deja publies dans un paquet qui existe encore.
     known = {}
-    for (t, name), (url, size) in assets.items():
-        if name.startswith("f-") and len(name) == 66:
-            sha = name[2:]
-            if sha in by_hash and size == by_hash[sha].stat().st_size:
-                known[sha] = url
-    missing = [sha for sha in by_hash if sha not in known]
-    size = sum(by_hash[sha].stat().st_size for sha in missing)
-    print(f"{len(by_hash) - len(missing)} fichier(s) deja sur GitHub, {len(missing)} a envoyer ({size / 1e6:.1f} Mo).")
+    for sha, (url, start, length) in previous_places(repo, assets).items():
+        if sha in by_hash and length == by_hash[sha].stat().st_size:
+            known[sha] = (url, start)
+    new = [name for name in files if hashes[name] not in known]
+    size = sum(files[name].stat().st_size for name in new)
+    print(f"{len(files) - len(new)} fichier(s) deja sur GitHub, {len(new)} nouveau(x) ({size / 1e6:.1f} Mo).")
 
     with tempfile.TemporaryDirectory() as temp:
         temp = pathlib.Path(temp)
-        batch = []
-        for i, sha in enumerate(missing, 1):
-            dest = temp / f"f-{sha}"
-            link_or_copy(by_hash[sha], dest)
-            batch.append(str(dest))
-            if len(batch) == 10 or i == len(missing):
-                print(f"  envoi {i}/{len(missing)}")
-                gh("release", "upload", tag, *batch, "--repo", repo, "--clobber", capture=False)
-                for path in batch:
-                    os.remove(path)
-                batch = []
+        if new:
+            made, packs = make_packs(new, files, hashes, temp)
+            for i, pack in enumerate(packs, 1):
+                if (tag, pack.name) in assets:
+                    continue  # deja envoye par un essai coupe
+                print(f"  envoi du paquet {i}/{len(packs)} ({pack.stat().st_size / 1e6:.0f} Mo)")
+                gh("release", "upload", tag, str(pack), "--repo", repo, "--clobber", capture=False)
+                pack.unlink()
+            assets = all_assets(repo)
+            for sha, (pack, start) in made.items():
+                if (tag, pack) not in assets:
+                    sys.exit(f"Paquet {pack} introuvable sur GitHub apres l'envoi. Relance la commande.")
+                known[sha] = (assets[(tag, pack)][0], start)
         if not options.sans_zip:
             archive = temp / f"Milara-{version}-Switch.zip"
             print(f"Zip pour l'installation a la main : {archive.name}")
             build_zip(archive, files, hashes)
             gh("release", "upload", tag, str(archive), "--repo", repo, "--clobber", capture=False)
-
-        assets = all_assets(repo)
-        for (t, name), (url, _) in assets.items():
-            if t == tag and name.startswith("f-") and name[2:] in by_hash:
-                known[name[2:]] = url
-        lost = [sha for sha in by_hash if sha not in known]
-        if lost:
-            sys.exit(f"{len(lost)} fichier(s) introuvables sur GitHub apres l'envoi. Relance la commande.")
+            archive.unlink()
         listing = temp / LIST_NAME
         listing.write_text(json.dumps(manifest(version, files, hashes, known), indent=1), encoding="utf-8")
         gh("release", "upload", tag, str(listing), "--repo", repo, "--clobber", capture=False)

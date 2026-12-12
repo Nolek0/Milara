@@ -38,7 +38,7 @@ Depuis la tour (ou le Mac, si les données y sont) :
 3. `python tools/publier.py 0.12.0 --titre "Milara 0.12.0 : ..." --notes notes.md`
 
 `publier.py` crée la pré-version `v0.12.0` et y envoie :
-- les fichiers nouveaux, sous le nom `f-<empreinte>`. Les fichiers inchangés sont repris des anciennes versions, donc une petite mise à jour s'envoie vite ;
+- les fichiers nouveaux, collés bout à bout dans un ou plusieurs paquets `p-<empreinte>`, de 1,5 Go au plus. GitHub limite une version à 1 000 fichiers, et le jeu en a plus de 8 000. Les fichiers inchangés sont repris des paquets des anciennes versions, donc une petite mise à jour s'envoie vite ;
 - le zip habituel `Milara-0.12.0-Switch.zip`, pour une installation à la main ;
 - en dernier, `milara-maj.json` : la liste lue par la Switch. Tant qu'elle n'est pas là, la Switch ignore cette version.
 
@@ -58,8 +58,9 @@ Compile le vrai code de mise à jour (`src/platform/Updater.cpp`) sur Mac ou Lin
   1. `nifm` vérifie que la console est en ligne.
   2. `GET /repos/{depot}/releases` (avec la clé) donne la version la plus récente, hors brouillons, qui contient `milara-maj.json`.
   3. La liste est téléchargée par l'API (`Accept: application/octet-stream`), et elle est comparée au `manifest.json` de la carte, le même que celui de `installer.py`. Quand la taille correspond mais que l'empreinte notée diffère, le fichier est recalculé.
-  4. Les fichiers sont téléchargés en `.part`, avec reprise HTTP Range, puis vérifiés.
+  4. Les fichiers sont téléchargés en `.part`, avec des demandes HTTP Range dans les paquets. Les fichiers qui se suivent arrivent par blocs de 64 Mo. Chaque fichier est vérifié, et le jeu réessaie tant qu'il avance (4 échecs de suite sans progrès, il abandonne).
+     Quand la liste est la même qu'au lancement précédent (`maj-installee.txt`), rien n'est revérifié : le démarrage reste rapide.
   5. Tout est remplacé à la fin, puis `manifest.json` et `version.txt` sont écrits.
 - curl utilise le HTTPS de la console (paquet `switch-curl`, moteur `libnx`), qui vérifie les certificats. curl n'envoie pas la clé au stockage de fichiers de GitHub après la redirection.
 - `src/platform/UpdateScreen.cpp` : l'écran (ImGui, police Inter), affiché seulement si la réponse dépasse 0,4 s. La relance passe par `envSetNextLoad` : hbloader relance `sdmc:/switch/Milara/milara.nro` dès que Milara se ferme.
-- Format de `milara-maj.json` : `{"version", "date", "fichiers": [{"chemin": "switch/Milara/...", "sha256", "taille", "url"}]}`. Chaque `url` est l'adresse API de l'asset.
+- Format de `milara-maj.json` : `{"version", "date", "fichiers": [{"chemin": "switch/Milara/...", "sha256", "taille", "url", "debut"}]}`. Chaque `url` est l'adresse API du paquet, et `debut` la place du fichier dedans.

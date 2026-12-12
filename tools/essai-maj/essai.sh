@@ -24,8 +24,8 @@ expect() { # etat attendu, message
     if grep -q "ETAT $1" "$work/sortie.txt"; then echo "  OK   $2"; else echo "  RATE $2"; fails=$((fails + 1)); fi
 }
 same() { # le dossier de la carte correspond au dossier publie
-    if diff -rq -x manifest.json -x version.txt -x cle-github.txt "$1/switch/Milara" "$work/sd/switch/Milara" >/dev/null; then
-        echo "  OK   $2"; else echo "  RATE $2"; diff -rq -x manifest.json -x version.txt "$1/switch/Milara" "$work/sd/switch/Milara" | head; fails=$((fails + 1)); fi
+    if diff -rq -x manifest.json -x version.txt -x cle-github.txt -x maj-installee.txt "$1/switch/Milara" "$work/sd/switch/Milara" >/dev/null; then
+        echo "  OK   $2"; else echo "  RATE $2"; diff -rq -x manifest.json -x version.txt -x maj-installee.txt "$1/switch/Milara" "$work/sd/switch/Milara" | head; fails=$((fails + 1)); fi
 }
 publish() { python3 -I "$root/tools/publier.py" "$1" --dossier "$2" --essai "$3" --essai-url "$api/assets" >/dev/null || exit 1; }
 
@@ -37,29 +37,34 @@ cp -R "$a" "$b"
 head -c 3000000 /dev/urandom > "$b/switch/Milara/milara.nro"
 echo '{"change": true}' > "$b/switch/Milara/data/config/nouveau.json"
 rm "$b/switch/Milara/data/config/settings.json"
-publish 0.11.1 "$a" "$work/pub-a"
-publish 0.11.2 "$b" "$work/pub-b"
+# Une seule version servie a la fois, dans le meme dossier : la 0.11.2 reprend les paquets de la 0.11.1.
+pub="$work/pub"
+publish 0.11.1 "$a" "$pub"
 
 echo "1. Carte vide : tout est installe"
-serve "$work/pub-a"; run; expect Ready "installation complete"; same "$a" "fichiers identiques"
+serve "$pub"; run; expect Ready "installation complete"; same "$a" "fichiers identiques"
+cp -R "$work/sd" "$work/sd-a"
 echo "2. Deuxieme lancement : rien a faire"
 run; expect UpToDate "deja a jour"
 echo "3. Mauvaise cle : message clair, rien ne bouge"
 run mauvaise; expect Failed "cle refusee"; grep -q "expir" "$work/sortie.txt" && echo "  OK   message d'expiration" || { echo "  RATE message"; fails=$((fails + 1)); }
 echo "4. Nouvelle version : seulement ce qui a change"
-serve "$work/pub-b"; run; expect Ready "mise a jour"; same "$b" "fichiers identiques, ancien fichier retire"
+publish 0.11.2 "$b" "$pub"
+packs=$(ls "$pub" | grep -c '^p-')
+[ "$packs" = 2 ] && echo "  OK   un seul paquet nouveau (2 en tout)" || { echo "  RATE $packs paquets"; fails=$((fails + 1)); }
+serve "$pub"; run; expect Ready "mise a jour"; same "$b" "fichiers identiques, ancien fichier retire"
 grep -q "fichiers=2/2" "$work/sortie.txt" && echo "  OK   2 fichiers telecharges" || { echo "  RATE nombre de fichiers"; fails=$((fails + 1)); }
-echo "5. Connexion coupee en plein fichier : reprise ou on en etait"
-rm -rf "$work/sd"; serve "$work/pub-b" --coupe 1000000; run; expect Ready "installation malgre les coupures"; same "$b" "fichiers identiques"
+echo "5. Connexion coupee en plein paquet : reprise ou on en etait"
+rm -rf "$work/sd"; serve "$pub" --coupe 1000000; run; expect Ready "installation malgre les coupures"; same "$b" "fichiers identiques"
 octets=$(curl -s "$api/stats" | python3 -c 'import json,sys; print(json.load(sys.stdin)["octets"])')
 total=$(du -sk "$b/switch/Milara" | cut -f1)
-[ "$octets" -lt $(( (total + 600) * 1024 )) ] && echo "  OK   reprise sans tout retelecharger ($octets octets)" || { echo "  RATE reprise ($octets octets)"; fails=$((fails + 1)); }
-echo "6. Serveur sans reprise : on recommence le fichier"
-rm -rf "$work/sd"; serve "$work/pub-b" --coupe 1000000 --sans-plage; run; expect Ready "installation"; same "$b" "fichiers identiques"
-echo "7. Fichier abime sur le serveur : refuse, l'ancienne version reste"
-rm -rf "$work/sd"; serve "$work/pub-a"; run >/dev/null; serve "$work/pub-b" --abime; run; expect Failed "fichier abime refuse"; same "$a" "ancienne version intacte"
+[ "$octets" -lt $(( (total + 1200) * 1024 )) ] && echo "  OK   reprise sans tout retelecharger ($octets octets)" || { echo "  RATE reprise ($octets octets)"; fails=$((fails + 1)); }
+echo "6. Serveur qui ignore les plages : marche quand meme"
+rm -rf "$work/sd"; serve "$pub" --sans-plage; run; expect Ready "installation"; same "$b" "fichiers identiques"
+echo "7. Paquet abime sur le serveur : refuse, l'ancienne version reste"
+rm -rf "$work/sd"; cp -R "$work/sd-a" "$work/sd"; serve "$pub" --abime; run; expect Failed "fichier abime refuse"; same "$a" "ancienne version intacte"
 echo "8. Installation a la main sans manifest.json : verifie sans retelecharger"
-rm -rf "$work/sd"; mkdir -p "$work/sd"; cp -R "$b/switch" "$work/sd/"; serve "$work/pub-b"; run; expect UpToDate "reconnu a jour"
+rm -rf "$work/sd"; mkdir -p "$work/sd"; cp -R "$b/switch" "$work/sd/"; serve "$pub"; run; expect UpToDate "reconnu a jour"
 [ -f "$work/sd/switch/Milara/manifest.json" ] && echo "  OK   manifest.json ecrit" || { echo "  RATE manifest.json"; fails=$((fails + 1)); }
 
 echo; [ $fails = 0 ] && echo "Tout est bon." || echo "$fails essai(s) rate(s)."

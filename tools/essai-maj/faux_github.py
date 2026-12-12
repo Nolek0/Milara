@@ -70,24 +70,29 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if "/" in name or not path.is_file():
             return self.send(404)
         data = path.read_bytes()
-        if options.abime and name.startswith("f-"):
-            data = data[:-1] + bytes([data[-1] ^ 1]) if data else b"x"
-        start = 0
+        if options.abime and name.startswith("p-"):
+            spoiled = bytearray(data)
+            for i in range(0, len(spoiled), 1000):
+                spoiled[i] ^= 1
+            data = bytes(spoiled)
+        start, end = 0, len(data) - 1
         rng = self.headers.get("Range")
         if rng and not options.sans_plage:
-            start = int(rng.split("=")[1].split("-")[0])
+            first, last = rng.split("=")[1].split("-")
+            start, end = int(first), min(int(last) if last else len(data) - 1, len(data) - 1)
             if start >= len(data):
                 return self.send(416)
             self.send_response(206)
-            self.send_header("Content-Range", f"bytes {start}-{len(data) - 1}/{len(data)}")
+            self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
         else:
             self.send_response(200)
-        body = data[start:]
+        body = data[start:end + 1]
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        if options.coupe and name not in coupes and len(body) > options.coupe:
-            coupes.add(name)
+        key = (name, start)
+        if options.coupe and key not in coupes and len(body) > options.coupe:
+            coupes.add(key)
             self.wfile.write(body[:options.coupe])
             served["octets"] += options.coupe
             self.close_connection = True

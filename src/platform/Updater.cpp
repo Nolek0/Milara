@@ -218,21 +218,86 @@ struct Entry {
     std::string path;
     std::string sha;
     std::uint64_t size = 0;
-    std::string url;
+    std::string url;          // le paquet qui contient le fichier
+    std::uint64_t offset = 0; // place du fichier dans le paquet
 };
 
 }
 
 // --- Telechargement ---
 
+// Un fichier a recevoir dans le flux d'un paquet.
+struct Target {
+    const Entry* entry = nullptr;
+    std::string part;
+    FILE* file = nullptr;
+    Sha256 sha;
+    std::uint64_t written = 0;
+    bool ok = false;
+};
+
 struct Transfer {
     Updater* owner = nullptr;
     CURL* curl = nullptr;
-    FILE* file = nullptr;        // ou bien body
-    std::string* body = nullptr;
-    Sha256* sha = nullptr;
-    std::uint64_t resumeFrom = 0;
-    bool restart = false;        // le serveur renvoie le fichier entier
+    std::string* body = nullptr;   // reponse gardee en memoire (petites listes)
+    std::vector<Target>* targets = nullptr; // ou bien des fichiers qui se suivent
+    std::size_t index = 0;
+    std::uint64_t rangeStart = 0;  // premier octet demande
+    std::uint64_t skip = 0;        // octets a sauter si le serveur ignore la plage
+    bool started = false;
+    bool complete = false;         // tout est recu : on coupe la suite
+
+    // Ferme les fichiers termines, verifie leur empreinte, ouvre le suivant.
+    bool settle()
+    {
+        while (index < targets->size()) {
+            Target& t = (*targets)[index];
+            if (t.written < t.entry->size)
+                return true;
+            const bool closed = !t.file || std::fclose(t.file) == 0;
+            t.file = nullptr;
+            t.ok = closed && t.sha.hex() == t.entry->sha;
+            if (!t.ok)
+                log::error("Mise a jour : %s abime pendant le telechargement", t.entry->path.c_str());
+            if (++index < targets->size()) {
+                Target& next = (*targets)[index];
+                next.file = std::fopen(next.part.c_str(), "wb");
+                if (!next.file)
+                    return false;
+            }
+        }
+        complete = true;
+        return true;
+    }
+
+    bool feed(const char* data, std::size_t bytes)
+    {
+        if (!settle())
+            return false;
+        while (bytes > 0) {
+            if (skip > 0) {
+                const std::size_t n = static_cast<std::size_t>(std::min<std::uint64_t>(skip, bytes));
+                skip -= n;
+                data += n;
+                bytes -= n;
+                continue;
+            }
+            if (index >= targets->size())
+                return false; // tout est recu : on coupe la suite
+            Target& t = (*targets)[index];
+            const std::size_t n = static_cast<std::size_t>(std::min<std::uint64_t>(t.entry->size - t.written, bytes));
+            if (std::fwrite(data, 1, n, t.file) != n)
+                return false;
+            t.sha.add(data, n);
+            t.written += n;
+            owner->done_ += n;
+            data += n;
+            bytes -= n;
+            if (!settle())
+                return false;
+        }
+        return true;
+    }
 
     static size_t write(char* data, size_t size, size_t count, void* self)
     {
@@ -242,22 +307,20 @@ struct Transfer {
         const size_t bytes = size * count;
         if (code >= 300 && code < 400)
             return bytes; // corps d'une redirection
-        if (t->resumeFrom > 0 && code == 200) {
-            t->restart = true;
-            return 0;
-        }
-        if (t->file && std::fwrite(data, 1, bytes, t->file) != bytes)
-            return 0;
         if (t->body) {
             if (t->body->size() + bytes > (16u << 20))
                 return 0;
             t->body->append(data, bytes);
+            return bytes;
         }
-        if (t->sha)
-            t->sha->add(data, bytes);
-        if (t->file && t->owner)
-            t->owner->done_ += bytes;
-        return bytes;
+        if (!t->started) {
+            t->started = true;
+            if (code == 200)
+                t->skip = t->rangeStart; // plage ignoree : le paquet arrive depuis le debut
+            else if (code != 206)
+                return 0;
+        }
+        return t->feed(data, bytes) ? bytes : 0;
     }
 
     static int progress(void* self, curl_off_t, curl_off_t, curl_off_t, curl_off_t)
@@ -269,7 +332,9 @@ struct Transfer {
 namespace {
 
 // GET simple. Rend le code HTTP, 0 si le reseau a echoue (erreur dans failure).
-long get(Transfer& t, const std::string& url, const std::string& key, bool binary, std::string& failure)
+// range : "debut-fin" en octets, ou vide.
+long get(Transfer& t, const std::string& url, const std::string& key, bool binary, std::string& failure,
+    const std::string& range = {})
 {
     CURL* curl = curl_easy_init();
     if (!curl) {
@@ -301,17 +366,15 @@ long get(Transfer& t, const std::string& url, const std::string& key, bool binar
     curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
     curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, &Transfer::progress);
     curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &t);
-    if (t.resumeFrom > 0)
-        curl_easy_setopt(curl, CURLOPT_RESUME_FROM_LARGE, static_cast<curl_off_t>(t.resumeFrom));
+    if (!range.empty())
+        curl_easy_setopt(curl, CURLOPT_RANGE, range.c_str());
     const CURLcode result = curl_easy_perform(curl);
     long code = 0;
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
     curl_slist_free_all(headers);
     curl_easy_cleanup(curl);
     t.curl = nullptr;
-    if (result == CURLE_RANGE_ERROR)
-        t.restart = true; // le serveur ne sait pas reprendre : on recommence le fichier
-    if (result == CURLE_OK)
+    if (result == CURLE_OK || (result == CURLE_WRITE_ERROR && t.complete))
         return code;
     if (code >= 400)
         return code;
@@ -459,6 +522,14 @@ void Updater::run()
         if (!manifest.is_object() || !manifest.contains("fichiers") || !manifest["fichiers"].is_array())
             return set(State::Failed, "Liste des fichiers abîmée.");
         version = manifest.value("version", version);
+        Sha256 listSha;
+        listSha.add(body.data(), body.size());
+        const std::string listId = listSha.hex();
+        const std::string markerPath = base + "maj-installee.txt";
+        if (readText(markerPath) == listId && fileSize(base + "manifest.json") > 0) {
+            log::info("Mise a jour : deja a jour (%s)", version.c_str());
+            return set(State::UpToDate); // meme liste que la derniere fois : rien a verifier
+        }
         std::vector<Entry> entries;
         for (const auto& item : manifest["fichiers"]) {
             Entry entry;
@@ -468,6 +539,7 @@ void Updater::run()
             entry.sha = item.value("sha256", "");
             entry.size = item.value("taille", std::uint64_t(0));
             entry.url = item.value("url", "");
+            entry.offset = item.value("debut", std::uint64_t(0));
             if (!safePath(entry.path) || entry.sha.size() != 64 || entry.url.empty())
                 return set(State::Failed, "Liste des fichiers abîmée (" + entry.path + ").");
             entries.push_back(entry);
@@ -503,6 +575,7 @@ void Updater::run()
         if (needed.empty()) {
             if (fresh != local)
                 writeText(manifestPath, fresh.dump(1));
+            writeText(markerPath, listId);
             log::info("Mise a jour : deja a jour (%s)", version.c_str());
             return set(State::UpToDate);
         }
@@ -522,63 +595,110 @@ void Updater::run()
             progress_.state = State::Downloading;
         }
 
-        // 4. Telechargement dans des fichiers .part, verifies un par un.
+        // 4. Telechargement dans des fichiers .part, verifies un par un. Les
+        //    fichiers qui se suivent dans un paquet viennent d'une seule demande.
         //    Un .part deja commence (coupure precedente) reprend ou il en etait.
-        for (const Entry& entry : needed) {
-            const std::string part = config_.root + entry.path + ".part";
-            makeParents(part);
-            bool ok = false;
-            for (int attempt = 0; attempt < 4 && !ok && !cancel_; ++attempt) {
-                const std::uint64_t before = done_;
-                Sha256 sha;
-                long long have = fileSize(part);
-                if (have > static_cast<long long>(entry.size) || (have > 0 && !hashFile(part, sha, cancel_))) {
-                    std::remove(part.c_str());
-                    sha = Sha256();
+        std::vector<const Entry*> pending;
+        for (const Entry& entry : needed)
+            pending.push_back(&entry);
+        constexpr std::uint64_t kRunBytes = 64ull << 20;
+        // Progres d'un essai : moins de fichiers restants, ou des .part plus longs.
+        const auto partBytes = [&](const std::vector<const Entry*>& list) {
+            std::uint64_t sum = 0;
+            for (const Entry* entry : list)
+                sum += static_cast<std::uint64_t>(std::max(0LL, fileSize(config_.root + entry->path + ".part")));
+            return sum;
+        };
+        int stalls = 0; // essais de suite sans progres
+        for (int attempt = 0; stalls < 4 && !pending.empty() && !cancel_; ++attempt) {
+            const std::size_t countBefore = pending.size();
+            const std::uint64_t partsBefore = partBytes(pending);
+            if (attempt > 0)
+                log::error("Mise a jour : nouvel essai pour %d fichier(s)", static_cast<int>(pending.size()));
+            std::vector<const Entry*> left;
+            std::size_t at = 0;
+            while (at < pending.size() && !cancel_) {
+                // Une suite de fichiers colles dans le meme paquet.
+                std::vector<Target> run;
+                std::uint64_t bytes = 0;
+                do {
+                    Target target;
+                    target.entry = pending[at];
+                    target.part = config_.root + pending[at]->path + ".part";
+                    bytes += pending[at]->size;
+                    run.push_back(std::move(target));
+                    ++at;
+                } while (at < pending.size() && bytes < kRunBytes && pending[at]->url == run.back().entry->url
+                    && pending[at]->offset == run.back().entry->offset + run.back().entry->size);
+
+                // Le premier fichier peut reprendre un .part commence.
+                Target& first = run.front();
+                makeParents(first.part);
+                long long have = fileSize(first.part);
+                if (have > 0 && (static_cast<std::uint64_t>(have) > first.entry->size || !hashFile(first.part, first.sha, cancel_))) {
+                    std::remove(first.part.c_str());
+                    first.sha = Sha256();
                     have = 0;
                 }
-                if (have < 0)
-                    have = 0;
-                done_ += static_cast<std::uint64_t>(have);
-                long code = 200;
-                if (static_cast<std::uint64_t>(have) < entry.size || entry.size == 0) {
-                    FILE* file = std::fopen(part.c_str(), have > 0 ? "ab" : "wb");
-                    if (!file)
-                        return set(State::Failed, "Écriture impossible sur la carte SD.");
-                    Transfer t;
-                    t.owner = this;
-                    t.file = file;
-                    t.sha = &sha;
-                    t.resumeFrom = static_cast<std::uint64_t>(have);
-                    code = get(t, entry.url, config_.key, true, failure);
-                    std::fclose(file);
-                    if (t.restart || code == 416) {
-                        std::remove(part.c_str());
-                        code = 0;
+                first.written = have > 0 ? static_cast<std::uint64_t>(have) : 0;
+                for (Target& t : run)
+                    makeParents(t.part);
+                first.file = std::fopen(first.part.c_str(), first.written > 0 ? "ab" : "wb");
+                if (!first.file)
+                    return set(State::Failed, "Écriture impossible sur la carte SD.");
+                done_ += first.written;
+
+                Transfer t;
+                t.owner = this;
+                t.targets = &run;
+                t.rangeStart = first.entry->offset + first.written;
+                const std::uint64_t end = run.back().entry->offset + run.back().entry->size;
+                long code = 206;
+                if (t.rangeStart < end) {
+                    code = get(t, first.entry->url, config_.key, true, failure,
+                        std::to_string(t.rangeStart) + "-" + std::to_string(end - 1));
+                } else {
+                    t.feed(nullptr, 0); // fichiers vides, ou .part deja complet
+                }
+                for (Target& target : run) {
+                    if (target.file) {
+                        std::fclose(target.file);
+                        target.file = nullptr;
                     }
+                    if (target.ok) {
+                        std::lock_guard<std::mutex> lock(mutex_);
+                        ++progress_.files;
+                        continue;
+                    }
+                    if (target.written == target.entry->size)
+                        std::remove(target.part.c_str()); // entier mais abime
+                    left.push_back(target.entry);
                 }
-                if (cancel_)
-                    break;
-                ok = code >= 200 && code < 300 && static_cast<std::uint64_t>(fileSize(part)) == entry.size
-                    && sha.hex() == entry.sha;
-                if (!ok) {
-                    log::error("Mise a jour : essai %d rate pour %s (code %ld, %s)", attempt + 1, entry.path.c_str(),
-                        code, failure.c_str());
-                    if (code >= 200 && code < 300)
-                        std::remove(part.c_str()); // fichier entier mais abime
-                    done_ = before;
-                    if (code == 401 || code == 403 || code == 404)
-                        return set(State::Failed, explain(code, keyed));
-                }
+                if (code == 401 || code == 403 || code == 404)
+                    return set(State::Failed, explain(code, keyed));
+                if (code == 0)
+                    log::error("Mise a jour : coupure (%s)", failure.c_str());
             }
             if (cancel_)
-                return set(State::Cancelled);
-            if (!ok)
-                return set(State::Failed, "Téléchargement impossible : " + entry.path.substr(std::strlen(kPrefix))
-                        + (failure.empty() ? "." : " (" + failure + ")."));
-            std::lock_guard<std::mutex> lock(mutex_);
-            ++progress_.files;
+                break;
+            // Ce qui reste : le reste de la file plus les rates.
+            for (; at < pending.size(); ++at)
+                left.push_back(pending[at]);
+            pending = left;
+            if (pending.size() < countBefore || partBytes(pending) > partsBefore)
+                stalls = 0;
+            else
+                ++stalls;
+            std::uint64_t remaining = 0;
+            for (const Entry* entry : pending)
+                remaining += entry->size;
+            done_ = total - std::min(total, remaining);
         }
+        if (cancel_)
+            return set(State::Cancelled);
+        if (!pending.empty())
+            return set(State::Failed, "Téléchargement impossible : " + pending.front()->path.substr(std::strlen(kPrefix))
+                    + (failure.empty() ? " (fichier abîmé)." : " (" + failure + ")."));
 
         // 5. Tout est la et verifie : on remplace, puis on note la nouvelle liste.
         set(State::Installing);
@@ -597,6 +717,7 @@ void Updater::run()
         if (!writeText(manifestPath, fresh.dump(1)))
             log::error("Mise a jour : manifest.json non ecrit");
         writeText(base + "version.txt", version + "\n");
+        writeText(markerPath, listId);
         log::info("Mise a jour : %s installee", version.c_str());
         set(State::Ready);
     }();
