@@ -20,6 +20,7 @@ struct UpdateConfig {
     std::string api = "https://api.github.com";  // remplace par un faux serveur pour les tests
     std::string repo;                            // "proprietaire/depot"
     std::string key;                             // cle GitHub en lecture seule, vide si aucune
+    bool verbose = false;                        // detail des connexions dans le journal (nxlink)
 };
 
 class Updater {

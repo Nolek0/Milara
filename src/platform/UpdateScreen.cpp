@@ -10,6 +10,7 @@
 #include "platform/Updater.h"
 #include "platform/Window.h"
 
+#include <arpa/inet.h>
 #include <imgui.h>
 #include <nlohmann/json.hpp>
 #include <switch.h>
@@ -106,7 +107,13 @@ void draw(const Updater::Progress& p, float clock)
     ImU32 bar = kGoldColor;
     switch (p.state) {
     case Updater::State::Checking:
-        title = "Recherche d'une mise à jour…";
+        if (p.filesTotal > 0) {
+            title = "Vérification des fichiers" + version + "…";
+            fraction = static_cast<float>(p.files) / static_cast<float>(p.filesTotal);
+            detail = std::to_string(p.files) + " sur " + std::to_string(p.filesTotal);
+        } else {
+            title = "Recherche d'une mise à jour…";
+        }
         break;
     case Updater::State::Downloading:
         title = "Téléchargement de la version" + version;
@@ -180,6 +187,7 @@ UpdateOutcome runUpdateScreen(Window& window, Input& input, DebugMenu& menu, Con
     UpdateConfig settings;
     settings.repo = config.value("depot", "");
     settings.key = readKey();
+    settings.verbose = __nxlink_host.s_addr != 0; // lance par nxlink : detail dans le journal
     Updater updater;
     updater.start(settings);
     console.keepAwake(true);

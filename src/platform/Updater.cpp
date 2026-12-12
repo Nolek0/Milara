@@ -333,6 +333,8 @@ namespace {
 
 // GET simple. Rend le code HTTP, 0 si le reseau a echoue (erreur dans failure).
 // range : "debut-fin" en octets, ou vide.
+bool verboseCurl = false;
+
 long get(Transfer& t, const std::string& url, const std::string& key, bool binary, std::string& failure,
     const std::string& range = {})
 {
@@ -368,6 +370,8 @@ long get(Transfer& t, const std::string& url, const std::string& key, bool binar
     curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &t);
     if (!range.empty())
         curl_easy_setopt(curl, CURLOPT_RANGE, range.c_str());
+    if (verboseCurl)
+        curl_easy_setopt(curl, CURLOPT_VERBOSE, 1L);
     const CURLcode result = curl_easy_perform(curl);
     long code = 0;
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
@@ -486,6 +490,8 @@ void Updater::run()
 #ifdef __SWITCH__
     const bool sockets = R_SUCCEEDED(socketInitializeDefault());
 #endif
+    verboseCurl = config_.verbose;
+    log::info("Mise a jour : en ligne, demande a GitHub (%s)", config_.repo.c_str());
     curl_global_init(CURL_GLOBAL_DEFAULT);
     const bool keyed = !config_.key.empty();
     const std::string base = config_.root + kPrefix;
@@ -526,6 +532,7 @@ void Updater::run()
         }
 
         // 2. La liste des fichiers de cette version.
+        log::info("Mise a jour : derniere version %s, lecture de sa liste", version.c_str());
         body.clear();
         Transfer list;
         list.owner = this;
@@ -567,6 +574,13 @@ void Updater::run()
         }
 
         // 3. Ce qui manque ou a change sur la carte (meme liste que tools/installer.py).
+        log::info("Mise a jour : verification de %d fichiers sur la carte", static_cast<int>(entries.size()));
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            progress_.filesTotal = static_cast<int>(entries.size());
+            progress_.files = 0;
+        }
+        int checked = 0;
         const std::string manifestPath = base + "manifest.json";
         auto local = nlohmann::json::parse(readText(manifestPath), nullptr, false);
         if (!local.is_object())
@@ -582,6 +596,10 @@ void Updater::run()
                 same = hashOf(place, cancel_) == entry.sha; // pas note, ou note autrement
             if (cancel_)
                 return set(State::Cancelled);
+            if (++checked % 50 == 0) {
+                std::lock_guard<std::mutex> lock(mutex_);
+                progress_.files = checked;
+            }
             if (same) {
                 fresh[entry.path] = entry.sha;
             } else {
@@ -608,6 +626,7 @@ void Updater::run()
         {
             std::lock_guard<std::mutex> lock(mutex_);
             progress_.total = total;
+            progress_.files = 0;
             progress_.filesTotal = static_cast<int>(needed.size());
             progress_.state = State::Downloading;
         }
