@@ -15,6 +15,7 @@ public:
     bool load(const std::string& vertexFile, const std::string& fragmentFile, const std::string& defines = std::string());
     void destroy();
     void use() const { glUseProgram(program_); }
+    bool ready() const { return program_ != 0; }
     void set(const char* name, const glm::mat4& value) const;
     void set(const char* name, const glm::vec3& value) const;
     void set(const char* name, const glm::vec4& value) const;

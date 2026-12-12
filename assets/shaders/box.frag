@@ -6,6 +6,7 @@ in vec4 vColor;
 in vec2 vUv;
 in vec3 vShade;
 in float vSky;
+flat in float vFade;
 #ifdef MODEL
 in float vDent; // tole abimee (box.vert)
 #else
@@ -378,6 +379,18 @@ void curtain(vec2 uv, vec3 tint, inout vec3 albedo, inout float gloss, inout flo
 
 void main()
 {
+#if defined(FADE) || defined(GLASS)
+    // Fondu entre deux versions d'une voiture : chacune garde une moitie complementaire des pixels,
+    // comme une trame fine. Rien ne saute d'un coup quand on approche.
+    if (vFade != 0.0) {
+        ivec2 c = ivec2(gl_FragCoord.xy) & 3;
+        const float bayer[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+        float n = (bayer[c.y * 4 + c.x] + 0.5) / 16.0;
+        if (vFade > 0.0 ? n >= vFade : n < -vFade)
+            discard;
+    }
+#endif
+
     vec3 n = normalize(vNormal);
     float far2 = dot(vWorld - uCamera, vWorld - uCamera);
     gNear = 1.0 - smoothstep(1000.0, 2900.0, far2); // de 32 a 54 m
@@ -595,7 +608,7 @@ void main()
     }
 #endif
 
-    if (material == 5 && uCarLights > 0.5 && uNight > 0.01) { // phares blancs, feux rouges
+    if (material == 5 && vColor.a > 5.1 && uNight > 0.01) { // phares blancs, feux rouges : chaque voiture qui roule les porte, de pres comme de loin
         if (abs(vLayer - 33.0) < 0.5)
             gGlow += albedo * vec3(2.6, 2.5, 2.2) * uNight;
         else if (abs(vLayer - 34.0) < 0.5)

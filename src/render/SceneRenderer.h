@@ -63,10 +63,13 @@ public:
     void hideLoose(const Loose& item, bool hidden);
     bool parkedHidden(std::size_t i) const;
     // Morceaux de vehicules de l'image, et version de loin.
-    void hero(const StaticModel& model, const glm::mat4& place, const glm::vec3& color, bool glass);
+    // fade : 0 normal ; f > 0 garde la part f des pixels ; -f garde l'autre part (fondu entre deux versions).
+    // lights : phares et feux allumes la nuit (voiture qui roule).
+    void hero(const StaticModel& model, const glm::mat4& place, const glm::vec3& color, bool glass, float fade = 0.0f, bool lights = false);
+    const StaticModel* propModel(int model) const; // un objet de la ville, pour le dessiner comme un vehicule
     // Une bosse sur les vehicules de cette image (monde) : centre, rayon, enfoncement.
     void dent(const glm::vec3& at, float radius, const glm::vec3& push);
-    void far(int model, const glm::mat4& place, const glm::vec3& color, bool drawn, bool shadow);
+    void far(int model, const glm::mat4& place, const glm::vec3& color, bool drawn, bool shadow, bool lights = false);
     bool sees(const glm::vec3& center, float radius) const;
     Particles& particles() { return particles_; }
     void setQuality(const Quality& quality) { quality_ = quality; }
@@ -213,6 +216,7 @@ private:
         BoxInstance place;
         bool glass = false;
         int first = 0;
+        bool fading = false;
     };
     std::vector<Hero> heroes_;
     std::vector<glm::vec4> dentAt_, dentPush_; // 24 au plus, vides apres chaque image
@@ -221,11 +225,13 @@ private:
         int first = 0;
         int count = 0;
         bool glass = false;
+        bool fading = false;
     };
     std::vector<Bunch> bunches_;
     std::vector<std::pair<std::size_t, std::size_t>> parked_; // carre, objet
     Particles particles_;
     Shader glassShader_;
+    Shader fadeShader_; // voitures en plein fondu entre deux versions : seules a payer le "discard"
     float time_ = 0.0f;
     int triangles_ = 0;
     int drawn_ = 0;

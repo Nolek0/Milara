@@ -150,6 +150,8 @@ bool SceneRenderer::init(float characterRadius, float characterHeight)
         log::error("Test d'occlusion indisponible");
     if (!glassShader_.load("box.vert", "box.frag", "#define MODEL\n#define GLASS\n"))
         log::error("Vitres indisponibles");
+    if (!fadeShader_.load("box.vert", "box.frag", "#define MODEL\n#define FADE\n"))
+        log::error("Fondu des voitures indisponible");
     particles_.init();
     if (!drops_.load("rain.vert", "rain.frag"))
         log::error("Pluie indisponible");
@@ -584,7 +586,7 @@ void SceneRenderer::gatherProps(const View& view)
             const float range = propRanges_[static_cast<std::size_t>(item.first)] * quality_.distance;
             if (ahead && d < range && glm::dot(glm::vec2(p.x, p.z) - eye, forward) > -6.0f) {
                 const std::size_t m = static_cast<std::size_t>(item.first);
-                std::vector<BoxInstance>& list = d < (propCar_[m] ? near * 0.80f : near) && propNear_[m].loaded() ? propNearVisible_[m] : d > (propCar_[m] ? 88.0f : 120.0f) && propFarModels_[m].loaded() ? propFarVisible_[m] : propVisible_[m];
+                std::vector<BoxInstance>& list = d < (propCar_[m] ? near * 0.80f : near) && propNear_[m].loaded() ? propNearVisible_[m] : d > (propCar_[m] ? 150.0f : 120.0f) && propFarModels_[m].loaded() ? propFarVisible_[m] : propVisible_[m];
                 list.push_back(item.second);
                 const float grow = (range - d) / (range * 0.10f); // grandit en arrivant, au lieu d'apparaitre d'un coup
                 if (grow < 1.0f) {
@@ -682,10 +684,18 @@ bool SceneRenderer::parkedHidden(std::size_t i) const
     return propCells_[parked_[i].first].items[parked_[i].second].second.color.a < 0.0f;
 }
 
-void SceneRenderer::hero(const StaticModel& model, const glm::mat4& place, const glm::vec3& color, bool glass)
+void SceneRenderer::hero(const StaticModel& model, const glm::mat4& place, const glm::vec3& color, bool glass, float fade, bool lights)
 {
-    if (model.loaded())
-        heroes_.push_back({&model, {place, glm::vec4(color, static_cast<float>(Material::Textured))}, glass, 0});
+    if (!model.loaded() || fade >= 1.0f || fade <= -1.0f)
+        return; // fade a 1 : invisible
+    Hero h{&model, {place, glm::vec4(color, static_cast<float>(Material::Textured) + (lights ? 0.25f : 0.0f))}, glass, 0, fade != 0.0f};
+    h.place.transform[0][3] = fade;
+    heroes_.push_back(h);
+}
+
+const StaticModel* SceneRenderer::propModel(int model) const
+{
+    return model >= 0 && static_cast<std::size_t>(model) < propModels_.size() ? &propModels_[static_cast<std::size_t>(model)] : nullptr;
 }
 
 void SceneRenderer::dent(const glm::vec3& at, float radius, const glm::vec3& push)
@@ -696,9 +706,9 @@ void SceneRenderer::dent(const glm::vec3& at, float radius, const glm::vec3& pus
     }
 }
 
-void SceneRenderer::far(int model, const glm::mat4& place, const glm::vec3& color, bool drawn, bool shadow)
+void SceneRenderer::far(int model, const glm::mat4& place, const glm::vec3& color, bool drawn, bool shadow, bool lights)
 {
-    moving_.push_back({model, {place, glm::vec4(color, static_cast<float>(Material::Textured))}, drawn, shadow});
+    moving_.push_back({model, {place, glm::vec4(color, static_cast<float>(Material::Textured) + (lights ? 0.25f : 0.0f))}, drawn, shadow});
 }
 
 bool SceneRenderer::sees(const glm::vec3& center, float radius) const
@@ -735,11 +745,13 @@ void SceneRenderer::sendProps()
         }
     }
     // Les morceaux de vehicules, regroupes par modele.
-    std::stable_sort(heroes_.begin(), heroes_.end(), [](const Hero& a, const Hero& b) { return a.glass != b.glass ? b.glass : a.model < b.model; });
+    std::stable_sort(heroes_.begin(), heroes_.end(), [](const Hero& a, const Hero& b) {
+        return a.glass != b.glass ? b.glass : a.fading != b.fading ? b.fading : a.model < b.model;
+    });
     bunches_.clear();
     for (const Hero& hero : heroes_) {
-        if (bunches_.empty() || bunches_.back().model != hero.model || bunches_.back().glass != hero.glass)
-            bunches_.push_back({hero.model, static_cast<int>(arena_.size()), 0, hero.glass});
+        if (bunches_.empty() || bunches_.back().model != hero.model || bunches_.back().glass != hero.glass || bunches_.back().fading != hero.fading)
+            bunches_.push_back({hero.model, static_cast<int>(arena_.size()), 0, hero.glass, hero.fading});
         ++bunches_.back().count;
         arena_.push_back(hero.place);
     }
@@ -1109,10 +1121,26 @@ void SceneRenderer::draw(const View& view, const std::vector<BoxInstance>& boxes
     }
     surface_.set("uDents", dents);
     for (const Bunch& bunch : bunches_) {
-        if (!bunch.glass) {
+        if (!bunch.glass && !bunch.fading) {
             bunch.model->drawShared(bunch.first, bunch.count);
             triangles_ += bunch.model->triangles() * bunch.count;
         }
+    }
+    if (fadeShader_.ready() && std::any_of(bunches_.begin(), bunches_.end(), [](const Bunch& b) { return b.fading && !b.glass; })) {
+        prepare(fadeShader_);
+        fadeShader_.set("uOutdoor", focus_ ? 0.0f : 1.0f);
+        fadeShader_.set("uDents", dents);
+        if (dents > 0) {
+            fadeShader_.set("uDentAt", dentAt_.data(), dents);
+            fadeShader_.set("uDentPush", dentPush_.data(), dents);
+        }
+        for (const Bunch& bunch : bunches_) {
+            if (!bunch.glass && bunch.fading) {
+                bunch.model->drawShared(bunch.first, bunch.count);
+                triangles_ += bunch.model->triangles() * bunch.count;
+            }
+        }
+        surface_.use();
     }
     surface_.set("uOutdoor", 1.0f);
     surface_.set("uCarLights", 0.0f);

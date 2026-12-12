@@ -29,13 +29,18 @@ flat out vec3 vHalf;  // demi-taille de la boite, en metres
 flat out mat3 vTurn; // axes de la boite
 #endif
 flat out float vLayer;
+flat out float vFade; // fondu entre deux versions d'une voiture (voir box.frag)
 flat out vec3 vPaint; // teinte sans interpolation : graine stable des facades
 
 invariant gl_Position;
 
 void main()
 {
-    vec4 world = iTransform * vec4(aPosition, 1.0);
+    // Le fondu voyage dans la case inutilisee de la matrice (toujours 0 pour une matrice de placement).
+    mat4 place = iTransform;
+    vFade = place[0][3];
+    place[0][3] = 0.0;
+    vec4 world = place * vec4(aPosition, 1.0);
 #ifdef MODEL
     vDent = 0.0;
     vec3 crumple = vec3(0.0);
@@ -54,10 +59,10 @@ void main()
     }
 #endif
     // La taille differe selon l'axe : on l'annule deux fois sur la normale.
-    vec3 size2 = vec3(dot(iTransform[0].xyz, iTransform[0].xyz),
-                      dot(iTransform[1].xyz, iTransform[1].xyz),
-                      dot(iTransform[2].xyz, iTransform[2].xyz));
-    vNormal = mat3(iTransform) * (aNormal.xyz / size2);
+    vec3 size2 = vec3(dot(place[0].xyz, place[0].xyz),
+                      dot(place[1].xyz, place[1].xyz),
+                      dot(place[2].xyz, place[2].xyz));
+    vNormal = mat3(place) * (aNormal.xyz / size2);
 #ifdef MODEL
     if (vDent > 0.0) // reflets casses sur la tole froissee
         vNormal = normalize(normalize(vNormal) + crumple);
@@ -72,11 +77,11 @@ void main()
 #ifndef MODEL
     vLocal = aPosition;
     vHalf = sqrt(size2);
-    vTurn = mat3(iTransform[0].xyz / vHalf.x, iTransform[1].xyz / vHalf.y, iTransform[2].xyz / vHalf.z);
+    vTurn = mat3(place[0].xyz / vHalf.x, place[1].xyz / vHalf.y, place[2].xyz / vHalf.z);
 #endif
     vPaint = floor(aShade.rgb * 255.0 + 0.5);
     vLayer = floor(aShade.a * 255.0 + 0.5);
-    gl_Position = uViewProjection * (iTransform * vec4(aPosition, 1.0)); // meme calcul que la passe de profondeur
+    gl_Position = uViewProjection * (place * vec4(aPosition, 1.0)); // meme calcul que la passe de profondeur
 #ifdef MODEL
     if (uDents > 0)
         gl_Position = uViewProjection * world;

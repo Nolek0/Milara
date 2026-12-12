@@ -125,9 +125,12 @@ private:
         bool parked = false;
         float away = 0.0f;
         const std::vector<Dent>* dents = nullptr;
+        bool lights = false;  // roule : phares allumes la nuit, de pres comme de loin
+        float appear = 1.0f;  // vient d'apparaitre : se fond dans l'image
     };
 
-    void drawShape(const Shape& shape, int level);
+    // level 0 : complete, 1 : allegee, 2 : celle de loin (le meme objet que le decor). fade : voir SceneRenderer::hero.
+    void drawShape(const Shape& shape, int level, float fade);
     int nearest(const glm::vec3& luca, float& away) const; // voiture de Luca la plus proche
     int takeParked(const glm::vec3& luca, float within);   // la sort du decor, renvoie son numero dans cars_
     int takeTraffic(const glm::vec3& luca);
@@ -163,6 +166,7 @@ private:
     struct Roll {
         float spin = 0.0f;
         int seen = 0;
+        float age = 0.0f; // secondes depuis son apparition
     };
     std::map<unsigned, Roll> rolls_; // roues du trafic
     std::vector<Audio::Engine> heard_;

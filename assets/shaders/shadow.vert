@@ -7,5 +7,7 @@ invariant gl_Position; // identique dans toutes les passes
 
 void main()
 {
-    gl_Position = uViewProjection * (iTransform * vec4(aPosition, 1.0));
+    mat4 place = iTransform;
+    place[0][3] = 0.0; // case du fondu des voitures (box.vert)
+    gl_Position = uViewProjection * (place * vec4(aPosition, 1.0));
 }

@@ -31,9 +31,13 @@ constexpr LooseKind kLoose[] = {{"scooter", 115.0f, true, 45.0f}, {"velo", 15.0f
     {"pot", 45.0f, false, 999.0f}, {"jardiniere", 130.0f, false, 999.0f}, {"bacs", 160.0f, false, 999.0f}, {"boite", 60.0f, false, 999.0f}, {"terrasse", 55.0f, false, 999.0f},
     {"etal", 110.0f, false, 999.0f}, {"fleurs", 25.0f, false, 999.0f}, {"borne_eau", 160.0f, false, 999.0f}, {"banc", 90.0f, false, 999.0f}};
 constexpr std::size_t kMostWrecks = 18;
-constexpr float kHero = 32.0f;   // metres : en deca, la version complete
-constexpr int kHeroes = 8;
-constexpr float kMiddle = 65.0f;
+// Distances des versions d'une voiture (metres, depuis la camera). Entre deux, un fondu en trame :
+// rien ne change d'un coup quand on approche.
+constexpr float kHeroIn = 26.0f, kHeroOut = 32.0f; // version complete, puis fondu vers l'allegee
+constexpr int kHeroes = 10;
+constexpr float kMiddleIn = 54.0f, kMiddleOut = 62.0f; // allegee, puis fondu vers celle de loin
+constexpr float kHand = 82.0f; // au-dela, le decor dessine la voiture : le meme objet que notre version de loin
+constexpr float kAppear = 1.2f; // secondes pour qu'une voiture du trafic apparaisse en fondu
 // Durees, en secondes.
 constexpr float kOpen = 0.25f, kSitFrom = 0.70f, kSitTo = 1.55f, kShut = 1.45f, kGo = 2.0f;
 constexpr float kOutFrom = 0.45f, kOutTo = 1.25f, kOutShut = 1.20f, kDone = 1.55f;
@@ -690,14 +694,14 @@ void Fleet::nearParked(const glm::vec3& place)
     close_.clear();
     const int cx = static_cast<int>(std::floor(place.x / kCell));
     const int cz = static_cast<int>(std::floor(place.z / kCell));
-    for (int x = cx - 1; x <= cx + 1; ++x) {
-        for (int z = cz - 1; z <= cz + 1; ++z) {
+    for (int x = cx - 2; x <= cx + 2; ++x) {
+        for (int z = cz - 2; z <= cz + 2; ++z) {
             const auto found = cells_.find({x, z});
             if (found == cells_.end())
                 continue;
             for (const std::size_t i : found->second) {
                 const glm::vec3 to = parked_[i].place - place;
-                if (!parked_[i].gone && to.x * to.x + to.z * to.z < 60.0f * 60.0f)
+                if (!parked_[i].gone && to.x * to.x + to.z * to.z < 95.0f * 95.0f) // jusqu'ou nous les dessinons (kHand)
                     close_.push_back(i);
             }
         }
@@ -1105,9 +1109,15 @@ void Fleet::update(const Input& input, const glm::vec3& luca, float lucaYaw, boo
     }
 }
 
-void Fleet::drawShape(const Shape& s, int level)
+void Fleet::drawShape(const Shape& s, int level, float fade)
 {
     const VehicleType& t = *s.type;
+    const auto hero = [&](const StaticModel& model, const glm::mat4& m, bool glass) { renderer_->hero(model, m, s.color, glass, fade, s.lights); };
+    if (level == 2) {
+        if (const StaticModel* far = renderer_->propModel(t.far))
+            hero(*far, s.base, false);
+        return;
+    }
     const bool moved = s.own && std::any_of(s.own->doors.begin(), s.own->doors.end(), [](float d) { return d > 0.002f; });
     const std::string wheelName = level == 0 ? "roue" : "roue1";
     if (level == 0 && s.own && moved) {
@@ -1116,15 +1126,15 @@ void Fleet::drawShape(const Shape& s, int level)
             if (p.name == "complet" || p.name == "roue" || p.name == "roue1" || p.name == "corps1" || p.name == "volant")
                 continue;
             const glm::mat4 m = s.body * t.partPlace(p, s.own->doors[i]);
-            renderer_->hero(p.solid, m, s.color, false);
-            renderer_->hero(p.glass, m, s.color, true);
+            hero(p.solid, m, false);
+            hero(p.glass, m, true);
         }
     } else if (level == 0) {
         const VehicleType::Part& whole = t.parts[static_cast<std::size_t>(t.part("complet"))];
-        renderer_->hero(whole.solid, s.body, s.color, false);
-        renderer_->hero(whole.glass, s.body, s.color, true);
+        hero(whole.solid, s.body, false);
+        hero(whole.glass, s.body, true);
     } else {
-        renderer_->hero(t.parts[static_cast<std::size_t>(t.part("corps1"))].solid, s.body, s.color, false);
+        hero(t.parts[static_cast<std::size_t>(t.part("corps1"))].solid, s.body, false);
     }
     if (level == 0) {
         const int v = t.part("volant");
@@ -1132,7 +1142,7 @@ void Fleet::drawShape(const Shape& s, int level)
             glm::mat4 m = glm::translate(s.body, t.steering);
             m = glm::rotate(m, 0.42f, glm::vec3(0, 0, 1));
             m = glm::rotate(m, s.steer * 3.4f, glm::vec3(1, 0, 0));
-            renderer_->hero(t.parts[static_cast<std::size_t>(v)].solid, m, s.color, false);
+            hero(t.parts[static_cast<std::size_t>(v)].solid, m, false);
         }
     }
     const StaticModel& wheel = t.parts[static_cast<std::size_t>(t.part(wheelName))].solid;
@@ -1149,7 +1159,7 @@ void Fleet::drawShape(const Shape& s, int level)
             m = glm::rotate(m, angle, glm::vec3(0, 0, 1)); // roule vers l'avant
             if (!left)
                 m = glm::rotate(m, kPi, glm::vec3(0, 1, 0));
-            renderer_->hero(wheel, m, s.color, false);
+            hero(wheel, m, false);
         }
     }
 }
@@ -1176,6 +1186,7 @@ void Fleet::place(const View& view)
         s.steer = c.steer;
         s.own = &c;
         s.dents = &c.dents;
+        s.lights = static_cast<int>(i) == mine_ && state_ == State::Drive;
         s.away = glm::length(c.position - view.position) - c.type->half().x;
         shapes_.push_back(s);
         const bool parked = static_cast<int>(i) != mine_ || state_ != State::Drive;
@@ -1198,6 +1209,9 @@ void Fleet::place(const View& view)
             s.body = s.base;
             s.color = VehicleSet::paint(VehicleSet::mix(car.id + 5u), t);
             Roll& roll = rolls_[car.id];
+            roll.age += car.seconds;
+            s.appear = std::min(roll.age / kAppear, 1.0f);
+            s.lights = true;
             roll.spin = std::fmod(roll.spin - car.speed * car.seconds / t.wheelRadius, 2.0f * kPi);
             roll.seen = frame_;
             s.spin = s.driveSpin = roll.spin;
@@ -1210,15 +1224,15 @@ void Fleet::place(const View& view)
                 it = frame_ - it->second.seen > 300 ? rolls_.erase(it) : std::next(it);
         }
     }
-    // Les garees toutes proches passent en version complete.
-    for (std::size_t k = 0; k < std::min<std::size_t>(close_.size(), 30); ++k) {
+    // Les garees proches : nous les dessinons nous-memes, avec les memes versions que les autres voitures.
+    for (std::size_t k = 0; k < std::min<std::size_t>(close_.size(), 64); ++k) {
         const Parked& p = parked_[close_[k]];
         if (p.gone)
             continue;
         const VehicleType& t = set_.type(p.type);
         Shape s;
         s.away = glm::length(p.place - view.position) - t.half().x;
-        if (s.away > kMiddle * 0.7f)
+        if (s.away > kHand)
             continue;
         s.type = &t;
         s.base = glm::rotate(glm::translate(glm::mat4(1.0f), p.place), p.yaw - kPi * 0.5f, glm::vec3(0, 1, 0));
@@ -1249,24 +1263,44 @@ void Fleet::place(const View& view)
     for (const Shape& s : shapes_) {
         const glm::vec3 middle(s.base * glm::vec4(s.type->middle(), 1.0f));
         const bool seen = renderer_->sees(middle, glm::length(s.type->half()) + 1.0f);
-        const bool hero = s.away < kHero && (heroes < kHeroes || (s.own && s.away < 6.0f));
         if (s.parked) {
             if (!seen)
                 continue; // le decor s'en charge
             renderer_->hideParked(parked_[s.who].ref, true);
             hidden_.push_back(s.who);
         }
-        if (s.dents && seen && s.away < kMiddle) { // tole enfoncee, la ou elle a pris les chocs
+        const bool young = s.appear < 1.0f;
+        const bool ours = seen && (s.away < kHand || young); // sinon le decor la dessine, avec le meme objet
+        if (s.dents && ours) { // tole enfoncee, la ou elle a pris les chocs
             for (const Dent& d : *s.dents)
                 renderer_->dent(glm::vec3(s.body * glm::vec4(d.at, 1.0f)), d.radius, glm::mat3(s.body) * d.push);
         }
-        if (hero && seen) {
-            ++heroes;
-            drawShape(s, 0);
-        } else if (s.away < kMiddle && seen) {
-            drawShape(s, 1);
+        if (ours) {
+            // Deux versions voisines se partagent les pixels dans la bande de fondu.
+            const auto blend = [&](int nearLevel, float from, float to) {
+                const float t = std::clamp((s.away - from) / (to - from), 0.0f, 1.0f);
+                if (young) // vient d'apparaitre : une seule version, qui se fond dans l'image
+                    drawShape(s, t < 0.5f ? nearLevel : nearLevel + 1, s.appear);
+                else if (t <= 0.0f)
+                    drawShape(s, nearLevel, 0.0f);
+                else if (t >= 1.0f)
+                    drawShape(s, nearLevel + 1, 0.0f);
+                else {
+                    drawShape(s, nearLevel, 1.0f - t);
+                    drawShape(s, nearLevel + 1, -(1.0f - t));
+                }
+            };
+            const bool room = heroes < kHeroes || (s.own && s.away < 6.0f);
+            if (s.away < kHeroOut && room) {
+                ++heroes;
+                blend(0, kHeroIn, kHeroOut);
+            } else if (s.away < kMiddleOut) {
+                blend(1, kMiddleIn, kMiddleOut);
+            } else {
+                drawShape(s, 2, young ? s.appear : 0.0f);
+            }
         }
-        renderer_->far(s.type->far, s.base, s.color, seen && s.away >= kMiddle, s.away < 60.0f);
+        renderer_->far(s.type->far, s.base, s.color, seen && !ours, s.away < 60.0f, s.lights);
     }
 }
 
