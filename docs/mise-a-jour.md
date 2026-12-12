@@ -18,12 +18,15 @@ Le dépôt est privé, donc la Switch a besoin d'une **clé GitHub en lecture se
    - **Repository access** : *Only select repositories* → `Milara`.
    - **Permissions** → **Repository permissions** → **Contents** : *Read-only*. Rien d'autre.
    - **Generate token**, puis copie la clé (elle commence par `github_pat_`). GitHub ne la remontre plus.
-2. **Mettre la version avec mise à jour automatique** sur la carte SD, comme d'habitude : le dossier `switch` du zip à la racine de la carte.
-3. **Poser la clé** : carte SD branchée à l'ordinateur, lance :
+2. **Préparer le dossier sur l'ordinateur** : télécharge `Milara-0.11.1-Switch.zip` (ou plus récent) et dézippe-le. Tu obtiens un dossier qui contient `switch`.
+3. **Poser la clé dans ce dossier** :
    ```
-   python3 tools/cle_github.py
+   python3 tools/cle_github.py --vers ~/Downloads/Milara-0.11.1-Switch
    ```
-   Colle la clé quand c'est demandé (elle ne s'affiche pas). L'outil vérifie la clé auprès de GitHub, puis l'écrit dans `switch/Milara/cle-github.txt`. Si la carte n'est pas trouvée toute seule : `--vers /Volumes/NOM` (Mac) ou `--vers E:\` (Windows).
+   (remplace le chemin par celui du dossier dézippé, celui qui contient `switch`). Colle la clé quand c'est demandé : elle ne s'affiche pas. L'outil vérifie la clé auprès de GitHub, puis l'écrit dans `switch/Milara/cle-github.txt`.
+4. **Copier sur la Switch avec DBI**, comme d'habitude : lance DBI, choisis *Run MTP responder*, branche le câble USB, puis copie le dossier `switch` à la racine de la carte (accepte de remplacer). Sur Mac, il faut une appli MTP comme OpenMTP.
+
+Si la carte SD est branchée directement à l'ordinateur, `python3 tools/cle_github.py` sans `--vers` la trouve tout seul.
 
 Ensuite, plus besoin de toucher la carte SD. Quand la clé expire, le jeu affiche « La clé GitHub est refusée ». Il suffit alors de refaire les étapes 1 et 3.
 

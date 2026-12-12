@@ -1,8 +1,9 @@
 """Pose la cle GitHub sur la carte SD, pour la mise a jour automatique de Milara.
 
 Usage :
+  python tools/cle_github.py --vers DOSSIER   dossier dezippe qui contient switch, a copier ensuite avec DBI
   python tools/cle_github.py                  cherche la carte SD de la Switch branchee
-  python tools/cle_github.py --vers E:\\       (Windows) ou --vers /Volumes/SWITCH (Mac)
+  python tools/cle_github.py --vers E:\\       (Windows) ou --vers /Volumes/SWITCH (Mac) : la carte elle-meme
 
 La cle (en lecture seule, limitee au depot Milara) est demandee sans s'afficher,
 verifiee aupres de GitHub, puis ecrite dans switch/Milara/cle-github.txt.
@@ -56,7 +57,7 @@ def check(key, repo):
 
 def main():
     parser = argparse.ArgumentParser(description="Pose la cle GitHub sur la carte SD")
-    parser.add_argument("--vers", type=pathlib.Path, help="racine de la carte SD")
+    parser.add_argument("--vers", type=pathlib.Path, help="racine de la carte SD, ou dossier qui contient switch")
     options = parser.parse_args()
     repo = json.loads((ROOT / "assets/config/mise-a-jour.json").read_text(encoding="utf-8"))["depot"]
 
@@ -64,7 +65,7 @@ def main():
     if target is None:
         cards = find_cards()
         if len(cards) != 1:
-            sys.exit("Aucune carte de Switch trouvee." if not cards
+            sys.exit("Aucune carte de Switch trouvee. Avec DBI : --vers DOSSIER (le dossier dezippe qui contient switch)." if not cards
                      else f"Plusieurs cartes : {', '.join(map(str, cards))}. Precise --vers.")
         target = cards[0]
     if not target.is_dir():
