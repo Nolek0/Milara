@@ -12,10 +12,11 @@
 
 namespace milara {
 
-// Les sons du jeu. Bruitages et moteurs sont calcules ; voix et musiques sont lues (.son).
+// Les sons du jeu. Voix, musiques et sons des voitures sont lus (.son, enregistrements) ;
+// le reste est calcule, comme les sons des voitures si leurs fichiers manquent.
 class Audio {
 public:
-    enum class Sound { DoorOpen, DoorClose, Start, Crash, Punch, Horn, Step, StepWet, StepSnow, Scrape, Metal, Explosion, Thunder, Count };
+    enum class Sound { DoorOpen, DoorClose, Start, Crash, Punch, Horn, Step, StepWet, StepSnow, Scrape, Metal, Explosion, Thunder, Shift, Backfire, Glass, Count };
 
     // Un moteur a entendre. Le plus important en premier.
     struct Engine {
@@ -51,7 +52,7 @@ public:
     void fire(float strength, const glm::vec3& place);
     void setVolume(float volume) { volume_ = volume; }
     // Fabrique quelques images de son sans materiel (verification). Renvoie le niveau maximal.
-    float test(int frames);
+    float test(int frames, std::vector<float>* keep = nullptr); // keep : les instants, gauche puis droite
 
 private:
     static constexpr int kVoices = 5;
@@ -72,6 +73,13 @@ private:
         float low1 = 0.0f, low2 = 0.0f, band = 0.0f, body1 = 0.0f, body2 = 0.0f;
         float squeal = 0.0f, hiss = 0.0f, wind = 0.0f;
         int beat = 0;
+        // Sons enregistres : ou en est la lecture de chaque boucle.
+        std::array<double, 12> at{};
+        std::array<float, 12> weight{};
+        std::array<double, 12> step{};
+        double tyreAt = 0.0, roadAt = 0.0;
+        float treble = 0.0f;
+        int kind = 0;
     };
     struct Shot {
         const std::vector<float>* data = nullptr;
@@ -88,6 +96,36 @@ private:
     void mixMusic(float* out, int frames);
     void mixAmbience(float* out, int frames);
     std::shared_ptr<const SoundFile> file(const std::string& name);
+
+    // --- Sons des voitures enregistres (audio/voiture/voiture.json) ---
+    struct Loop {
+        std::vector<float> pcm;
+        float rpm = 1000.0f;
+        float load = 0.0f;
+        bool inside = false;
+    };
+    struct EngineSound {
+        std::vector<Loop> loops; // par regime croissant
+        float volume = 1.0f;
+        float offTreble = 0.6f; // aigus gardes pied leve
+        float exponent = 1.0f;  // hauteur = (regime / regime de la boucle) ^ exposant
+    };
+    struct CarKind {
+        int engine = -1; // -1 : moteur calcule
+        float pitch = 1.0f;
+        float volume = 1.0f;
+        float rumble = 0.0f; // part du moteur calcule, pour le grondement d'un V8
+    };
+    bool loadCarSounds();
+    void weigh(Voice& v, const EngineSound& sound, bool inside) const;
+    std::vector<EngineSound> engineSounds_;
+    std::array<CarKind, 4> kinds_; // normale, sportive, v8, camion
+    std::vector<float> tyresLoop_, roadLoop_, hornLoop_;
+    float tyresVolume_ = 0.55f, roadVolume_ = 0.5f, hornVolume_ = 0.8f, hornLow_ = 0.7f;
+    float loopRate_ = 32000.0f;
+    std::array<std::vector<std::vector<float>>, static_cast<std::size_t>(Sound::Count)> recorded_;
+    std::array<float, static_cast<std::size_t>(Sound::Count)> recordedVolume_{};
+    double hornAt_ = 0.0;
 
     std::map<std::string, std::shared_ptr<const SoundFile>> files_;
     SoundReader voice_;

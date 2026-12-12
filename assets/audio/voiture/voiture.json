@@ -1,0 +1,175 @@
+{
+  "_aide": "Sons des voitures (tools/sons/preparer.py). Les volumes et hauteurs se retouchent ici, sans recompiler.",
+  "moteurs": {
+    "essence": {
+      "boucles": [
+        {
+          "fichier": "voiture/essence_1005_vide_dehors.son",
+          "regime": 1005,
+          "charge": 0.0,
+          "dedans": false
+        },
+        {
+          "fichier": "voiture/essence_1005_vide_dedans.son",
+          "regime": 1005,
+          "charge": 0.0,
+          "dedans": true
+        },
+        {
+          "fichier": "voiture/essence_2430_vide_dehors.son",
+          "regime": 2430,
+          "charge": 0.0,
+          "dedans": false
+        },
+        {
+          "fichier": "voiture/essence_2430_vide_dedans.son",
+          "regime": 2430,
+          "charge": 0.0,
+          "dedans": true
+        },
+        {
+          "fichier": "voiture/essence_6300_vide_dehors.son",
+          "regime": 6300,
+          "charge": 0.0,
+          "dedans": false
+        },
+        {
+          "fichier": "voiture/essence_6300_vide_dedans.son",
+          "regime": 6300,
+          "charge": 0.0,
+          "dedans": true
+        },
+        {
+          "fichier": "voiture/essence_2560_plein_dehors.son",
+          "regime": 2560,
+          "charge": 1.0,
+          "dedans": false
+        },
+        {
+          "fichier": "voiture/essence_2560_plein_dedans.son",
+          "regime": 2560,
+          "charge": 1.0,
+          "dedans": true
+        },
+        {
+          "fichier": "voiture/essence_6210_plein_dehors.son",
+          "regime": 6210,
+          "charge": 1.0,
+          "dedans": false
+        },
+        {
+          "fichier": "voiture/essence_6210_plein_dedans.son",
+          "regime": 6210,
+          "charge": 1.0,
+          "dedans": true
+        }
+      ],
+      "volume": 0.9,
+      "aigus_pied_leve": 0.55
+    },
+    "diesel": {
+      "boucles": [
+        {
+          "fichier": "voiture/diesel.son",
+          "regime": 750,
+          "charge": 0.5,
+          "dedans": false
+        }
+      ],
+      "volume": 1.0,
+      "aigus_pied_leve": 0.7
+    }
+  },
+  "types": {
+    "normale": {
+      "moteur": "essence",
+      "hauteur": 1.0
+    },
+    "sportive": {
+      "moteur": "essence",
+      "hauteur": 0.92,
+      "volume": 1.2
+    },
+    "v8": {
+      "moteur": "essence",
+      "hauteur": 0.72,
+      "volume": 1.15,
+      "grondement": 0.35
+    },
+    "camion": {
+      "moteur": "diesel",
+      "hauteur": 1.0,
+      "volume": 1.1
+    }
+  },
+  "pneus": {
+    "fichier": "voiture/pneus.son",
+    "volume": 0.55
+  },
+  "route": {
+    "fichier": "voiture/route.son",
+    "volume": 0.5
+  },
+  "klaxon": {
+    "fichier": "voiture/klaxon.son",
+    "volume": 0.8,
+    "grave": 0.7
+  },
+  "coups": {
+    "DoorOpen": [
+      "voiture/portiere_ouvre_1.son",
+      "voiture/portiere_ouvre_2.son",
+      "voiture/portiere_ouvre_3.son"
+    ],
+    "DoorClose": [
+      "voiture/portiere_ferme_1.son",
+      "voiture/portiere_ferme_2.son",
+      "voiture/portiere_ferme_3.son",
+      "voiture/portiere_ferme_4.son"
+    ],
+    "Start": [
+      "voiture/demarrage.son"
+    ],
+    "Crash": [
+      "voiture/accident_1.son",
+      "voiture/accident_2.son",
+      "voiture/capot.son"
+    ],
+    "Metal": [
+      "voiture/tole_1.son",
+      "voiture/tole_2.son",
+      "voiture/tole_3.son",
+      "voiture/tole_4.son",
+      "voiture/tole_5.son",
+      "voiture/tole_6.son"
+    ],
+    "Scrape": [
+      "voiture/raclement.son"
+    ],
+    "Glass": [
+      "voiture/verre.son"
+    ],
+    "Shift": [
+      "voiture/vitesse_1.son",
+      "voiture/vitesse_2.son",
+      "voiture/vitesse_3.son",
+      "voiture/vitesse_4.son"
+    ],
+    "Backfire": [
+      "voiture/petarade_1.son",
+      "voiture/petarade_2.son",
+      "voiture/petarade_3.son"
+    ]
+  },
+  "volumes": {
+    "DoorOpen": 0.8,
+    "DoorClose": 1.0,
+    "Start": 0.9,
+    "Crash": 1.0,
+    "Metal": 0.9,
+    "Scrape": 0.8,
+    "Glass": 0.8,
+    "Shift": 0.35,
+    "Backfire": 0.7
+  }
+}

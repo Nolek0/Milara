@@ -1031,9 +1031,24 @@ void Fleet::update(const Input& input, const glm::vec3& luca, float lucaYaw, boo
         const glm::vec3 half(t.half().x * 0.90f, std::max(t.high.y * 0.5f - 0.16f, 0.4f), t.half().z * 0.86f); // un peu plus petit : le choc est deja compte
         world_->movePusher(car.position + f * t.middle().x + glm::vec3(0, half.y + 0.18f, 0), car.yaw - kPi * 0.5f, half, seconds);
     }
+    if (car.gear != lastGear_) { // le levier, a peine entendu
+        if (std::fabs(car.speed) > 2.0f)
+            sounds_.emplace_back(Audio::Sound::Shift, car.position);
+        lastGear_ = car.gear;
+    }
+    if ((t.race || t.cylinders >= 8) && lastThrottle_ > 0.8f && controls.throttle < 0.05f && car.rpm > t.redline * 0.7f) {
+        seed_ = VehicleSet::mix(seed_ + 57u);
+        if (seed_ % 100u < 55u) { // une petarade quand on leve le pied haut dans les tours
+            const glm::vec3 pipe = t.exhausts.empty() ? glm::vec3(t.low.x, 0.3f, 0.0f) : t.exhausts.front();
+            sounds_.emplace_back(Audio::Sound::Backfire, car.world(pipe));
+        }
+    }
+    lastThrottle_ = controls.throttle;
     if (car.crash > 4.0f) { // contre un mur
         crash_ = std::max(crash_, car.crash);
-        sounds_.emplace_back(Audio::Sound::Crash, car.position);
+        sounds_.emplace_back(car.crash > 9.0f ? Audio::Sound::Crash : Audio::Sound::Metal, car.position);
+        if (car.crash > 14.0f)
+            sounds_.emplace_back(Audio::Sound::Glass, car.position);
         car.health -= (car.crash - 4.0f) * 2.4f;
     }
     crash_ = std::max(crash_, shock);

@@ -9,8 +9,11 @@
 #include <switch.h>
 #endif
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 
 namespace milara {
 
@@ -48,6 +51,68 @@ float fall(float x)
 float soft(float x) // ecrete en douceur
 {
     return x / (1.0f + std::fabs(x));
+}
+
+// Tout un fichier .son, decode en nombres (a sa frequence).
+std::vector<float> decodeAll(const std::shared_ptr<const SoundFile>& file)
+{
+    std::vector<float> out;
+    if (!file)
+        return out;
+    out.reserve(file->frames + 2);
+    SoundReader reader;
+    reader.start(file, false);
+    float left = 0.0f, right = 0.0f;
+    reader.next(1.0f, left, right); // le lecteur a un instant de retard
+    while (reader.on()) {
+        reader.next(1.0f, left, right);
+        if (reader.on())
+            out.push_back(0.5f * (left + right));
+    }
+    return out;
+}
+
+// Change la frequence d'un son court (lecture lineaire, suffisant pour des bruitages).
+std::vector<float> resample(const std::vector<float>& in, float from, float to)
+{
+    if (in.empty() || from == to)
+        return in;
+    const double step = static_cast<double>(from) / static_cast<double>(to);
+    std::vector<float> out(static_cast<std::size_t>(static_cast<double>(in.size()) / step));
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        const double at = static_cast<double>(i) * step;
+        const std::size_t k = std::min(static_cast<std::size_t>(at), in.size() - 1);
+        const std::size_t k1 = std::min(k + 1, in.size() - 1);
+        const float f = static_cast<float>(at - static_cast<double>(k));
+        out[i] = in[k] + (in[k1] - in[k]) * f;
+    }
+    return out;
+}
+
+// Un instant d'une boucle, lue a la vitesse step (instants de la boucle par instant de sortie).
+float readLoop(const std::vector<float>& pcm, double& at, double step)
+{
+    const std::size_t n = pcm.size();
+    if (n < 2)
+        return 0.0f;
+    const std::size_t k = static_cast<std::size_t>(at);
+    const float f = static_cast<float>(at - static_cast<double>(k));
+    const float a = pcm[k % n];
+    const float b = pcm[(k + 1) % n];
+    at += step;
+    if (at >= static_cast<double>(n))
+        at -= static_cast<double>(n) * std::floor(at / static_cast<double>(n));
+    return a + (b - a) * f;
+}
+
+int soundIndex(const std::string& name)
+{
+    static const char* names[] = {"DoorOpen", "DoorClose", "Start", "Crash", "Punch", "Horn", "Step", "StepWet", "StepSnow", "Scrape", "Metal", "Explosion", "Thunder", "Shift", "Backfire", "Glass"};
+    static_assert(sizeof(names) / sizeof(names[0]) == static_cast<std::size_t>(Audio::Sound::Count), "noms des sons");
+    for (std::size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
+        if (name == names[i])
+            return static_cast<int>(i);
+    return -1;
 }
 }
 
@@ -154,6 +219,8 @@ bool Audio::init()
         return std::tanh(low * 1.3f * std::exp(-t * 1.7f) + low2 * 11.0f * roll * std::exp(-t * 0.65f));
     });
 
+    if (!loadCarSounds())
+        log::info("Son : sons des voitures enregistres absents, sons calcules");
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
         log::error("Son indisponible : %s", SDL_GetError());
         return false;
@@ -235,8 +302,140 @@ void Audio::play(Sound sound, const glm::vec3& place, float volume)
         shot.left *= volume;
         shot.right *= volume;
         shot.at = 0;
-        shot.data = &bank_[static_cast<std::size_t>(sound)];
+        const std::size_t which = static_cast<std::size_t>(sound);
+        if (!recorded_[which].empty()) { // un enregistrement, au hasard, jamais deux fois de suite le meme
+            seed_ = seed_ * 1664525u + 1013904223u;
+            const std::size_t pick = (seed_ >> 16) % recorded_[which].size();
+            shot.data = &recorded_[which][pick];
+            shot.left *= recordedVolume_[which];
+            shot.right *= recordedVolume_[which];
+        } else {
+            shot.data = &bank_[which];
+        }
         return;
+    }
+}
+
+bool Audio::loadCarSounds()
+{
+    std::ifstream stream(paths::asset("audio/voiture/voiture.json"));
+    if (!stream)
+        return false;
+    try {
+        const nlohmann::json root = nlohmann::json::parse(stream);
+        const auto pcm = [&](const std::string& name) {
+            const auto sound = SoundFile::load(paths::asset("audio/" + name));
+            if (!sound)
+                log::error("Son manquant : %s", name.c_str());
+            else
+                loopRate_ = static_cast<float>(sound->rate);
+            return decodeAll(sound);
+        };
+        std::map<std::string, int> engines;
+        for (const auto& item : root.at("moteurs").items()) {
+            EngineSound sound;
+            const nlohmann::json& e = item.value();
+            sound.volume = e.value("volume", 1.0f);
+            sound.offTreble = std::clamp(e.value("aigus_pied_leve", 0.6f), 0.05f, 1.0f);
+            sound.exponent = std::clamp(e.value("exposant", 1.0f), 0.3f, 1.5f);
+            for (const nlohmann::json& l : e.at("boucles")) {
+                Loop loop;
+                loop.pcm = pcm(l.at("fichier").get<std::string>());
+                loop.rpm = std::max(l.value("regime", 1000.0f), 300.0f);
+                loop.load = l.value("charge", 0.0f);
+                loop.inside = l.value("dedans", false);
+                if (loop.pcm.size() > 64 && sound.loops.size() < 12)
+                    sound.loops.push_back(std::move(loop));
+            }
+            std::sort(sound.loops.begin(), sound.loops.end(), [](const Loop& a, const Loop& b) { return a.rpm < b.rpm; });
+            if (!sound.loops.empty()) {
+                engines[item.key()] = static_cast<int>(engineSounds_.size());
+                engineSounds_.push_back(std::move(sound));
+            }
+        }
+        const char* kinds[] = {"normale", "sportive", "v8", "camion"};
+        const nlohmann::json types = root.value("types", nlohmann::json::object());
+        for (std::size_t i = 0; i < kinds_.size(); ++i) {
+            const nlohmann::json t = types.value(kinds[i], nlohmann::json::object());
+            const auto found = engines.find(t.value("moteur", std::string("essence")));
+            kinds_[i].engine = found != engines.end() ? found->second : -1;
+            kinds_[i].pitch = std::clamp(t.value("hauteur", 1.0f), 0.3f, 3.0f);
+            kinds_[i].volume = std::clamp(t.value("volume", 1.0f), 0.0f, 3.0f);
+            kinds_[i].rumble = std::clamp(t.value("grondement", 0.0f), 0.0f, 1.0f);
+        }
+        const auto loopOf = [&](const char* key, std::vector<float>& out, float& volume) {
+            const nlohmann::json l = root.value(key, nlohmann::json::object());
+            if (l.contains("fichier"))
+                out = pcm(l.at("fichier").get<std::string>());
+            volume = l.value("volume", volume);
+        };
+        loopOf("pneus", tyresLoop_, tyresVolume_);
+        loopOf("route", roadLoop_, roadVolume_);
+        loopOf("klaxon", hornLoop_, hornVolume_);
+        hornLow_ = root.value("klaxon", nlohmann::json::object()).value("grave", hornLow_);
+        const nlohmann::json volumes = root.value("volumes", nlohmann::json::object());
+        int shots = 0;
+        const nlohmann::json coups = root.value("coups", nlohmann::json::object()); // garde en vie pendant la boucle
+        for (const auto& item : coups.items()) {
+            const int which = soundIndex(item.key());
+            if (which < 0)
+                continue;
+            for (const nlohmann::json& name : item.value()) {
+                const auto sound = SoundFile::load(paths::asset("audio/" + name.get<std::string>()));
+                std::vector<float> data = resample(decodeAll(sound), sound ? static_cast<float>(sound->rate) : rate_, rate_);
+                if (!data.empty()) {
+                    recorded_[static_cast<std::size_t>(which)].push_back(std::move(data));
+                    ++shots;
+                }
+            }
+            recordedVolume_[static_cast<std::size_t>(which)] = volumes.value(item.key(), 1.0f);
+        }
+        log::info("Son : %d moteur(s) et %d bruitage(s) de voiture enregistres", static_cast<int>(engineSounds_.size()), shots);
+        return !engineSounds_.empty();
+    } catch (const nlohmann::json::exception& e) {
+        log::error("Sons des voitures illisibles : %s", e.what());
+        return false;
+    }
+}
+
+// Part de chaque boucle : les deux regimes qui encadrent celui du moteur, pleine charge et pied leve.
+void Audio::weigh(Voice& v, const EngineSound& sound, bool inside) const
+{
+    v.weight.fill(0.0f);
+    bool anyInside = false;
+    for (const Loop& l : sound.loops)
+        anyInside = anyInside || l.inside;
+    const float rpm = std::max(v.rpm, 200.0f);
+    for (int group = 0; group < 2; ++group) {
+        const bool full = group == 1;
+        int below = -1, above = -1;
+        bool any = false;
+        for (std::size_t i = 0; i < sound.loops.size(); ++i) {
+            const Loop& l = sound.loops[i];
+            if ((l.load > 0.5f) != full || (anyInside && l.inside != inside))
+                continue;
+            any = true;
+            if (l.rpm <= rpm)
+                below = static_cast<int>(i);
+            else if (above < 0)
+                above = static_cast<int>(i);
+        }
+        if (!any)
+            continue;
+        bool other = false; // l'autre groupe existe-t-il ?
+        for (const Loop& l : sound.loops)
+            other = other || ((l.load > 0.5f) != full && (!anyInside || l.inside == inside));
+        const float share = !other ? 1.0f : full ? v.load : 1.0f - v.load;
+        if (below < 0 || above < 0) {
+            v.weight[static_cast<std::size_t>(below >= 0 ? below : above)] += share;
+            continue;
+        }
+        const float a = std::log(sound.loops[static_cast<std::size_t>(below)].rpm);
+        const float b = std::log(sound.loops[static_cast<std::size_t>(above)].rpm);
+        const float t = std::clamp((std::log(rpm) - a) / std::max(b - a, 1e-3f), 0.0f, 1.0f);
+        // A puissance egale : pas de creux au milieu du fondu.
+        v.weight[static_cast<std::size_t>(below)] += share * std::cos(t * 1.5707963f);
+        v.weight[static_cast<std::size_t>(above)] += share * std::sin(t * 1.5707963f);
     }
 }
 
@@ -449,10 +648,12 @@ void Audio::callback(void* self, unsigned char* stream, int bytes)
     static_cast<Audio*>(self)->mix(reinterpret_cast<float*>(stream), bytes / static_cast<int>(2 * sizeof(float)));
 }
 
-float Audio::test(int frames)
+float Audio::test(int frames, std::vector<float>* keep)
 {
     std::vector<float> out(static_cast<std::size_t>(frames) * 2);
     mix(out.data(), frames);
+    if (keep)
+        keep->insert(keep->end(), out.begin(), out.end());
     float most = 0.0f;
     for (const float v : out)
         most = std::max(most, std::isfinite(v) ? std::fabs(v) : 100.0f);
@@ -481,6 +682,11 @@ void Audio::mix(float* out, int frames)
             left = right = e.inside ? 0.50f : 0.62f;
         }
         const float wanted = v.used ? 1.0f : 0.0f;
+        v.kind = e.truck ? 3 : e.cylinders >= 8 ? 2 : e.race ? 1 : 0;
+        const CarKind& kind = kinds_[static_cast<std::size_t>(v.kind)];
+        const EngineSound* recorded = kind.engine >= 0 ? &engineSounds_[static_cast<std::size_t>(kind.engine)] : nullptr;
+        const bool cockpit = e.mine && e.inside;
+        const float toLoop = loopRate_ / rate_;
         // Le filtre s'ouvre quand on accelere ; l'habitacle etouffe.
         const float firing = static_cast<float>(e.cylinders) * 0.5f;
         for (int i = 0; i < frames; ++i) {
@@ -492,6 +698,22 @@ void Audio::mix(float* out, int frames)
             v.skid += (e.skid - v.skid) * 0.0008f;
             v.speed += (e.speed - v.speed) * 0.0005f;
             const float turn = std::clamp(v.rpm / std::max(e.redline, 1000.0f), 0.0f, 1.2f);
+            float sound = 0.0f; // moteur enregistre
+            if (recorded) {
+                if ((i & 31) == 0) { // parts et vitesses de lecture, recalculees toutes les 32 instants
+                    weigh(v, *recorded, cockpit);
+                    for (std::size_t k = 0; k < recorded->loops.size(); ++k)
+                        v.step[k] = static_cast<double>(std::pow(std::max(v.rpm, 200.0f) / recorded->loops[k].rpm, recorded->exponent) * kind.pitch * toLoop);
+                }
+                for (std::size_t k = 0; k < recorded->loops.size(); ++k) {
+                    if (v.weight[k] > 0.001f)
+                        sound += v.weight[k] * readLoop(recorded->loops[k].pcm, v.at[k], v.step[k]);
+                }
+                // Pied leve : moins d'aigus ; dans l'habitacle, la caisse etouffe.
+                const float keep = glm::mix(recorded->offTreble, 1.0f, v.load) * (cockpit ? 0.45f : 1.0f);
+                v.treble += (sound - v.treble) * std::clamp(keep, 0.03f, 1.0f);
+                sound = v.treble * recorded->volume * kind.volume * (0.55f + 0.25f * turn + 0.35f * v.load) * 1.7f;
+            }
             const double per = static_cast<double>(v.rpm / 60.0f * firing * dt);
             v.phase += per;
             if (v.phase >= 1.0) { // une explosion : jamais tout a fait la meme
@@ -524,11 +746,19 @@ void Audio::mix(float* out, int frames)
                 engine += sine(static_cast<double>(v.hiss)) * 0.035f * (e.truck ? v.load : turn * turn);
             }
             engine *= (0.22f + 0.40f * turn + 0.32f * v.load) * (e.race ? 1.15f : 1.0f);
+            if (recorded)
+                engine = sound + engine * kind.rumble;
             // Pneus : un frottement sourd, filtre, qui monte en douceur. Seulement quand ils glissent vraiment.
             const float slide = std::clamp((v.skid - 0.35f) * 1.6f, 0.0f, 1.0f);
             v.band += kTwoPi * 430.0f * dt * (n - v.squeal - 0.55f * v.band);
             v.squeal += kTwoPi * 430.0f * dt * v.band;
-            const float tyres = v.band * slide * slide * 0.20f;
+            float tyres = v.band * slide * slide * 0.20f;
+            if (!tyresLoop_.empty()) // vrai crissement, plus aigu quand ca glisse fort
+                tyres = readLoop(tyresLoop_, v.tyreAt, static_cast<double>((0.86f + 0.28f * slide + 0.003f * v.speed) * toLoop)) * slide * std::sqrt(slide) * tyresVolume_ * 1.6f;
+            if (e.mine && !roadLoop_.empty()) { // roulement et bruit de route
+                const float fast = std::clamp(v.speed / 30.0f, 0.0f, 1.3f);
+                tyres += readLoop(roadLoop_, v.roadAt, static_cast<double>((0.65f + 0.45f * fast) * toLoop)) * fast * roadVolume_ * (cockpit ? 1.0f : 0.55f);
+            }
             v.wind += (n - v.wind) * 0.06f;
             const float air = e.mine ? v.wind * std::clamp(v.speed / 45.0f, 0.0f, 1.0f) * (e.inside ? 0.22f : 0.36f) : 0.0f;
             const float total = (engine + tyres + air) * v.gain;
@@ -551,7 +781,9 @@ void Audio::mix(float* out, int frames)
         for (int i = 0; i < frames; ++i) {
             hornGain_ += ((hornOn_ ? 1.0f : 0.0f) - hornGain_) * 0.002f;
             hornPhase_ += static_cast<double>(dt);
-            const float tone = soft(3.0f * (sine(hornPhase_ * static_cast<double>(f)) + sine(hornPhase_ * static_cast<double>(f * 1.26f)))) * 0.32f * hornGain_;
+            float tone = soft(3.0f * (sine(hornPhase_ * static_cast<double>(f)) + sine(hornPhase_ * static_cast<double>(f * 1.26f)))) * 0.32f * hornGain_;
+            if (!hornLoop_.empty())
+                tone = readLoop(hornLoop_, hornAt_, static_cast<double>((hornDeep_ ? hornLow_ : 1.0f) * loopRate_ / rate_)) * hornGain_ * hornVolume_ * 1.8f;
             out[i * 2] += tone * hornLeft_;
             out[i * 2 + 1] += tone * hornRight_;
         }

@@ -136,6 +136,8 @@ private:
 
     SceneRenderer* renderer_ = nullptr;
     PhysicsWorld* world_ = nullptr;
+    int lastGear_ = 1;          // pour le bruit du levier
+    float lastThrottle_ = 0.0f; // pour les petarades au lever de pied
     CityLife* life_ = nullptr;
     VehicleSet set_;
     std::vector<Vehicle> cars_;

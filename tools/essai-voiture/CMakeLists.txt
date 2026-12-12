@@ -17,3 +17,7 @@ add_executable(essai_voiture essai_voiture.cpp ${SRC}/physics/PhysicsWorld.cpp $
 target_include_directories(essai_voiture PRIVATE ${SRC} ${CMAKE_CURRENT_SOURCE_DIR}/sdl ${DEPS}/glm-src)
 target_link_libraries(essai_voiture PRIVATE Jolt)
 target_compile_options(essai_voiture PRIVATE -fno-rtti)
+
+# Essai des sons de voiture : fabrique un fichier .wav a ecouter.
+add_executable(essai_son essai_son.cpp ${SRC}/audio/Audio.cpp ${SRC}/core/Log.cpp ${SRC}/platform/Paths.cpp)
+target_include_directories(essai_son PRIVATE ${SRC} ${CMAKE_CURRENT_SOURCE_DIR}/sdl ${DEPS}/glm-src ${DEPS}/json-src/single_include)

@@ -22,3 +22,16 @@ inline Uint64 SDL_GetPerformanceCounter() { return static_cast<Uint64>(std::chro
 inline Uint64 SDL_GetPerformanceFrequency() { return 1000000000ull; }
 inline char* SDL_GetBasePath() { return strdup("./"); }
 inline void SDL_free(void* p) { free(p); }
+
+// Son : pas de vraie carte son, le jeu appelle lui-meme Audio::test.
+typedef uint8_t Uint8;
+typedef uint16_t Uint16;
+typedef uint32_t SDL_AudioDeviceID;
+typedef void (*SDL_AudioCallback)(void*, Uint8*, int);
+#define SDL_INIT_AUDIO 0x10u
+#define AUDIO_F32SYS 0x8120
+struct SDL_AudioSpec { int freq; Uint16 format; Uint8 channels; Uint8 silence; Uint16 samples; Uint16 padding; uint32_t size; SDL_AudioCallback callback; void* userdata; };
+inline int SDL_InitSubSystem(uint32_t) { return 0; }
+inline SDL_AudioDeviceID SDL_OpenAudioDevice(const char*, int, const SDL_AudioSpec* want, SDL_AudioSpec* got, int) { *got = *want; return 1; }
+inline void SDL_PauseAudioDevice(SDL_AudioDeviceID, int) {}
+inline void SDL_CloseAudioDevice(SDL_AudioDeviceID) {}
