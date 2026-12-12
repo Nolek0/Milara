@@ -5,6 +5,7 @@
 #include <curl/curl.h>
 #include <nlohmann/json.hpp>
 
+#include <dirent.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 
@@ -251,6 +252,7 @@ struct Transfer {
     std::uint64_t skip = 0;        // octets a sauter si le serveur ignore la plage
     bool started = false;
     bool complete = false;         // tout est recu : on coupe la suite
+    std::string effective;         // adresse finale apres les redirections
 
     // Ferme les fichiers termines, verifie leur empreinte, ouvre le suivant.
     bool settle()
@@ -339,11 +341,14 @@ namespace {
 // GET simple. Rend le code HTTP, 0 si le reseau a echoue (erreur dans failure).
 // range : "debut-fin" en octets, ou vide.
 bool verboseCurl = false;
+CURL* session = nullptr; // une seule connexion gardee ouverte : pas de nouvelle poignee de main a chaque morceau
 
 long get(Transfer& t, const std::string& url, const std::string& key, bool binary, std::string& failure,
     const std::string& range = {})
 {
-    CURL* curl = curl_easy_init();
+    CURL* curl = session ? session : curl_easy_init();
+    if (session)
+        curl_easy_reset(curl); // garde les connexions ouvertes
     if (!curl) {
         failure = "curl indisponible";
         return 0;
@@ -380,8 +385,12 @@ long get(Transfer& t, const std::string& url, const std::string& key, bool binar
     const CURLcode result = curl_easy_perform(curl);
     long code = 0;
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
+    char* effective = nullptr;
+    if (curl_easy_getinfo(curl, CURLINFO_EFFECTIVE_URL, &effective) == CURLE_OK && effective)
+        t.effective = effective;
     curl_slist_free_all(headers);
-    curl_easy_cleanup(curl);
+    if (!session)
+        curl_easy_cleanup(curl);
     t.curl = nullptr;
     if (result == CURLE_OK || (result == CURLE_WRITE_ERROR && t.complete))
         return code;
@@ -498,6 +507,7 @@ void Updater::run()
     verboseCurl = config_.verbose;
     log::info("Mise a jour : en ligne, demande a GitHub (%s)", config_.repo.c_str());
     curl_global_init(CURL_GLOBAL_DEFAULT);
+    session = curl_easy_init();
     const bool keyed = !config_.key.empty();
     const std::string base = config_.root + kPrefix;
     std::string failure;
@@ -593,19 +603,37 @@ void Updater::run()
         nlohmann::json fresh = nlohmann::json::object();
         std::vector<Entry> needed;
         std::uint64_t total = 0;
-        // La liste de la carte fait foi : aucun acces a la carte pour les fichiers
-        // deja notes avec la bonne empreinte (sinon 8 000 acces, tres lents sur Switch).
+        // Un acces par fichier serait tres lent sur la carte de la Switch : on lit
+        // une fois chaque dossier (une quinzaine) pour savoir ce qui est vraiment la,
+        // et la liste de la carte (manifest.json) donne les empreintes.
+        std::map<std::string, std::set<std::string>> listings;
+        const auto present = [&](const std::string& path) {
+            const std::size_t slash = path.rfind('/');
+            const std::string dir = path.substr(0, slash);
+            auto found = listings.find(dir);
+            if (found == listings.end()) {
+                std::set<std::string> names;
+                if (DIR* handle = opendir((config_.root + dir).c_str())) {
+                    while (const dirent* item = readdir(handle))
+                        names.insert(item->d_name);
+                    closedir(handle);
+                }
+                found = listings.emplace(dir, std::move(names)).first;
+            }
+            return found->second.count(path.substr(slash + 1)) > 0;
+        };
         for (Entry entry : entries) {
             const std::string noted = local.value(entry.path, "");
+            const bool there = present(entry.path);
             if (++checked % 500 == 0) {
                 std::lock_guard<std::mutex> lock(mutex_);
                 progress_.files = checked;
             }
-            if (noted == entry.sha) {
+            if (there && noted == entry.sha) {
                 fresh[entry.path] = entry.sha;
                 continue;
             }
-            entry.replace = !noted.empty(); // ancienne version notee : on la garde jusqu'a la fin
+            entry.replace = there; // une version est la : on la garde jusqu'a la fin
             needed.push_back(entry);
             total += entry.size;
         }
@@ -639,6 +667,7 @@ void Updater::run()
         //    fichiers qui se suivent dans un paquet viennent d'une seule demande.
         //    Un .part deja commence (coupure precedente) reprend ou il en etait.
         std::set<std::string> madeDirs;
+        std::map<std::string, std::string> direct; // paquet -> adresse signee
         std::vector<const Entry*> pending;
         for (const Entry& entry : needed)
             pending.push_back(&entry);
@@ -696,8 +725,20 @@ void Updater::run()
                 const std::uint64_t end = run.back().entry->offset + run.back().entry->size;
                 long code = 206;
                 if (t.rangeStart < end) {
-                    code = get(t, first.entry->url, config_.key, true, failure,
-                        std::to_string(t.rangeStart) + "-" + std::to_string(end - 1));
+                    // Apres la premiere demande, l'adresse signee du paquet (valable
+                    // quelques minutes) evite de repasser par l'API de GitHub.
+                    const auto cached = direct.find(first.entry->url);
+                    const bool viaCache = cached != direct.end();
+                    code = get(t, viaCache ? cached->second : first.entry->url, viaCache ? std::string() : config_.key,
+                        true, failure, std::to_string(t.rangeStart) + "-" + std::to_string(end - 1));
+                    if (viaCache && (code >= 400 || code == 0)) {
+                        direct.erase(first.entry->url); // expiree : on redemande a GitHub
+                        if (code >= 400)
+                            code = 0;
+                    } else if (!viaCache && (code == 206 || code == 200) && !t.effective.empty()
+                        && t.effective != first.entry->url) {
+                        direct[first.entry->url] = t.effective;
+                    }
                 } else {
                     t.feed(nullptr, 0); // fichiers vides, ou .part deja complet
                 }
@@ -763,6 +804,9 @@ void Updater::run()
         set(State::Ready);
     }();
 
+    if (session)
+        curl_easy_cleanup(session);
+    session = nullptr;
     curl_global_cleanup();
 #ifdef __SWITCH__
     if (sockets)

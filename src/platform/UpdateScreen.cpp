@@ -188,7 +188,10 @@ UpdateOutcome runUpdateScreen(Window& window, Input& input, DebugMenu& menu, Con
     settings.repo = config.value("depot", "");
     settings.key = readKey();
     settings.verbose = __nxlink_host.s_addr != 0; // lance par nxlink : detail dans le journal
-    Updater updater;
+    // Garde en memoire : si on passe pendant une connexion, le fil finit seul en
+    // arriere-plan au lieu de bloquer le jeu.
+    auto* holder = new Updater;
+    Updater& updater = *holder;
     updater.start(settings);
     console.keepAwake(true);
 
@@ -254,7 +257,13 @@ UpdateOutcome runUpdateScreen(Window& window, Input& input, DebugMenu& menu, Con
         }
     }
     updater.cancel();
-    updater.wait();
+    // Attend au plus 1,5 s la fin du fil ; sinon le jeu continue sans lui.
+    for (int i = 0; i < 30 && !updater.finished(); ++i)
+        SDL_Delay(50);
+    if (updater.finished())
+        delete holder; // attend la fin du fil
+    else
+        log::info("Mise a jour : connexion abandonnee en arriere-plan");
     console.keepAwake(false);
 
     if (outcome == UpdateOutcome::Restart) {

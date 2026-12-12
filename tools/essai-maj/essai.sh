@@ -67,5 +67,11 @@ echo "8. Installation a la main sans manifest.json : tout est retelecharge, par 
 rm -rf "$work/sd"; mkdir -p "$work/sd"; cp -R "$b/switch" "$work/sd/"; serve "$pub"; run; expect Ready "reinstalle"; same "$b" "fichiers identiques"
 [ -f "$work/sd/switch/Milara/manifest.json" ] && echo "  OK   manifest.json ecrit" || { echo "  RATE manifest.json"; fails=$((fails + 1)); }
 
+echo "9. Copie interrompue : la liste annonce des fichiers absents de la carte"
+rm "$work/sd/switch/Milara/data/fonts/Inter-SemiBold.ttf" "$work/sd/switch/Milara/data/config/gameplay.json"
+rm "$work/sd/switch/Milara/maj-installee.txt"
+run; expect Ready "fichiers manquants retrouves"; same "$b" "fichiers identiques"
+grep -q "fichiers=2/2" "$work/sortie.txt" && echo "  OK   seulement les 2 manquants" || { echo "  RATE nombre de fichiers"; fails=$((fails + 1)); }
+
 echo; [ $fails = 0 ] && echo "Tout est bon." || echo "$fails essai(s) rate(s)."
 exit $fails
