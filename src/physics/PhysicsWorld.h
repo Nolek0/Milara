@@ -23,6 +23,41 @@ struct BoxInstance {
     glm::vec4 color; // a = Material
 };
 
+// Voiture conduite par Luca, simulee par Jolt (roues, ressorts, moteur, boite).
+// Repere du modele : x vers l'avant, y vers le haut, z vers la droite ; origine au sol.
+struct CarSpec {
+    struct Wheel {
+        glm::vec3 at{0.0f}; // centre de la roue
+        bool front = false;
+    };
+    glm::vec3 low{0.0f}, high{0.0f}; // boite de la caisse
+    std::vector<Wheel> wheels;
+    float wheelRadius = 0.32f;
+    float wheelWidth = 0.22f;
+    float mass = 1300.0f;
+    float power = 80.0f; // kW
+    float top = 45.0f;   // m/s
+    float grip = 9.2f;
+    int drive = 0;       // 0 avant, 1 arriere, 2 quatre roues
+    float idle = 850.0f;
+    float redline = 6500.0f;
+    bool truck = false;
+    bool race = false;
+};
+
+struct CarState {
+    glm::vec3 position{0.0f}; // origine du modele
+    glm::vec4 turn{0, 0, 0, 1}; // quaternion x y z w
+    glm::vec3 velocity{0.0f};
+    float speed = 0.0f; // le long de l'avant, m/s
+    float rpm = 0.0f;
+    int gear = 1;       // negatif en marche arriere
+    float spin = 0.0f;  // angle d'une roue libre
+    float driveSpin = 0.0f; // angle d'une roue motrice
+    float skid = 0.0f;  // 0 adhere, 1 glisse
+    int touching = 0;   // roues au sol
+};
+
 // Le monde physique. Rien de Jolt ne sort de PhysicsWorld.cpp.
 struct PreparedMesh; // triangles de collision prets a poser
 
@@ -51,6 +86,15 @@ public:
     void shoveLoose(int id, glm::vec3 speed, glm::vec3 spin); // vitesse ajoutee
     // La voiture que Luca conduit pousse les corps libres. half nul : rien.
     void movePusher(glm::vec3 center, float yaw, glm::vec3 half, float seconds);
+
+    // Une seule voiture Jolt a la fois. serial : qui la possede.
+    bool createCar(unsigned serial, const CarSpec& spec, glm::vec3 position, float yaw, glm::vec3 velocity);
+    void removeCar();
+    unsigned carSerial() const; // 0 : pas de voiture
+    // forward -1..1, right -1..1 (braquage voulu), brake et handbrake 0..1, road : adherence 0..1
+    void driveCar(float forward, float right, float brake, float handbrake, float road);
+    bool carState(CarState& out) const;
+    void setCarVelocity(glm::vec3 velocity); // apres un choc compte par le jeu
 
     // Luca. La position est celle des pieds.
     void createCharacter(glm::vec3 feet, float radius, float height);

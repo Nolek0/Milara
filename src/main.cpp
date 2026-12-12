@@ -13,6 +13,7 @@
 #include "platform/FramePacer.h"
 #include "platform/Input.h"
 #include "platform/Paths.h"
+#include "game/Vehicle.h"
 #include "platform/UpdateScreen.h"
 #include "platform/Window.h"
 #include "render/GpuTimer.h"
@@ -92,6 +93,7 @@ void runLoop(Window& window, Console& console, Input& input, DebugMenu& ui, cons
     constexpr float kBenchmarkSeconds = 600.0f;
     Gameplay gameplay;
     gameplay.load(paths::asset("config/gameplay.json"));
+    Vehicle::jolt = gameplay.cars.jolt;
     auto scene = std::make_unique<StreetScene>();
     const bool sceneReady = scene->init(gameplay);
     if (!sceneReady)
@@ -398,7 +400,7 @@ int main(int argc, char** argv)
 #endif
     const bool pathsReady = paths::init();
     log::open();
-    log::info("Milara demarre");
+    log::info("Milara demarre (%s)", argc > 0 && argv[0] ? argv[0] : "?");
     if (argc >= 2 && std::strcmp(argv[1], "--self-test") == 0) {
         const int failures = selfTest();
         log::close();

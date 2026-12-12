@@ -23,5 +23,8 @@
     "pitch_start": 0.22,
     "radius": 0.22,
     "return_speed": 3.5
+  },
+  "voitures": {
+    "physique_jolt": true
   }
 }

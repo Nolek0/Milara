@@ -4,6 +4,7 @@
 
 #include <cstdarg>
 #include <cstdio>
+#include <string>
 
 namespace milara::log {
 
@@ -26,7 +27,12 @@ void write(const char* level, const char* format, va_list args)
 
 void open()
 {
-    file = std::fopen(paths::writable("milara.log").c_str(), "w");
+    // Le journal du lancement d'avant reste lisible : utile si ce lancement-la a plante.
+    const std::string now = paths::writable("milara.log");
+    const std::string before = paths::writable("milara-precedent.log");
+    std::remove(before.c_str());
+    std::rename(now.c_str(), before.c_str());
+    file = std::fopen(now.c_str(), "w");
 }
 
 void close()

@@ -33,6 +33,10 @@ struct Gameplay {
         float returnSpeed = 3.5f;
     } camera;
 
+    struct Cars {
+        bool jolt = true; // vraie physique (Jolt) pour la voiture de Luca ; false : ancienne conduite
+    } cars;
+
     bool load(const std::string& path); // garde les valeurs par defaut si illisible
 };
 

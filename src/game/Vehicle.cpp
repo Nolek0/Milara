@@ -20,7 +20,32 @@ float smooth(float rate, float seconds)
 {
     return 1.0f - std::exp(-rate * seconds);
 }
+
+unsigned nextSerial = 0;
+
+CarSpec specOf(const VehicleType& t)
+{
+    CarSpec spec;
+    spec.low = t.low;
+    spec.high = t.high;
+    for (const VehicleType::Wheel& w : t.wheels)
+        spec.wheels.push_back({w.at, w.front});
+    spec.wheelRadius = t.wheelRadius;
+    spec.wheelWidth = t.wheelWidth;
+    spec.mass = t.mass;
+    spec.power = t.power;
+    spec.top = t.top;
+    spec.grip = t.grip;
+    spec.drive = t.drive;
+    spec.idle = t.idle;
+    spec.redline = t.redline;
+    spec.truck = t.truck;
+    spec.race = t.race;
+    return spec;
 }
+}
+
+bool Vehicle::jolt = true;
 
 void Vehicle::place(const VehicleType* kind, int which, const glm::vec3& where, float angle, const glm::vec3& paint)
 {
@@ -33,6 +58,7 @@ void Vehicle::place(const VehicleType* kind, int which, const glm::vec3& where, 
     doors.assign(kind->parts.size(), 0.0f);
     wanted.assign(kind->parts.size(), 0.0f);
     rpm = kind->idle;
+    serial = ++nextSerial;
 }
 
 glm::vec3 Vehicle::forward() const
@@ -42,6 +68,8 @@ glm::vec3 Vehicle::forward() const
 
 glm::mat4 Vehicle::ground() const
 {
+    if (physical_)
+        return glm::translate(glm::mat4(1.0f), position) * glm::mat4_cast(pose_);
     glm::mat4 m = glm::translate(glm::mat4(1.0f), position);
     m = glm::rotate(m, yaw - kPi * 0.5f, glm::vec3(0, 1, 0)); // le modele regarde vers x
     m = glm::rotate(m, pitch_, glm::vec3(0, 0, 1));
@@ -50,6 +78,8 @@ glm::mat4 Vehicle::ground() const
 
 glm::mat4 Vehicle::transform() const
 {
+    if (physical_)
+        return ground(); // Jolt fait deja bouger la caisse sur ses ressorts
     glm::mat4 m = glm::translate(ground(), glm::vec3(0.0f, 0.35f, 0.0f));
     m = glm::rotate(m, leanPitch_, glm::vec3(0, 0, 1));
     m = glm::rotate(m, leanRoll_, glm::vec3(1, 0, 0));
@@ -77,6 +107,7 @@ void Vehicle::moveDoors(float seconds)
 
 void Vehicle::rest(const PhysicsWorld& world, float seconds)
 {
+    physical_ = false;
     moveDoors(seconds);
     running = false;
     load = skid = 0.0f;
@@ -91,13 +122,90 @@ void Vehicle::rest(const PhysicsWorld& world, float seconds)
     }
     const float was = speed;
     Controls none;
-    update(world, none, seconds);
+    updateOld(world, none, seconds);
     speed = std::copysign(std::max(std::fabs(speed) - 2.0f * seconds, 0.0f), was);
     running = false;
 }
 
-void Vehicle::update(const PhysicsWorld& world, const Controls& controls, float seconds)
+void Vehicle::update(PhysicsWorld& world, const Controls& controls, float seconds)
 {
+    if (jolt && type && type->wheels.size() >= 2)
+        updateJolt(world, controls, seconds);
+    else
+        updateOld(world, controls, seconds);
+}
+
+void Vehicle::updateJolt(PhysicsWorld& world, const Controls& controls, float seconds)
+{
+    moveDoors(seconds);
+    still_ = false;
+    running = true;
+    const VehicleType& t = *type;
+    const float throttle = std::clamp(controls.throttle, -1.0f, 1.0f);
+
+    // Nouvelle voiture, ou deplacee par le jeu (mission, teleportation) : on la (re)pose.
+    if (world.carSerial() != serial || glm::length(position - lastPlace_) > 0.5f) {
+        if (!physical_) { // elle sort du decor : la caisse garde sa pente
+            pose_ = glm::angleAxis(yaw - kPi * 0.5f, glm::vec3(0, 1, 0));
+        }
+        world.createCar(serial, specOf(t), position + glm::vec3(0.0f, 0.05f, 0.0f), yaw, forward() * speed);
+        lastSpeed_ = speed;
+        lastVelocity_ = forward() * speed;
+        physical_ = true;
+    }
+
+    // Un choc compte par le jeu (voiture garee, poteau) a deja baisse la vitesse : Jolt suit.
+    if (std::fabs(speed) + 0.05f < std::fabs(lastSpeed_) && std::fabs(lastSpeed_) > 0.1f) {
+        const float keep = std::fabs(speed) / std::fabs(lastSpeed_);
+        world.setCarVelocity(lastVelocity_ * glm::vec3(keep, 1.0f, keep));
+    }
+
+    // Direction : braque moins a grande vitesse, comme avant.
+    const float fast = std::fabs(speed);
+    const float most = (0.65f + 0.35f * road) * glm::mix(t.truck ? 0.62f : 0.60f, t.race ? 0.13f : 0.10f, std::clamp(fast / 32.0f, 0.0f, 1.0f));
+    const float goal = std::clamp(controls.steer, -1.0f, 1.0f) * most;
+    steer += std::clamp(goal - steer, -2.8f * seconds, 2.8f * seconds);
+
+    float brake = 0.0f;
+    if (std::fabs(throttle) < 0.01f && fast < 1.0f)
+        brake = 0.3f; // a l'arret sans gaz : reste en place dans les pentes
+    world.driveCar(throttle, steer / 0.65f, brake, controls.handbrake ? 1.0f : 0.0f, road);
+
+    CarState s;
+    if (!world.carState(s))
+        return;
+    position = s.position;
+    pose_ = glm::quat(s.turn.w, s.turn.x, s.turn.y, s.turn.z);
+    const glm::vec3 ahead = pose_ * glm::vec3(1, 0, 0);
+    const glm::vec3 side = pose_ * glm::vec3(0, 0, 1);
+    yaw = std::atan2(ahead.x, ahead.z);
+    pitch_ = std::asin(std::clamp(ahead.y, -1.0f, 1.0f));
+    roll_ = -std::asin(std::clamp(side.y, -1.0f, 1.0f));
+    leanPitch_ = leanRoll_ = leanPitchSpeed_ = leanRollSpeed_ = 0.0f;
+    fall_ = 0.0f;
+
+    // Choc : la vitesse change plus vite que ne le peuvent les freins.
+    const glm::vec3 change = s.velocity - lastVelocity_;
+    const float sudden = glm::length(glm::vec3(change.x, 0.0f, change.z));
+    if (sudden > std::max(seconds, 0.016f) * 16.0f)
+        crash = std::max(crash, sudden * 1.6f);
+    speed = s.speed;
+    lastSpeed_ = speed;
+    lastVelocity_ = s.velocity;
+    lastPlace_ = position;
+
+    braking = throttle < 0.0f && speed > 0.5f;
+    load += ((throttle > 0.0f ? throttle : throttle < 0.0f && speed < 0.5f ? -throttle : 0.0f) - load) * smooth(9.0f, seconds);
+    rpm += (std::clamp(s.rpm, t.idle, t.redline) - rpm) * smooth(12.0f, seconds);
+    gear = std::max(1, std::abs(s.gear));
+    spin = s.spin;
+    driveSpin = s.driveSpin;
+    skid += (std::clamp(std::max(s.skid, controls.handbrake && fast > 2.0f ? 0.7f : 0.0f), 0.0f, 1.0f) - skid) * smooth(10.0f, seconds);
+}
+
+void Vehicle::updateOld(const PhysicsWorld& world, const Controls& controls, float seconds)
+{
+    physical_ = false;
     moveDoors(seconds);
     still_ = false;
     running = true;

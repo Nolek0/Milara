@@ -1,6 +1,7 @@
 #pragma once
 
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include <vector>
 
@@ -19,10 +20,13 @@ public:
     };
 
     void place(const VehicleType* type, int index, const glm::vec3& position, float yaw, const glm::vec3& color);
-    void update(const PhysicsWorld& world, const Controls& controls, float seconds);
+    void update(PhysicsWorld& world, const Controls& controls, float seconds);
     void rest(const PhysicsWorld& world, float seconds); // sans conducteur : ralentit, portes, roues
 
+    static bool jolt; // conduite par le moteur physique Jolt (gameplay.json)
+
     const VehicleType* type = nullptr;
+    unsigned serial = 0;        // propre a chaque voiture placee
     int index = -1;             // numero dans VehicleSet
     glm::vec3 position{0.0f};   // sol sous le centre
     float yaw = 0.0f;           // 0 = vers z positif
@@ -55,6 +59,14 @@ private:
     float floorAt(const PhysicsWorld& world, const glm::vec3& at) const;
     void settle(const PhysicsWorld& world, float rate, float push, float seconds);
     void moveDoors(float seconds);
+    void updateOld(const PhysicsWorld& world, const Controls& controls, float seconds);
+    void updateJolt(PhysicsWorld& world, const Controls& controls, float seconds);
+
+    bool physical_ = false;   // menee par Jolt : pose_ donne la caisse
+    glm::quat pose_{1, 0, 0, 0};
+    glm::vec3 lastPlace_{0.0f};
+    glm::vec3 lastVelocity_{0.0f};
+    float lastSpeed_ = 0.0f;
 
     float slide_ = 0.0f; // derive laterale, m/s
     float pitch_ = 0.0f;

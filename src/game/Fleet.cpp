@@ -849,6 +849,9 @@ void Fleet::update(const Input& input, const glm::vec3& luca, float lucaYaw, boo
     }
     if (frame_ % 6 == 0)
         nearParked(mine_ >= 0 ? cars_[static_cast<std::size_t>(mine_)].position : luca);
+    if (world_->carSerial() != 0u && (state_ != State::Drive || mine_ < 0
+            || cars_[static_cast<std::size_t>(mine_)].serial != world_->carSerial()))
+        world_->removeCar(); // Luca est descendu : la voiture redevient du decor
     for (std::size_t i = 0; i < cars_.size(); ++i) {
         cars_[i].road = grip_;
         if (static_cast<int>(i) != mine_ || state_ != State::Drive)

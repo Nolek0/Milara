@@ -49,6 +49,9 @@ bool Gameplay::load(const std::string& path)
         get(c, "radius", read.camera.radius, 0.05f, 0.5f);
         get(c, "return_speed", read.camera.returnSpeed, 0.5f, 50.0f);
 
+        const nlohmann::json v = root.value("voitures", empty);
+        read.cars.jolt = v.value("physique_jolt", read.cars.jolt);
+
         *this = read;
         return true;
     } catch (const nlohmann::json::exception& e) {

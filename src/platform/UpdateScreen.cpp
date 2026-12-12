@@ -272,6 +272,8 @@ UpdateOutcome runUpdateScreen(Window& window, Input& input, DebugMenu& menu, Con
         if (!envHasNextLoad() || R_FAILED(envSetNextLoad(kNro, args.c_str()))) {
             log::error("Relance automatique impossible : relance Milara a la main");
             outcome = UpdateOutcome::Quit;
+        } else {
+            log::info("Mise a jour : relance programmee de %s", kNro);
         }
     }
     return outcome;
