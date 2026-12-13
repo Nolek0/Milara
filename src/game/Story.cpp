@@ -360,11 +360,24 @@ void Story::addFoes(const Json& list)
         foe->animator.emotion("colere");
         foe->place = point(item);
         foe->yaw = heading(item);
+        foe->delay = 0.0f;
+        if (item.contains("from")) { // il entre par une porte au lieu d'apparaitre
+            Json door = item;
+            door["point"] = item.at("from");
+            door.erase("offset");
+            const glm::vec3 at = point(door);
+            seed_ = seed_ * 1664525u + 1013904223u;
+            const float spread = static_cast<float>((seed_ >> 16) % 100) / 100.0f - 0.5f;
+            foe->place = at + glm::vec3(spread, 0.0f, -spread);
+            foe->yaw = std::atan2(point(item).x - at.x, point(item).z - at.z);
+            foe->delay = item.value("delay", 0.6f * static_cast<float>(foes_.size()));
+        }
         foe->health = item.value("health", 100.0f);
         foe->wait = 0.6f + static_cast<float>(foes_.size()) * 0.5f;
-        foe->strike = foe->gone = foe->speed = 0.0f;
+        foe->strike = foe->gone = foe->speed = foe->dodge = foe->stagger = foe->pull = 0.0f;
+        foe->slide = glm::vec3(0.0f);
         foe->down = false;
-        foe->shown = true;
+        foe->shown = foe->delay <= 0.0f;
         foes_.push_back(std::move(foe));
     }
 }
@@ -424,6 +437,19 @@ void Story::enterStep(const Now& now, Wishes& wishes)
     }
     if (type == "scene" || type == "talk")
         say(s.value("say", Json::array()));
+    if (type == "fight") {
+        for (const auto& foe : foes_)
+            foe->calm = false;
+    }
+    if (type == "cine") {
+        shot_ = 0;
+        shotTime_ = 0.0f;
+        skip_ = 0.0f;
+        objective_.clear();
+        const Json& shots = s.value("shots", Json::array());
+        if (!shots.empty())
+            enterShot(shots.at(0), s, false);
+    }
     if (type == "fade") {
         black_ = s.value("text", std::string());
         objective_.clear();
@@ -587,6 +613,14 @@ void Story::updateFoes(const Now& now, Wishes& wishes)
 {
     for (const auto& foe : foes_) {
         Person& f = *foe;
+        // Glissade (esquive ou recul) : contre les murs, elle s'arrete.
+        if (glm::length(f.slide) > 0.05f) {
+            const glm::vec3 chest = f.place + glm::vec3(0, 0.9f, 0);
+            const glm::vec3 step = f.slide * now.seconds;
+            if (now.world->castAll(chest, chest + step * 1.5f, 0.25f) >= 1.0f)
+                f.place += step;
+            f.slide *= std::exp(-7.0f * now.seconds);
+        }
         if (f.down) {
             f.gone += now.seconds;
             f.speed = 0.0f;
@@ -594,48 +628,81 @@ void Story::updateFoes(const Now& now, Wishes& wishes)
                 f.shown = false;
             continue;
         }
+        if (f.delay > 0.0f) { // arrive un peu plus tard, hors de vue
+            f.delay -= now.seconds;
+            f.shown = f.delay <= 0.0f;
+            continue;
+        }
+        if (f.calm) // il joue la cinematique : walkPeople le fait marcher
+            continue;
         const glm::vec3 to = now.luca - f.place;
         const float away = std::hypot(to.x, to.z);
         f.wait -= now.seconds;
+        f.stagger = std::max(f.stagger - now.seconds, 0.0f);
+        f.dodge = std::max(f.dodge - now.seconds, 0.0f);
         f.speed = 0.0f;
-        if (f.strike > 0.0f && (f.strike -= now.seconds) <= 0.0f && away < 1.7f && std::fabs(to.y) < 1.5f) {
+        if (now.driving) {
+            f.strike = 0.0f;
+            if (away < 1.7f && now.speed > 6.0f) { // renverse
+                f.health = 0.0f;
+                f.down = true;
+                f.gone = 0.0f;
+                f.animator.idle("dying backwards");
+                continue;
+            }
+            // Luca dans une voiture arretee : on ouvre la portiere et on le sort, sans le frapper.
+            f.pull = away < 2.4f && now.speed < 2.5f ? f.pull + now.seconds : 0.0f;
+            if (f.pull > 1.8f) {
+                f.pull = 0.0f;
+                wishes.leaveCar = true;
+                notify("On te sort de la voiture !");
+            }
+        } else {
+            f.pull = 0.0f;
+        }
+        if (f.strike > 0.0f && (f.strike -= now.seconds) <= 0.0f && away < 1.8f && std::fabs(to.y) < 1.5f && !now.driving && !now.busy && !now.dodging) {
             health_ -= 9.0f;
             pain_ = 1.0f;
             calm_ = 0.0f;
             wishes.hit = true;
         }
-        if (away > 26.0f || lost_ > 0.0f)
+        if (away > 90.0f || lost_ > 0.0f)
             continue;
-        f.yaw += std::remainder(std::atan2(to.x, to.z) - f.yaw, 2.0f * kPi) * (1.0f - std::exp(-8.0f * now.seconds));
-        // Un seul frappe a la fois ; les autres tournent autour.
+        if (f.stagger <= 0.0f && f.dodge <= 0.0f)
+            f.yaw += std::remainder(std::atan2(to.x, to.z) - f.yaw, 2.0f * kPi) * (1.0f - std::exp(-8.0f * now.seconds));
+        if (f.stagger > 0.0f || f.dodge > 0.0f)
+            continue;
+        // Deux frappent a la fois au plus ; les autres tournent autour et attendent leur tour.
         int closer = 0;
         for (const auto& other : foes_) {
-            if (other.get() != &f && !other->down && flat(other->place, now.luca) < away)
+            if (other.get() != &f && !other->down && other->delay <= 0.0f && flat(other->place, now.luca) < away)
                 ++closer;
         }
-        const float keep = closer == 0 ? 1.05f : 2.1f + 0.5f * static_cast<float>(closer);
+        const float keep = closer <= 1 ? 1.05f : 2.2f + 0.4f * static_cast<float>(closer);
         if (away > keep && f.strike <= 0.0f) {
-            const float speed = away > 5.0f ? 4.0f : 2.2f;
+            const float speed = away > 4.0f ? 4.6f : 2.4f;
             const float base = std::atan2(to.x, to.z);
-            for (const float turn : {0.0f, 0.7f, -0.7f, 1.3f, -1.3f}) {
+            for (const float turn : {0.0f, 0.6f, -0.6f, 1.2f, -1.2f, 1.9f, -1.9f}) {
                 const glm::vec3 way(std::sin(base + turn), 0, std::cos(base + turn));
                 const glm::vec3 chest = f.place + glm::vec3(0, 0.9f, 0);
-                if (now.world->castAll(chest, chest + way * (speed * now.seconds + 0.15f), 0.28f) < 1.0f)
+                if (now.world->castAll(chest, chest + way * (speed * now.seconds + 0.25f), 0.28f) < 1.0f)
                     continue;
                 f.place += way * speed * now.seconds;
                 f.speed = speed;
                 break;
             }
-            const glm::vec3 high = f.place + glm::vec3(0, 1.2f, 0);
-            const float free = now.world->castSphere(high, f.place - glm::vec3(0, 1.5f, 0), 0.12f);
-            if (free < 1.0f)
-                f.place.y += (high.y - 2.7f * free - 0.12f - f.place.y) * (1.0f - std::exp(-12.0f * now.seconds));
-        } else if (closer == 0 && away < 1.6f && f.wait <= 0.0f && !f.animator.busy()) {
-            f.animator.play(f.gone < 0.5f ? "punching" : "hook punch");
-            f.gone = f.gone < 0.5f ? 1.0f : 0.0f;
-            f.strike = 0.38f;
-            f.wait = 1.5f;
+        } else if (closer <= 1 && away < 1.7f && f.wait <= 0.0f && !f.animator.busy() && !now.driving) {
+            // Le coup se voit venir : assez de temps pour esquiver (Y).
+            const bool hook = f.gone > 0.5f;
+            f.animator.playWithin(hook ? "hook punch" : "punching", hook ? 0.95f : 0.7f);
+            f.gone = hook ? 0.0f : 1.0f;
+            f.strike = hook ? 0.55f : 0.42f;
+            f.wait = 1.3f + 0.4f * static_cast<float>(closer);
         }
+        const glm::vec3 high = f.place + glm::vec3(0, 1.2f, 0);
+        const float free = now.world->castSphere(high, f.place - glm::vec3(0, 1.5f, 0), 0.12f);
+        if (free < 1.0f)
+            f.place.y += (high.y - 2.7f * free - 0.12f - f.place.y) * (1.0f - std::exp(-12.0f * now.seconds));
         for (const auto& other : foes_) { // ne se marchent pas dessus
             const glm::vec3 apart = f.place - other->place;
             const float d = std::hypot(apart.x, apart.z);
@@ -645,31 +712,76 @@ void Story::updateFoes(const Now& now, Wishes& wishes)
     }
 }
 
-void Story::punch(const Now& now)
+namespace {
+Person* nearestFoe(const std::vector<std::unique_ptr<Person>>& foes, const glm::vec3& luca, float yaw, float reach, float cone)
 {
     Person* best = nullptr;
-    float close = 1.75f;
-    for (const auto& foe : foes_) {
-        const glm::vec3 to = foe->place - now.luca;
+    float score = 1.0e9f;
+    for (const auto& foe : foes) {
+        if (foe->down || foe->delay > 0.0f || std::fabs(foe->place.y - luca.y) > 1.5f)
+            continue;
+        const glm::vec3 to = foe->place - luca;
         const float away = std::hypot(to.x, to.z);
-        const float facing = away > 0.01f ? (to.x * std::sin(now.lucaYaw) + to.z * std::cos(now.lucaYaw)) / away : 1.0f;
-        if (!foe->down && away < close && (facing > 0.3f || away < 0.6f)) {
-            close = away;
+        const float facing = away > 0.01f ? (to.x * std::sin(yaw) + to.z * std::cos(yaw)) / away : 1.0f;
+        if (away > reach || (facing < cone && away > 0.7f))
+            continue;
+        const float s = away * (1.6f - facing); // devant et pres d'abord
+        if (s < score) {
+            score = s;
             best = foe.get();
         }
     }
-    if (!best)
+    return best;
+}
+} // namespace
+
+bool Story::aim(const Now& now, float& yaw, float& away) const
+{
+    const Person* foe = nearestFoe(foes_, now.luca, now.lucaYaw, 3.2f, -0.2f);
+    if (!foe)
+        return false;
+    const glm::vec3 to = foe->place - now.luca;
+    yaw = std::atan2(to.x, to.z);
+    away = std::hypot(to.x, to.z);
+    return true;
+}
+
+void Story::threaten(const Now& now)
+{
+    Person* foe = nearestFoe(foes_, now.luca, now.lucaYaw, 3.2f, -0.2f);
+    if (!foe || foe->stagger > 0.0f || foe->strike > 0.0f || foe->dodge > 0.0f)
         return;
-    best->health -= 34.0f;
+    seed_ = seed_ * 1664525u + 1013904223u;
+    if ((seed_ >> 16) % 100 >= 28) // pas toujours : un adversaire sonne n'esquive plus
+        return;
+    const glm::vec3 to = foe->place - now.luca;
+    const float side = (seed_ >> 8) % 2 ? 1.0f : -1.0f;
+    const glm::vec3 across = glm::normalize(glm::vec3(to.z, 0.0f, -to.x) + glm::vec3(1e-4f, 0, 0)) * side;
+    foe->slide = across * 4.2f + glm::normalize(glm::vec3(to.x, 0.0f, to.z) + glm::vec3(1e-4f, 0, 0)) * 1.2f;
+    foe->dodge = 0.45f;
+    foe->animator.playWithin(side > 0.0f ? "homme right strafe" : "homme left strafe", 0.45f);
+}
+
+bool Story::punch(const Now& now, float damage, bool finisher)
+{
+    const glm::vec3 ahead(std::sin(now.lucaYaw), 0.0f, std::cos(now.lucaYaw));
+    Person* best = nearestFoe(foes_, now.luca, now.lucaYaw, 1.9f, 0.25f);
+    if (!best || best->dodge > 0.0f)
+        return false; // rate : il a esquive
+    best->health -= damage * (finisher ? 1.6f : 1.0f);
     best->strike = 0.0f;
-    best->wait = std::max(best->wait, 0.7f);
+    best->wait = std::max(best->wait, 0.9f);
+    best->stagger = finisher ? 1.0f : 0.5f;
+    best->slide = ahead * (finisher ? 4.5f : 1.8f);
     if (best->health <= 0.0f) {
         best->down = true;
         best->gone = 0.0f;
-        best->animator.idle("dying");
+        best->slide = ahead * 3.0f;
+        best->animator.idle(finisher ? "knocked out" : "dying");
     } else {
-        best->animator.play("hit reaction");
+        best->animator.playWithin("hit reaction", finisher ? 0.9f : 0.55f);
     }
+    return true;
 }
 
 void Story::findWay(const Now& now)
@@ -889,7 +1001,9 @@ Story::Wishes Story::update(const Now& now)
         begin(mission_, now, wishes);
         return wishes;
     }
+    lucaAt_ = now.luca;
     updateFoes(now, wishes);
+    walkPeople(now.seconds);
     stepTime_ += now.seconds;
     const Json& s = stepNow();
     const std::string type = s.value("type", std::string("end"));
@@ -984,6 +1098,45 @@ Story::Wishes Story::update(const Now& now)
     } else if (type == "wait") {
         if (stepTime_ > s.value("seconds", 2.0f))
             nextStep(now, wishes);
+    } else if (type == "cine") {
+        wishes.lock = true;
+        wishes.keepA = true;
+        const Json& shots = s.value("shots", Json::array());
+        skip_ = now.input->held(Button::B) ? skip_ + now.seconds / 1.2f : 0.0f;
+        shotTime_ += now.seconds;
+        const bool skipping = skip_ >= 1.0f;
+        while (shot_ < static_cast<int>(shots.size()) && (skipping || shotTime_ >= shots.at(static_cast<std::size_t>(shot_)).value("seconds", 3.0f))) {
+            shotTime_ = 0.0f;
+            if (++shot_ < static_cast<int>(shots.size()))
+                enterShot(shots.at(static_cast<std::size_t>(shot_)), s, skipping);
+        }
+        if (shot_ >= static_cast<int>(shots.size())) {
+            caption_.clear();
+            captionWho_.clear();
+            skip_ = 0.0f;
+            wishes.hush = true;
+            if (skipping) { // ceux qui marchaient arrivent d'un coup
+                for (const auto& person : *people_)
+                    if (person->going)
+                        person->place = person->goal, person->going = false, person->speed = 0.0f;
+                for (const auto& foe : foes_)
+                    if (foe->going)
+                        foe->place = foe->goal, foe->going = false, foe->speed = 0.0f;
+            }
+            nextStep(now, wishes);
+            return wishes;
+        }
+        const Json& shot = shots.at(static_cast<std::size_t>(shot_));
+        const float length = std::max(shot.value("seconds", 3.0f), 0.1f);
+        float t = std::clamp(shotTime_ / length, 0.0f, 1.0f);
+        t = t * t * (3.0f - 2.0f * t);
+        const glm::vec3 eye = spot(shot.value("eye", Json::object()), s);
+        const glm::vec3 look = spot(shot.value("look", Json::object()), s);
+        const glm::vec3 eye2 = shot.contains("eye_to") ? spot(shot.at("eye_to"), s) : eye;
+        const glm::vec3 look2 = shot.contains("look_to") ? spot(shot.at("look_to"), s) : look;
+        wishes.shot = true;
+        wishes.eye = glm::mix(eye, eye2, t);
+        wishes.target = glm::mix(look, look2, t);
     } else if (type == "fade") {
         wishes.lock = true;
         wishes.keepA = true;
@@ -1042,7 +1195,7 @@ void Story::collect(std::vector<CharacterInstance*>& out) const
 
 void Story::boxes(std::vector<BoxInstance>& out) const
 {
-    if (!hasTarget_ || (mission_ >= 0 && stepNow().value("type", std::string()) == "scene"))
+    if (!hasTarget_ || (mission_ >= 0 && (stepNow().value("type", std::string()) == "scene" || stepNow().value("type", std::string()) == "cine")))
         return;
     // Un anneau lumineux qui tourne, et une colonne pour le voir de loin.
     const glm::vec3 color = mission_ >= 0 ? glm::vec3(1.0f, 0.72f, 0.22f) : glm::vec3(0.95f, 0.22f, 0.16f);
@@ -1169,6 +1322,21 @@ void Story::draw(const Window& window, const Now& now) const
         list->AddRectFilled({0, 0}, {w, h}, IM_COL32(0, 0, 0, static_cast<int>(255.0f * (in < 1.0f && step_ > 0 ? in : 1.0f) * (blackTime_ < 0.6f ? out : 1.0f))));
         if (in >= 1.0f && blackTime_ > 0.5f)
             centered(list, black_, w * 0.5f, h * 0.48f, 28 * k, w * 0.7f, kWhite);
+        return;
+    }
+    if (mission_ >= 0 && stepNow().value("type", std::string()) == "cine") { // bandes de cinema, sous-titre
+        list->AddRectFilled({0, 0}, {w, 58 * k}, IM_COL32(0, 0, 0, 255));
+        list->AddRectFilled({0, h - 58 * k}, {w, h}, IM_COL32(0, 0, 0, 255));
+        if (!caption_.empty())
+            centered(list, (captionWho_.empty() ? std::string() : "*" + nice(captionWho_) + "*   ") + caption_, w * 0.5f, h - 96 * k, 22 * k, w * 0.70f, kWhite);
+        const float bw = 24.0f * k;
+        const char* what = "Maintenir : passer";
+        const float tw = hud::measure(font, 14 * k, what).x;
+        const ImVec2 c(w - 30 * k - tw - 10 * k - bw * 0.5f, h - 29 * k);
+        list->AddText(font, 14 * k, {w - 30 * k - tw, h - 37 * k}, hud::kSoft, what);
+        hud::button(list, c, "B", k);
+        if (skip_ > 0.0f)
+            hud::arc(list, c, 16.5f * k, -kPi * 0.5f, -kPi * 0.5f + 2.0f * kPi * std::min(skip_, 1.0f), kGold, 3.0f * k);
         return;
     }
     const bool talking = line_ < lines_.size() && mission_ >= 0 && (stepNow().value("type", std::string()) == "scene" || stepTime_ < 0.0f);
@@ -1299,4 +1467,122 @@ void Story::draw(const Window& window, const Now& now) const
     }
 }
 
+
+// Un point de camera : un point du lieu (avec decalage) ou un personnage, plus une hauteur.
+glm::vec3 Story::spot(const Json& item, const Json& step) const
+{
+    glm::vec3 at(0.0f);
+    if (item.contains("who")) {
+        const std::string who = item.at("who").get<std::string>();
+        if (who == "luca")
+            at = lucaAt_;
+        else if (who.rfind("homme", 0) == 0) {
+            const std::size_t k = static_cast<std::size_t>(std::atoi(who.c_str() + 5));
+            if (k < foes_.size())
+                at = foes_[k]->place;
+        } else if (const Person* p = find(who))
+            at = p->place;
+    } else {
+        Json where = item;
+        if (!where.contains("place"))
+            where["place"] = step.value("place", std::string());
+        at = point(where);
+    }
+    return at + glm::vec3(0.0f, item.value("up", 1.5f), 0.0f);
 }
+
+void Story::enterShot(const Json& shot, const Json& step, bool skipping)
+{
+    if (shot.value("clear_foes", false)) {
+        for (auto& foe : foes_)
+            spare_.push_back(std::move(foe));
+        foes_.clear();
+    }
+    if (shot.contains("cast"))
+        applyCast(shot.at("cast"));
+    if (shot.contains("foes")) {
+        const std::size_t first = foes_.size();
+        Json list = shot.at("foes");
+        for (Json& item : list) {
+            if (!item.contains("place"))
+                item["place"] = step.value("place", std::string());
+        }
+        addFoes(list);
+        for (std::size_t i = first; i < foes_.size(); ++i) {
+            foes_[i]->calm = true;
+            foes_[i]->delay = 0.0f;
+            foes_[i]->shown = true;
+            foes_[i]->place = point(list.at(i - first));
+            foes_[i]->yaw = heading(list.at(i - first));
+        }
+    }
+    const auto who = [&](const std::string& name) -> Person* {
+        if (name.rfind("homme", 0) == 0) {
+            const std::size_t k = static_cast<std::size_t>(std::atoi(name.c_str() + 5));
+            return k < foes_.size() ? foes_[k].get() : nullptr;
+        }
+        return find(name);
+    };
+    for (const Json& g : shot.value("go", Json::array())) {
+        Person* p = who(g.value("who", std::string()));
+        if (!p)
+            continue;
+        Json where = g;
+        if (!where.contains("place"))
+            where["place"] = step.value("place", std::string());
+        if (g.contains("from")) { // part d'ici
+            Json from = where;
+            from["offset"] = g.at("from");
+            p->place = point(from);
+        }
+        p->goal = point(where);
+        p->going = true;
+        p->shown = true;
+        p->pace = g.value("run", false) ? 3.6f : 1.3f;
+        if (skipping)
+            p->place = p->goal, p->going = false;
+    }
+    for (const Json& a : shot.value("play", Json::array())) {
+        if (Person* p = who(a.value("who", std::string())))
+            p->animator.playWithin(a.value("clip", std::string("punching")), a.value("seconds", 0.8f));
+    }
+    for (const Json& a : shot.value("face", Json::array())) { // se tourne vers quelqu'un
+        Person* p = who(a.value("who", std::string()));
+        Person* q = who(a.value("to", std::string()));
+        if (p && q)
+            p->yaw = std::atan2(q->place.x - p->place.x, q->place.z - p->place.z);
+    }
+    captionWho_.clear();
+    caption_.clear();
+    if (shot.contains("say") && shot.at("say").size() == 2) {
+        captionWho_ = shot.at("say").at(0).get<std::string>();
+        caption_ = shot.at("say").at(1).get<std::string>();
+    }
+}
+
+void Story::walkPeople(float seconds)
+{
+    const auto walk = [&](Person& p) {
+        if (!p.going)
+            return;
+        glm::vec3 to = p.goal - p.place;
+        to.y = 0.0f;
+        const float left = glm::length(to);
+        if (left < 0.08f) {
+            p.going = false;
+            p.speed = 0.0f;
+            return;
+        }
+        const float step = std::min(left, p.pace * seconds);
+        p.place += to / left * step;
+        p.place.y += (p.goal.y - p.place.y) * std::min(1.0f, 6.0f * seconds);
+        p.yaw += std::remainder(std::atan2(to.x, to.z) - p.yaw, 2.0f * kPi) * (1.0f - std::exp(-10.0f * seconds));
+        p.speed = left > 0.3f ? p.pace : p.pace * left / 0.3f;
+    };
+    for (std::size_t i = 1; i < people_->size(); ++i)
+        walk(*(*people_)[i]);
+    for (const auto& foe : foes_)
+        if (foe->calm)
+            walk(*foe);
+}
+} // namespace milara

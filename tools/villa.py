@@ -368,6 +368,8 @@ def furniture(p, box, column):
     # garage
     p.add_prop("v_imperatore", X(18), Y(0.2), E, -math.pi / 2)
     p.add_prop("v_classica", X(21.4), Y(0.2), E, -math.pi / 2)
+    for x, long, wide in ((18, 2.62, 1.06), (21.4, 2.12, 0.95)):  # on ne traverse pas les voitures du garage
+        p.block(X(x - wide), Y(0.2 + long), X(x + wide), Y(0.2 - long), E, 1.35 + E)
     box(17.8, 21.0, 0, 0.92, -7.8, -7.1, "wood", (0.62, 0.50, 0.40))
     p.shelf(X(16.45), Y(4.2), E, 2.0, 0.5, 2.1, 0, "divers", 40)
     for x, z in ((24.3, 3.6), (24.3, 4.6), (23.5, 4.8)):

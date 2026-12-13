@@ -243,6 +243,7 @@ Story::Now StreetScene::storyNow(const Input& input, float seconds)
     now.mouth = audio_.mouth();
     now.map = map_.ready() ? &map_ : nullptr;
     now.hour = weather_.hour();
+    now.dodging = fight_.dodge > 0.05f;
     if (fleet_.driving()) {
         const Vehicle& car = *fleet_.car();
         now.driving = true;
@@ -403,8 +404,11 @@ void StreetScene::update(const Input& input, float seconds, Control control)
             goTo(wishes_.to, wishes_.yaw);
         if (wishes_.face)
             player_.face(wishes_.yaw);
-        if (wishes_.hit && !people_.front()->animator.busy())
-            people_.front()->animator.play("hit reaction");
+        if (wishes_.hit && fight_.dodge <= 0.0f) { // un coup recu coupe la serie
+            fight_.move = -1;
+            fight_.queued = 0.0f;
+            people_.front()->animator.playWithin("hit reaction", 0.55f);
+        }
         if (input.pressed(Button::Minus) && !story_.busy())
             story_.save(world_.characterPosition());
     }
@@ -430,10 +434,6 @@ void StreetScene::update(const Input& input, float seconds, Control control)
             crouched_ = false;
         if (input.pressed(Button::LeftStick))
             crouched_ = !crouched_;
-        if (input.pressed(Button::ZR) && !people_.empty() && !people_.front()->animator.busy()) {
-            people_.front()->animator.play("punching");
-            punchIn_ = 0.35f;
-        }
     }
     if (climbTest_ > 0.0f) {
         const float was = climbTest_;
@@ -469,7 +469,10 @@ void StreetScene::update(const Input& input, float seconds, Control control)
         climb(seconds);
     } else {
         camera_.drive(false);
+        if (fight_.move >= 0 || fight_.dodge > 0.0f)
+            stick = {0.0f, 0.0f}, sprint = false; // pendant un coup ou une esquive, le corps suit le geste
         player_.update(world_, stick, sprint, camera_.yaw(), seconds, crouched_);
+        updateFight(input, seconds, control == Control::Player && !wishes_.lock && !doorBusy() && !climb_.on);
     }
     world_.update(seconds);
     physicsMs_ += (world_.lastMs() - physicsMs_) * 0.05f;
@@ -486,11 +489,6 @@ void StreetScene::update(const Input& input, float seconds, Control control)
 
     if (life_.ready() && (!renderer_.focused() || life_.stars() > 0)) { // dans une maison, la rue attend
         const Profile::Scope timer(Profile::Life);
-        if (punchIn_ > 0.0f && (punchIn_ -= seconds) <= 0.0f)
-        {
-            life_.punch();
-            story_.punch(now_);
-        }
         CityLife::Luca luca;
         luca.position = world_.characterPosition();
         luca.velocity = world_.characterVelocity();
@@ -506,7 +504,7 @@ void StreetScene::update(const Input& input, float seconds, Control control)
             life_.runOver(car.position, car.yaw, car.speed);
         }
         life_.update(luca, camera_.view(16.0f / 9.0f), seconds);
-        if (life_.hitLuca() && !people_.front()->animator.busy())
+        if (life_.hitLuca() && !fleet_.busy() && !people_.front()->animator.busy())
             people_.front()->animator.play("hit reaction");
     }
     const Profile::Scope timer(Profile::People);
@@ -532,6 +530,8 @@ void StreetScene::update(const Input& input, float seconds, Control control)
                 person.animator.playWithin(once, once == "entering car" ? 1.25f : 1.05f);
             person.animator.carry(storyOn_ && !story_.carrying().empty() && !fleet_.busy());
             person.animator.move(fleet_.busy() ? 0.0f : std::min(std::hypot(v.x, v.z), player_.speed() + 0.3f), fleet_.busy() || climb_.on || world_.characterOnGround(), crouched_);
+        } else {
+            person.animator.move(person.speed, true, false); // cinematique : il marche
         }
         const glm::mat4 body = glm::rotate(glm::translate(glm::mat4(1.0f), place), yaw, glm::vec3(0, 1, 0));
         const bool close = glm::length(place - camera_.view(1.0f).position) < 18.0f;
@@ -897,4 +897,98 @@ void StreetScene::drawOverlay(const Window& window, const FrameStats& stats, con
     list->AddText(ImGui::GetFont(), 15.5f * scale, {26 * scale, 694 * scale}, IM_COL32(210, 218, 235, 255), help);
 }
 
+
+// Les trois coups de la serie : animation, duree, moments ou le coup touche, degats.
+namespace {
+struct Blow {
+    const char* clip;
+    float length;
+    float hit[2];
+    float damage;
+};
+const Blow kBlows[] = {
+    {"punching", 0.42f, {0.20f, -1.0f}, 16.0f},
+    {"hook punch", 0.62f, {0.30f, -1.0f}, 22.0f},
+    {"punch combo", 0.95f, {0.30f, 0.62f}, 15.0f},
+};
+} // namespace
+
+void StreetScene::updateFight(const Input& input, float seconds, bool control)
+{
+    Fight& f = fight_;
+    if (people_.empty())
+        return;
+    Animator& body = people_.front()->animator;
+    f.queued = std::max(f.queued - seconds, 0.0f);
+    f.dodge = std::max(f.dodge - seconds, 0.0f);
+    f.lunge = std::max(f.lunge - seconds, 0.0f);
+    if (control && input.pressed(Button::ZR))
+        f.queued = 0.45f; // on peut taper en avance : le coup suivant part des que possible
+    if (control && input.pressed(Button::Y) && f.dodge <= 0.0f && world_.characterOnGround()) {
+        // Esquive : un bond rapide dans le sens du stick, en arriere sinon.
+        const Stick s = input.left();
+        const float yaw = player_.yaw();
+        glm::vec3 dir(-std::sin(yaw), 0.0f, -std::cos(yaw));
+        bool side = false;
+        if (std::fabs(s.x) + std::fabs(s.y) > 0.3f) {
+            const float c = camera_.yaw();
+            dir = glm::normalize(glm::vec3(s.x * std::cos(c) - s.y * std::sin(c), 0.0f, -s.x * std::sin(c) - s.y * std::cos(c)));
+            side = std::fabs(dir.x * std::cos(yaw) - dir.z * std::sin(yaw)) > 0.5f;
+        }
+        const bool left = dir.x * std::cos(yaw) - dir.z * std::sin(yaw) > 0.0f;
+        body.playWithin(side ? (left ? "homme left strafe" : "homme right strafe") : "walking backwards", 0.42f);
+        f.dir = dir;
+        f.dodge = 0.42f;
+        f.move = -1;
+        f.queued = 0.0f;
+    }
+    if (f.move >= 0) {
+        const Blow& b = kBlows[f.move];
+        const float was = f.time;
+        f.time += seconds;
+        for (int k = 0; k < 2; ++k) {
+            if (b.hit[k] >= 0.0f && was < b.hit[k] && f.time >= b.hit[k]) {
+                const bool landed = story_.punch(now_, b.damage, f.move == 2 && k == 1);
+                if (!renderer_.focused())
+                    life_.punch();
+                if (landed)
+                    audio_.play(Audio::Sound::Punch, world_.characterPosition(), 0.7f + 0.15f * static_cast<float>(f.move));
+            }
+        }
+        if (f.time >= b.length) {
+            f.last = f.move;
+            f.move = -1;
+            f.since = 0.0f;
+        }
+    } else {
+        f.since += seconds;
+    }
+    // Le coup suivant part a la moitie du coup en cours (enchainement), ou tout de suite.
+    const bool ready = f.move < 0 || f.time > kBlows[f.move].length * 0.55f;
+    if (f.queued > 0.0f && ready && f.dodge <= 0.0f && world_.characterOnGround()) {
+        int next = 0;
+        if (f.move >= 0)
+            next = (f.move + 1) % 3;
+        else if (f.since < 0.45f)
+            next = (f.last + 1) % 3;
+        f.move = next;
+        f.time = 0.0f;
+        f.queued = 0.0f;
+        body.playWithin(kBlows[next].clip, kBlows[next].length);
+        float yaw = 0.0f;
+        float away = 0.0f;
+        if (story_.aim(now_, yaw, away)) { // vise l'adversaire le plus proche, comme dans les jeux de rue
+            player_.face(yaw);
+            if (away > 1.15f) {
+                f.lunge = std::min((away - 1.0f) / 5.0f, 0.18f);
+                f.dir = glm::vec3(std::sin(yaw), 0.0f, std::cos(yaw));
+            }
+            story_.threaten(now_);
+        }
+    }
+    if (f.dodge > 0.0f)
+        world_.setCharacterVelocity(f.dir * (7.5f * f.dodge / 0.42f + 1.5f));
+    else if (f.lunge > 0.0f)
+        world_.setCharacterVelocity(f.dir * 5.0f);
 }
+} // namespace milara

@@ -35,6 +35,15 @@ struct Person {
     float gone = 0.0f;   // temps depuis qu'il est a terre
     float speed = 0.0f;
     bool down = false;
+    float dodge = 0.0f;   // esquive en cours
+    float stagger = 0.0f; // sonne par un coup : ni bouger ni frapper
+    glm::vec3 slide{0.0f}; // glissade (esquive, recul)
+    float pull = 0.0f;    // temps passe a tirer Luca hors de la voiture
+    glm::vec3 goal{0.0f}; // cinematique : ou il marche
+    bool going = false;
+    float pace = 1.4f;    // m/s
+    bool calm = false;    // adversaire qui joue une cinematique, ne se bat pas encore
+    float delay = 0.0f;   // avant d'entrer en scene
 };
 
 // L'histoire : missions en JSON (assets/story), objectifs, dialogues, carte et sauvegarde.
@@ -57,6 +66,7 @@ public:
         float mouth = 0.0f;
         const class CityMap* map = nullptr; // image de la ville, pour la minicarte
         float hour = 12.0f;
+        bool dodging = false; // Luca esquive : les coups le ratent
     };
     // Ce que l'histoire demande au jeu. Remis a zero a chaque image.
     struct Wishes {
@@ -92,7 +102,9 @@ public:
     glm::vec3 savedPlace() const { return savedPlace_; }
 
     Wishes update(const Now& now);
-    void punch(const Now& now);      // Luca frappe
+    bool punch(const Now& now, float damage, bool finisher); // un coup de Luca arrive ; vrai s'il touche
+    bool aim(const Now& now, float& yaw, float& away) const;  // l'adversaire a viser
+    void threaten(const Now& now);   // Luca lance un coup : l'adversaire vise peut esquiver
     void hurtLuca(float amount);     // explosion, choc
     void draw(const Window& window, const Now& now) const;
     void boxes(std::vector<BoxInstance>& out) const; // marqueurs au sol
@@ -192,6 +204,14 @@ private:
     bool told_ = false; // la voix de la phrase est lancee
     std::string missionText(const char* name) const;
     float skip_ = 0.0f;
+    // Cinematique ("cine") : des plans, une camera qui glisse, des personnages qui marchent.
+    int shot_ = 0;
+    glm::vec3 lucaAt_{0.0f}; // ou est Luca (a pied ou en voiture)
+    float shotTime_ = 0.0f;
+    std::string captionWho_, caption_;
+    void enterShot(const Json& shot, const Json& step, bool skipping);
+    glm::vec3 spot(const Json& item, const Json& step) const;
+    void walkPeople(float seconds);
     std::string black_;       // texte sur ecran noir
     float blackTime_ = 0.0f;
     float blackLength_ = 0.0f;

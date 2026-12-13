@@ -133,7 +133,19 @@ private:
     float climbTest_ = 0.0f; // essai : grimpe sur une voiture garee
     mutable std::vector<std::pair<const CharacterInstance*, bool>> walls_; // personnages caches
     int qualityLevel_ = 0;
-    float punchIn_ = 0.0f;
+    // Combat a mains nues : ZR enchaine trois coups (direct, crochet, serie), Y esquive.
+    struct Fight {
+        int move = -1;         // coup en cours, -1 si aucun
+        int last = -1;         // dernier coup donne, pour enchainer
+        float time = 0.0f;     // depuis le debut du coup
+        float since = 9.0f;    // depuis la fin du dernier coup
+        float queued = 0.0f;   // ZR appuye en avance (memoire courte)
+        int hits = 0;          // touches deja comptees dans ce coup
+        float dodge = 0.0f;    // esquive en cours
+        float lunge = 0.0f;    // petit pas vers l'adversaire
+        glm::vec3 dir{0.0f};   // sens de l'esquive ou du pas
+    } fight_;
+    void updateFight(const Input& input, float seconds, bool control);
     std::string lucaClip_ = "breathing idle";
     float lastSeconds_ = 0.0f;
     std::size_t pathIndex_ = 0;
