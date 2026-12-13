@@ -181,6 +181,7 @@ private:
     std::string objective_;
     bool hasTarget_ = false;
     glm::vec3 target_{0.0f};
+    glm::vec3 guide_{0.0f}; // ou montrer l'objectif : la cible, ou l'escalier si elle est a un autre etage ("via")
     float radius_ = 2.0f;
     std::string prompt_;
     std::string hint_;

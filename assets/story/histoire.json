@@ -34,9 +34,9 @@
      ["enzo", "Un coup de fil à finir. Reste près du Don, d'accord ? Garde les yeux ouverts."],
      ["luca", "C'est toi qui me l'as appris."],
      ["enzo", "Oui. C'est moi."]]},
-    {"type": "use", "place": "villa_ferrante", "point": "cave", "radius": 2.6, "text": "Descends à la *cave* et prends la *bouteille*", "action": "prendre la bouteille", "hint": "Maintiens B pour courir. L'escalier est dans l'office, après la cuisine.",
+    {"type": "use", "place": "villa_ferrante", "point": "cave", "radius": 2.6, "text": "Descends à la *cave* et prends la *bouteille*", "via": ["escalier_cave"], "action": "prendre la bouteille", "hint": "Maintiens B pour courir. L'escalier de la cave est dans l'office : la pièce au bout du couloir, derrière la cuisine.",
      "cast": [{"who": "enzo", "shown": false}]},
-    {"type": "talk", "who": "marco", "text": "Rejoins *Marco* au *garage* pour préparer la voiture", "say": [
+    {"type": "talk", "who": "marco", "text": "Rejoins *Marco* au *garage* pour préparer la voiture", "via": ["bas_escalier_garage", "bas_escalier_cave"], "via_place": "villa_ferrante", "say": [
      ["marco", "Eh, le chauffeur ! Elle tourne comme une horloge. J'ai refait les freins ce matin."],
      ["luca", "Tu trembles, Marco."],
      ["marco", "Moi ? C'est... le froid. Écoute, quoi qu'il arrive ce soir, tu prends cette voiture et tu roules. Promis ?"],

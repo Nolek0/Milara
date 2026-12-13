@@ -77,7 +77,7 @@ def villa(p):
 
     # ------------------------------------------------------------ sous-sol
     p.cellars = [(X(-5.35), Y(-1.65), X(25.35), Y(-10.35))]
-    dark = dict(amb=0.10)
+    dark = dict(amb=0.22)
     bricks = ("brick", (0.80, 0.68, 0.60))
     low, deep = -4.0 + E, 3.75
     stair_b, stair_g = (X(12.4), Y(-3.0), X(14.0), Y(-8.5)), (X(23.2), Y(-2.0), X(24.7), Y(-7.5))
@@ -116,7 +116,7 @@ def villa(p):
     north = [window(x, 1.2) for x in (-14, -7, 7.5, 10)]
     wall("x", 6, -16.15, 16.15, 0, 4.0, south + [door(0, 2.4, 3.2)])
     wall("x", -10, -16.15, 16.15, 0, 4.0, north + [door(-10.5, 2.0), door(0, 3.0, 3.0)])
-    wall("z", -16, -10, 6, 0, 4.0, [window(z, 1.3) for z in (4.6, -0.4, -4, -8)] + [door(2, 1.6)])
+    wall("z", -16, -10, 6, 0, 4.0, [window(z, 1.3) for z in (4.6, -0.4, -4, -8)])
     wall("z", 16, -10, 6, 0, 4.0, [door(-1, 1.6)])
     # cloisons
     inner = ("plaster", PLASTER)
@@ -124,7 +124,7 @@ def villa(p):
     wall("x", -2, -16, -5, 0, 4.0, [door(-10.5, 2.4, 3.0)], inner)
     wall("x", -4, -5, 5, 0, 4.0, [door(-3.5, 2.0, 3.4), door(3.5, 2.0, 3.4)], inner)
     wall("z", 5, -10, 6, 0, 4.0, [door(-7, 1.4), door(-1, 1.6), door(3, 1.6)], inner)
-    wall("x", -2, 5, 16, 0, 4.0, [door(8.5, 1.4), door(14, 1.4)], inner)
+    wall("x", -2, 5, 16, 0, 4.0, [door(8.5, 1.4), door(15.0, 1.4)], inner)
     wall("x", 0, 5, 16, 0, 4.0, [door(10, 1.4)], inner)
     wall("z", 12, -10, -2, 0, 4.0, [door(-9.25, 1.4)], inner)
     # garage
@@ -186,7 +186,7 @@ def villa(p):
             sx, sz = (1 if x > 0 else -1), (1 if z > 0 else -1)
             box(x + sx * 0.26, x - sx * d, k * 0.72, k * 0.72 + 0.66, z + sz * 0.13, z + sz * 0.26, *STONE_D, False)
             box(x + sx * 0.13, x + sx * 0.26, k * 0.72, k * 0.72 + 0.66, z + sz * 0.26, z - sz * d, *STONE_D, False)
-    for x1, x2, z1, z2 in ((-16.3, -1.75, 6.05, 6.28), (1.75, 16.0, 6.05, 6.28), (-16.3, -11.6, -10.28, -10.05), (-9.4, -1.6, -10.28, -10.05), (1.6, 16.3, -10.28, -10.05), (-16.28, -16.05, -10.2, 1.1), (-16.28, -16.05, 2.9, 6.2)):
+    for x1, x2, z1, z2 in ((-16.3, -1.75, 6.05, 6.28), (1.75, 16.0, 6.05, 6.28), (-16.3, -11.6, -10.28, -10.05), (-9.4, -1.6, -10.28, -10.05), (1.6, 16.3, -10.28, -10.05), (-16.28, -16.05, -10.2, 6.2)):
         box(x1, x2, 0, 0.7, z1, z2, *STONE_D, False)
     for y1, y2, d, layer, tint in ((4.0, 4.4, 0.36, *STONE_D), (7.25, 7.75, 0.24, "clay", (0.75, 0.50, 0.38)), (8.0, 8.3, 0.28, *STONE_D), (8.3, 8.72, 0.70, *STONE_D)):
         for x1, x2, z1, z2 in ((-16 - d, 16 + d, 6 - 0.1, 6 + d), (-16 - d, 16 + d, -10 - d, -10 + 0.1), (-16 - d, -16 + 0.1, -10 - d, 6 + d), (16 - 0.1, 16 + d, -10 - d, 6 + d)):
@@ -236,7 +236,9 @@ def villa(p):
     for name, q in {"portail": (X(0), Y(19.5), 0), "entree": (X(0), Y(4.6), E), "salon": (X(-7.2), Y(2.0), E), "cuisine": (X(8.5), Y(-3.6), E), "plateau": (X(8.25), Y(-6.3), E),
                     "salle_a_manger": (X(-10.5), Y(-3.2), E), "bureau": (X(9.2), Y(1.6), E), "couloir": (X(9.0), Y(-0.5), E), "cave": (X(1.0), Y(-4.6), low), "garage": (X(19.5), Y(-4.2), E),
                     "sortie_garage": (X(19.7), Y(11.0), 0), "jardin": (X(4.0), Y(-16.0), 0), "coffre": (X(13.4), Y(5.2), E), "palier": (X(0), Y(-5.0), 4.4 + E),
-                    "plateau_ilot": (X(8.25), Y(-6.3), 0.95 + E), "table": (X(-11.5), Y(-6.0), 0.78 + E)}.items():
+                    "plateau_ilot": (X(8.25), Y(-6.3), 0.95 + E), "table": (X(-11.5), Y(-6.0), 0.78 + E),
+                    "escalier_cave": (X(13.2), Y(-2.5), E), "bas_escalier_cave": (X(13.2), Y(-9.2), low),
+                    "escalier_garage": (X(23.95), Y(-1.4), E), "bas_escalier_garage": (X(23.95), Y(-8.2), low)}.items():
         p.point(name, *q)
 
 
@@ -271,8 +273,8 @@ def furniture(p, box, column):
             box(x - 0.45, x + 0.45, y1, y2, z - 0.45, z + 0.45, *STONE_D, False)
     box(-4.85, -4.35, 0, 0.9, -2.6, -0.8, "wood", WOOD)
     p.plant(X(-4.4), Y(5.2), E)
-    p.plant(X(4.4), Y(-3.2), E)
-    p.sofa(X(4.4), Y(2.2), E, math.pi, 1.8, VELVET)
+    p.plant(X(4.4), Y(5.2), E)
+    p.sofa(X(4.4), Y(1.0), E, math.pi, 1.4, VELVET)
     lustre(0, 4.3, 6.2, 0.9, 10, 1.6)
     p.painting(X(-4.82), Y(-0.2), E + 2.0, 1.6, 1.1, 0, 41)
     p.painting(X(4.82), Y(4.6), E + 2.0, 1.4, 1.6, math.pi, 42)
@@ -332,12 +334,12 @@ def furniture(p, box, column):
         column(x, z, 0.35, 0, 4, "marble", MARBLE)
         for y1, y2 in ((0, 0.3), (3.7, 4.0)):
             box(x - 0.45, x + 0.45, y1, y2, z - 0.45, z + 0.45, *STONE_D, False)
-    for x, z in ((-4.1, -9.2), (4.1, -9.2), (-4.1, -5.0), (4.1, -5.0)):
+    for x, z in ((-4.1, -9.2), (4.1, -9.2), (-4.5, -5.5), (4.5, -5.5)):
         p.plant(X(x), Y(z), E)
     box(-1.2, 1.2, 0, 0.5, -5.2, -4.6, *STONE_D)
     # cuisine
     p.counter(X(8.5), Y(-6.3), E, 1.2, 3.0, yaw=0.0, top="marble", body="wood")
-    p.counter(X(8.5), Y(-9.6), E, 0.65, 6.4, yaw=0.0)
+    p.counter(X(8.1), Y(-9.6), E, 0.65, 5.6, yaw=0.0)
     box(11.0, 11.8, 0, 0.95, -4.6, -3.0, "leather", (0.06, 0.06, 0.065))  # cuisiniere
     box(11.0, 11.8, 2.0, 2.6, -4.7, -2.9, "bronze", (0.55, 0.40, 0.22), False)  # hotte
     box(11.1, 11.8, 0, 2.1, -5.9, -4.9, "chrome", (0.7, 0.7, 0.72))
@@ -349,7 +351,7 @@ def furniture(p, box, column):
     box(11.0, 13.2, 0, 0.78, 2.6, 3.5, "wood", WOOD)
     box(10.9, 13.3, 0.78, 0.84, 2.5, 3.6, "leather", (0.42, 0.26, 0.18), False)
     box(11.8, 12.4, 0, 1.15, 4.1, 4.6, "leather", (0.30, 0.19, 0.14))
-    for x in (11.0, 13.2):
+    for x in (11.6, 13.4):
         p.sofa(X(x), Y(1.3), E, -math.pi / 2, 0.9, (0.30, 0.18, 0.12))
     for z in (0.9, 2.9):
         p.shelf(X(15.6), Y(z + 0.4), E, 1.9, 0.4, 2.7, math.pi, "livres", int(z * 10))

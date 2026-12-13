@@ -410,12 +410,14 @@ void Story::enterStep(const Now& now, Wishes& wishes)
         addFoes(s.at("foes"));
     if (s.contains("place") && type != "car" && type != "move") {
         target_ = point(s);
+        guide_ = target_;
         hasTarget_ = true;
         radius_ = s.value("radius", 2.0f);
     }
     if (s.contains("who")) {
         if (const Person* person = find(s.at("who").get<std::string>())) {
             target_ = person->place;
+            guide_ = target_;
             hasTarget_ = true;
             radius_ = s.value("radius", 2.4f);
         }
@@ -691,7 +693,7 @@ void Story::findWay(const Now& now)
         return best;
     };
     const std::uint32_t from = find(now.luca);
-    const std::uint32_t to = find(target_);
+    const std::uint32_t to = find(guide_);
     if (from == mai::NavGraph::kNone || to == mai::NavGraph::kNone)
         return;
     std::map<std::uint32_t, std::pair<float, std::uint32_t>> seen; // cout, noeud precedent
@@ -871,6 +873,7 @@ Story::Wishes Story::update(const Now& now)
             if (away < best) {
                 best = away;
                 target_ = at;
+                guide_ = at;
                 radius_ = 1.8f;
                 hasTarget_ = true;
             }
@@ -890,6 +893,19 @@ Story::Wishes Story::update(const Now& now)
     stepTime_ += now.seconds;
     const Json& s = stepNow();
     const std::string type = s.value("type", std::string("end"));
+    guide_ = target_;
+    if (hasTarget_ && s.contains("via") && std::fabs(target_.y - now.luca.y) > 2.0f) {
+        // La cible est a un autre etage : on montre d'abord l'escalier de l'etage ou est Luca.
+        float best = 1.0e9f;
+        for (const Json& name : s.at("via")) {
+            const Json item = {{"place", s.value("place", s.value("via_place", std::string()))}, {"point", name}};
+            const glm::vec3 at = point(item);
+            if (std::fabs(at.y - now.luca.y) < 1.6f && flat(at, now.luca) < best) {
+                best = flat(at, now.luca);
+                guide_ = at;
+            }
+        }
+    }
     if (pilot_ && type != "scene" && type != "fade" && stepTime_ > 1.2f && lines_.size() <= line_ + (type == "talk" ? 0u : 99u)) {
         // Essai automatique : l'etape est accomplie a la place du joueur.
         if (type == "fight") {
@@ -913,7 +929,7 @@ Story::Wishes Story::update(const Now& now)
     }
     if (pilot_ && !show && hasTarget_ && (type == "go" || type == "use" || type == "talk" || (type == "drive" && !now.busy)) && stepTime_ > 0.0f && flat(now.luca, target_) > 1.5f) {
         wishes.move = true;
-        wishes.to = target_ + glm::vec3(0.5f, 0.1f, 0.5f);
+        wishes.to = guide_ + glm::vec3(0.5f, 0.1f, 0.5f);
         wishes.yaw = now.lucaYaw;
         wishes.leaveCar = true;
         if (type == "go")
@@ -1034,12 +1050,12 @@ void Story::boxes(std::vector<BoxInstance>& out) const
     const float r = std::min(radius_, 2.2f) * (0.94f + 0.06f * std::sin(clock_ * 3.0f));
     for (int i = 0; i < n; ++i) {
         const float a = clock_ * 0.8f + 2.0f * kPi * static_cast<float>(i) / n;
-        glm::mat4 m = glm::translate(glm::mat4(1.0f), target_ + glm::vec3(std::sin(a) * r, 0.06f, std::cos(a) * r));
+        glm::mat4 m = glm::translate(glm::mat4(1.0f), guide_ + glm::vec3(std::sin(a) * r, 0.06f, std::cos(a) * r));
         m = glm::rotate(m, a, glm::vec3(0, 1, 0));
         out.push_back({glm::scale(m, {r * 0.11f, 0.02f, 0.035f}), glm::vec4(color, 4.0f)});
     }
     const float bob = 2.35f + 0.10f * std::sin(clock_ * 2.4f);
-    glm::mat4 m = glm::translate(glm::mat4(1.0f), target_ + glm::vec3(0, bob, 0));
+    glm::mat4 m = glm::translate(glm::mat4(1.0f), guide_ + glm::vec3(0, bob, 0));
     m = glm::rotate(m, clock_ * 1.6f, glm::vec3(0, 1, 0));
     m = glm::rotate(m, kPi * 0.25f, glm::vec3(1, 0, 0));
     m = glm::rotate(m, 0.6155f, glm::vec3(0, 0, 1));
@@ -1098,7 +1114,7 @@ void Story::drawMap(const Window& window, const Now& now) const
                 marker(point(item.at("start")), kGold, 6.5f);
         }
     } else if (hasTarget_) {
-        marker(target_, kGold, 7.5f);
+        marker(guide_, kGold, 7.5f);
     }
     if (now.map && now.map->hasWaypoint()) {
         const glm::vec2 m = now.map->waypoint();

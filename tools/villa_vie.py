@@ -427,15 +427,15 @@ class Life:
         for k in range(4):
             t = math.pi / 2 * k
             details.tube(details_m, (0, 0, 1.7), (0.2 * math.cos(t), 0.2 * math.sin(t), 1.82), 0.012, "bronze", BRASS, 4)
-        self.put(details_m, -4.2, 3.0, 0, 0, (0.2, 0.2, 1.85))
-        self.coat_hanger(-4.05, 3.0, 1.78, 0.0, (0.12, 0.12, 0.14))
-        self.coat_hanger(-4.2, 2.85, 1.78, math.pi / 2, (0.40, 0.30, 0.22))
+        self.put(details_m, -2.3, 5.5, 0, 0, (0.2, 0.2, 1.85))
+        self.coat_hanger(-2.15, 5.5, 1.78, 0.0, (0.12, 0.12, 0.14))
+        self.coat_hanger(-2.3, 5.35, 1.78, math.pi / 2, (0.40, 0.30, 0.22))
         m = Mesh()  # porte-parapluies
         m.prism(circle(0, 0, 0.13, 12), 0, 0.55, "bronze", (0.35, 0.30, 0.22))
         details.tube(m, (0.03, 0.02, 0.3), (0.06, 0.05, 0.95), 0.015, "leather", (0.05, 0.05, 0.06), 5)
         sphere(m, (0.06, 0.05, 0.97), 0.025, "wood", DARKWOOD, 5)
         details.tube(m, (-0.04, 0.0, 0.3), (-0.07, -0.03, 0.9), 0.015, "leather", (0.30, 0.05, 0.06), 5)
-        self.put(m, -4.3, 3.7, 0)
+        self.put(m, -2.9, 5.6, 0)
         # console : cles, courrier, fleurs, miroir
         self.vase(-4.6, -2.2, 0.9, (0.95, 0.95, 0.90), 0.36, (0.80, 0.78, 0.74))
         m = Mesh()
@@ -523,12 +523,12 @@ class Life:
         m = Mesh()
         m.box(F0, -0.3, 0.3, -0.3, 0.3, 0.0, 0.85, "leather", (0.93, 0.93, 0.92), bottom=True)
         m.box(F0, 0.30, 0.31, -0.17, 0.17, 0.25, 0.59, "carglass", (0.15, 0.18, 0.20))
-        self.put(m, 15.6, -2.6, 0, math.pi, (0.3, 0.3, 0.85))
+        self.put(m, 15.6, -4.4, 0, math.pi, (0.3, 0.3, 0.85))
         m = Mesh()
         m.prism(circle(0, 0, 0.22, 10), 0, 0.32, "planks", (0.80, 0.70, 0.52), taper=1.15)
         for k, c in enumerate(((0.92, 0.90, 0.85), (0.20, 0.30, 0.50), (0.85, 0.30, 0.25))):
             m.box(F0, -0.15 + 0.08 * k, 0.05 + 0.08 * k, -0.12, 0.12, 0.25 + 0.03 * k, 0.36 + 0.03 * k, "fabric", c)
-        self.put(m, 15.4, -3.6, 0, 0.3)
+        self.put(m, 15.4, -5.2, 0, 0.3)
         # couloir : un long tapis
         self.p.rug(self.X(10.5), self.Y(-1.0), self.E, 9.5, 1.0, (0.30, 0.10, 0.10))
         # bureau du Don
@@ -669,11 +669,11 @@ class Life:
         for k in range(6):
             details.tube(m, (0.05, -0.4 + 0.16 * k, 0.05), (0.05, -0.4 + 0.16 * k, 1.5), 0.012, "wood", (0.80, 0.62, 0.40), 5)
         self.put(m, 15.85, -6.0, y + 0.3, math.pi)
-        self.p.sofa(self.X(6.0), self.Y(-4.0), y + self.E, 0.0, 1.0, (0.20, 0.14, 0.10))
-        self.p.sofa(self.X(6.0), self.Y(-8.0), y + self.E, 0.0, 1.0, (0.20, 0.14, 0.10))
-        self.p.table(self.X(6.0), self.Y(-6.0), y + self.E, 0.6, 0.6, 0.0, 0.55, "wood", DARKWOOD)
-        self.ashtray(6.0, -6.0, y + 0.55)
-        self.glass(5.9, -5.8, y + 0.55, (0.55, 0.30, 0.05))
+        self.p.sofa(self.X(6.2), self.Y(-6.5), y + self.E, 0.0, 1.0, (0.20, 0.14, 0.10))
+        self.p.sofa(self.X(6.2), self.Y(-8.9), y + self.E, 0.0, 1.0, (0.20, 0.14, 0.10))
+        self.p.table(self.X(6.2), self.Y(-7.7), y + self.E, 0.6, 0.6, 0.0, 0.55, "wood", DARKWOOD)
+        self.ashtray(6.2, -7.7, y + 0.55)
+        self.glass(6.1, -7.5, y + 0.55, (0.55, 0.30, 0.05))
         self.p.cabinet(self.X(10.5), self.Y(-9.7), y + self.E, 2.4, 0.5, 1.0, -math.pi / 2, doors=4, tint=DARKWOOD)
         for k in range(4):
             self.bottle(9.7 + 0.5 * k, -9.7, y + 1.0, r.choice([(0.45, 0.25, 0.05), (0.60, 0.40, 0.10), (0.05, 0.16, 0.07)]), CREAM, 0.26)
@@ -682,8 +682,8 @@ class Life:
             self.curtains("x", -10, x, 1.2, 1, y, y + 3.2, (0.20, 0.30, 0.22))
         self.curtains("z", 16, -6, 1.3, -1, y, y + 3.2, (0.20, 0.30, 0.22))
         # palier et galerie
-        self.p.plant(self.X(-4.4), self.Y(-5.6), y + self.E)
-        self.p.plant(self.X(4.4), self.Y(-5.6), y + self.E)
+        self.p.plant(self.X(-2.2), self.Y(-5.6), y + self.E)
+        self.p.plant(self.X(2.2), self.Y(-5.6), y + self.E)
         m = Mesh()  # banquette
         m.box(F0, -0.2, 0.2, -0.6, 0.6, 0.3, 0.45, "fabric", VELVET, bottom=True)
         for b in (-0.55, 0.55):
